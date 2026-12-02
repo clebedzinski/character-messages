@@ -122,6 +122,18 @@ export function SettingsScreen() {
             hint={typeof navigator !== 'undefined' && navigator.vibrate ? 'A short buzz on long-press.' : 'This device does not support vibration.'}
           />
           <Toggle label="Preload the next swipe" hint="Keeps one alternate reply ready so swiping is instant. Uses one extra AI request per reply." checked={s.preloadSwipes !== false} onChange={(v) => set({ preloadSwipes: v })} />
+          <Toggle
+            label="Characters can send photos"
+            hint="Ask for a picture and they may send a photorealistic photo or selfie that matches the conversation. It also goes into their Storybook."
+            checked={s.photos !== false}
+            onChange={(v) => set({ photos: v })}
+          />
+          <Toggle
+            label="Remember things automatically"
+            hint="Every few messages, characters note facts about themselves and you (3-dots menu → Memory)."
+            checked={s.autoMemory !== false}
+            onChange={(v) => set({ autoMemory: v })}
+          />
           <Toggle label="Mood emojis" hint="Characters tag how they feel, shown in Histories and the chat header." checked={s.moodTags !== false} onChange={(v) => set({ moodTags: v })} />
           <Toggle label="Auto banter" hint="In group chats, characters keep talking after a pause." checked={s.autoBanter} onChange={(v) => set({ autoBanter: v })} />
           <Toggle

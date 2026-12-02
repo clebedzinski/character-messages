@@ -2305,7 +2305,7 @@ async function completeWithRetries(o) {
       let value = o.clean ? o.clean(raw) : String(raw ?? ``).trim();
       let visible = stripHiddenTags(value);
       if (
-        !visible.trim() ||
+        (!visible.trim() && !/\[\[\s*PHOTO\s*:/i.test(value)) ||
         looksLikeRefusal(visible) ||
         (o.validate && !o.validate(value))
       ) {
@@ -2596,6 +2596,14 @@ var MOOD_TAG_INSTRUCTIONS = `At the very end of every message add one hidden lin
 [[MOOD: <one emoji for how you feel right now> | <zero to three emojis for what is going on in the scene>]]
 Scene emoji ideas: 🌶️ spicy or flirty, 🔥 heated, ⚔️ fight, 😢 sad, 🎉 celebration, 🍷 drinking, 🌧️ storm, 🤫 secret, 🗺️ plan or adventure, 💤 sleepy, 🍽️ food, 💔 heartbreak, 😂 jokes.
 The line is removed before anyone sees or hears the message.`;
+function photoInstructions(userName, real) {
+  return `Photos: you can text ${userName} photos taken on your phone. When they ask for a picture, or you want to show them something, decide in character whether you feel like it right now; you may tease, stall, bargain or say no.
+If you do send one, write your text as usual and add one hidden line at the very end:
+${real ? `[[PHOTO: photo | what the photo shows]]
+You never send photos of yourself, only of things and places around you.` : `[[PHOTO: selfie | what the photo shows]] for a photo of yourself (a selfie, a mirror shot, you modelling or trying something on)
+[[PHOTO: photo | what the photo shows]] for anything else`}
+Describe exactly what is in the shot, consistent with everything said so far: the place, time of day and lighting, what you are wearing, your hair, what you are holding, showing or modelling. The photo is created from that description and attached to your text automatically.`;
+}
 function gameInstructions(userName, every) {
   return `Satisfaction challenges: when you require, request or demand that ${userName} do something to satisfy you (keep up with you, match your rhythm, hold on, follow your lead, build something up), you can turn that moment into a quick rhythm challenge by adding one hidden line at the very end of your text:
 [[GAME: tap|hold|swipe|trace|surge | difficulty 1-10 | speed 1-10 | what you want from them, a few words in your own voice]]
@@ -2692,6 +2700,15 @@ function buildSystemPrompt(e) {
     r.push(
       `${e.character.name} is modelled on a real person, so keep everything non-sexual: no sexual or explicit content involving ${e.character.name}. If the conversation heads that way, steer away in character.`,
     );
+  if (e.memory) {
+    let m = e.memory,
+      list = (label, items) => items?.length && r.push(`${label}\n${items.map((x) => `- ${x}`).join(`\n`)}`);
+    list(`What you remember about yourself (always true):`, m.selfAll);
+    list(`About yourself in this conversation right now:`, m.selfChat);
+    list(`What you remember about ${e.userName}:`, m.userAll);
+    list(`About ${e.userName} in this conversation right now:`, m.userChat);
+    list(`Things everyone knows about ${e.userName}:`, m.global);
+  }
   if (e.pinned?.length) {
     r.push(
       `Pinned memories from this conversation. Keep every one of them in mind and never contradict them:`,
@@ -2706,6 +2723,7 @@ function buildSystemPrompt(e) {
       `People in this chat besides you: ${i.map((e) => e.name).join(`, `)}.`,
     ),
     r.push(REMOVE_TAG_INSTRUCTIONS));
+  e.photos !== !1 && r.push(photoInstructions(e.userName, isRealPerson(e.character)));
   e.games &&
     !keepsNonSexual(e.character) &&
     r.push(gameInstructions(e.userName, e.gameEvery ?? 6));
@@ -2724,6 +2742,8 @@ function buildHistoryMessages(e) {
         o = i || (a.length ? `Continue the scene.` : r);
       n.forward &&
         (o = `[forwarded a message from ${n.forward.from}: "${n.forward.text}"]${i ? ` ${i}` : ``}`);
+      n.replyTo &&
+        (o = `(replying to ${n.replyTo.from}'s message "${clip(n.replyTo.text, 160)}") ${o}`);
       t.push({
         role: `user`,
         content: `${e.userName}: ${o}`,
@@ -2737,14 +2757,14 @@ function buildHistoryMessages(e) {
     else if (n.characterId === e.character.id)
       t.push({
         role: `assistant`,
-        content: r,
+        content: `${r}${n.versions[n.versionIndex]?.photo ? `\n[you sent a photo: ${n.versions[n.versionIndex].photo.brief}]` : ``}`.trim(),
       });
     else {
       let i =
         e.characters.find((e) => e.id === n.characterId)?.name ?? `Someone`;
       t.push({
         role: `user`,
-        content: `${i}: ${r}`,
+        content: `${i}: ${r}${n.versions[n.versionIndex]?.photo ? ` [sent a photo: ${n.versions[n.versionIndex].photo.brief}]` : ``}`,
       });
     }
     n.reaction &&
@@ -3182,6 +3202,8 @@ async function generateReply(e) {
       autoRemove: e.autoRemove,
       participants: e.participants,
       pinned: e.pinned,
+      memory: e.memory,
+      photos: e.settings.photos,
       direction: e.direction,
       moodTags: e.settings.moodTags,
       games: e.settings.games !== !1,
@@ -3576,6 +3598,8 @@ function defaultSettings() {
     imageProviders: mergeImageProviders(void 0),
     imageKeys: {},
     // Round 6
+    photos: !0,
+    autoMemory: !0,
     games: !0,
     gameFrequency: `normal`,
     gameDifficulty: 0,

@@ -22,7 +22,8 @@ export function Composer({ conversationId }) {
       if (!typingFor) await app.continueChat(conversationId)
       return
     }
-    await app.send(conversationId, body, pic || undefined)
+    const reply = app.replyDraft?.convId === conversationId ? app.replyDraft : undefined
+    await app.send(conversationId, body, pic || undefined, reply)
   }
 
   return (
@@ -34,6 +35,17 @@ export function Composer({ conversationId }) {
         submit()
       }}
     >
+      {app.replyDraft?.convId === conversationId && (
+        <div className="reply-bar" data-testid="reply-bar">
+          <span className="reply-copy">
+            <b>Replying to {app.replyDraft.from}</b>
+            <span>{app.replyDraft.text}</span>
+          </span>
+          <button type="button" aria-label="Cancel reply" onClick={app.cancelReply}>
+            ✕
+          </button>
+        </div>
+      )}
       {image && (
         <div className="pending">
           <img src={image} alt="" />

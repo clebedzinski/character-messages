@@ -218,6 +218,21 @@ export function MessageBubble({ message, mine, speaker, showSpeaker, highlight, 
           if (!menu) openMenu(e.clientX, e.clientY)
         }}
       >
+        {message.replyTo && (
+          <button
+            type="button"
+            className="reply-quote"
+            data-testid="reply-quote"
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation()
+              app.setFocus({ messageId: message.replyTo.id, at: Date.now() })
+            }}
+          >
+            <b>{message.replyTo.from}</b>
+            <span>{message.replyTo.text}</span>
+          </button>
+        )}
         {message.forward && (
           <div className="fwd">
             <div className="fwd-from">{message.forward.from} said:</div>
@@ -228,6 +243,7 @@ export function MessageBubble({ message, mine, speaker, showSpeaker, highlight, 
           </div>
         )}
         {message.image && <ViewableImage className="shot" src={message.image} name="photo" alt="" />}
+        {version?.photo && <PhotoAttachment photo={version.photo} message={message} vi={message.versionIndex} speaker={speaker} />}
         {text && <RichText text={text} highlight={highlight} />}
         <div className="meta">
           {!mine && (
@@ -290,6 +306,9 @@ export function MessageBubble({ message, mine, speaker, showSpeaker, highlight, 
       {menu && (
         <PointMenu x={menu.x} y={menu.y + 14} width={304} onClose={closeMenu} above={reactionBar} aboveHeight={allEmoji ? 170 : 50} className="msg-menu">
           <div data-testid="message-menu">
+            <button type="button" onClick={act(() => app.startReply(message.id))} data-testid="menu-reply">
+              <span>↩️</span> Reply
+            </button>
             <button type="button" onClick={act(async () => app.showToast((await copyText(text || message.forward?.text || '')) ? 'Copied' : 'Could not copy'))}>
               <span>📋</span> Copy
             </button>
@@ -539,5 +558,34 @@ function EditDialog({ message, text, onClose }) {
       </div>
       <p className="float-hint">The wand rewrites the message for you. Leave the box empty to just make it better.</p>
     </Floating>
+  )
+}
+
+function PhotoAttachment({ photo, message, vi, speaker }) {
+  const app = useApp()
+  if (photo.status === 'sent') {
+    const src = app.images.find((i) => i.id === photo.imageId)?.src
+    if (src) return <ViewableImage className="shot photo-shot" src={src} name={`${speaker ?? 'photo'}-photo`} alt={photo.brief} />
+  }
+  if (photo.status === 'failed')
+    return (
+      <button
+        type="button"
+        className="photo-dev failed"
+        data-testid="photo-failed"
+        title={photo.error}
+        onPointerDown={(e) => e.stopPropagation()}
+        onClick={(e) => {
+          e.stopPropagation()
+          app.developPhoto(message.id, vi)
+        }}
+      >
+        📷 Photo didn&apos;t send · tap to retry
+      </button>
+    )
+  return (
+    <div className="photo-dev" data-testid="photo-developing">
+      <span>📷</span> {photo.kind === 'selfie' ? 'Taking a selfie…' : 'Taking a photo…'}
+    </div>
   )
 }

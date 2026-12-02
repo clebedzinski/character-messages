@@ -5,6 +5,7 @@ import { VOICE_ENGINES, activeEngine, listEngineVoices, voiceFor, speak } from '
 import { makeImage } from '../images.js'
 import { Confirm } from './Floating.jsx'
 import { ConsentChoice } from './ConsentChoice.jsx'
+import { DAYS, defaultSchedule, describeSchedule, availability, generateSchedule } from '../schedule.js'
 
 export function EditCharacter({ id }) {
   const app = useApp()
@@ -227,6 +228,8 @@ export function EditCharacter({ id }) {
           <input type="range" min={40} max={1200} step={10} value={c.maxTokens} onChange={(e) => patch({ maxTokens: Number(e.target.value) })} />
         </label>
 
+        <ScheduleEditor c={c} patch={patch} />
+
         <h2>Contact</h2>
         <label className="toggle-row">
           <span className="toggle-copy">
@@ -296,5 +299,83 @@ export function EditCharacter({ id }) {
         />
       )}
     </div>
+  )
+}
+
+// Daily routine: when they sleep and work. Shapes when they can text you.
+function ScheduleEditor({ c, patch }) {
+  const app = useApp()
+  const [working, setWorking] = useState(false)
+  const sched = c.schedule ?? defaultSchedule(c)
+  const set = (next) => patch({ schedule: { ...sched, ...next, generated: 'edited' } })
+  const a = availability(sched)
+  const time = (d) => d?.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+  return (
+    <>
+      <h2>Daily routine</h2>
+      <p className="hint">
+        {c.schedule ? describeSchedule(sched) : `Using a default routine: ${describeSchedule(sched)}`}
+        <br />
+        Right now: {a.state === 'asleep' ? 'asleep' : a.label}
+        {a.until ? ` until ${time(a.until)}` : ''}. With simulated texting on, this decides how fast they answer and when they text you.
+      </p>
+      <div className="sched-grid" data-testid="schedule">
+        <span>😴 Sleeps</span>
+        <input type="time" value={sched.sleep.start} onChange={(e) => set({ sleep: { ...sched.sleep, start: e.target.value } })} />
+        <span>to</span>
+        <input type="time" value={sched.sleep.end} onChange={(e) => set({ sleep: { ...sched.sleep, end: e.target.value } })} />
+        <span>💼 Works</span>
+        {sched.work ? (
+          <>
+            <input type="time" value={sched.work.start} onChange={(e) => set({ work: { ...sched.work, start: e.target.value } })} />
+            <span>to</span>
+            <input type="time" value={sched.work.end} onChange={(e) => set({ work: { ...sched.work, end: e.target.value } })} />
+          </>
+        ) : (
+          <button type="button" className="chip span3" onClick={() => set({ work: { days: [1, 2, 3, 4, 5], start: '09:00', end: '17:00', label: 'at work' } })}>
+            ＋ Add a job
+          </button>
+        )}
+      </div>
+      {sched.work && (
+        <>
+          <div className="day-chips">
+            {DAYS.map((d, i) => (
+              <button
+                key={d}
+                type="button"
+                className={sched.work.days?.includes(i) ? 'on' : ''}
+                onClick={() => {
+                  const days = sched.work.days?.includes(i) ? sched.work.days.filter((x) => x !== i) : [...(sched.work.days ?? []), i].sort()
+                  set({ work: { ...sched.work, days } })
+                }}
+              >
+                {d[0]}
+              </button>
+            ))}
+            <button type="button" className="chip" onClick={() => set({ work: null })}>
+              No job
+            </button>
+          </div>
+          <label className="field">
+            While working they are…
+            <input value={sched.work.label ?? ''} placeholder="at work" onChange={(e) => set({ work: { ...sched.work, label: e.target.value } })} />
+          </label>
+        </>
+      )}
+      <button
+        type="button"
+        className="key-panel-btn"
+        disabled={working}
+        onClick={async () => {
+          setWorking(true)
+          const schedule = await generateSchedule(app.settings, c)
+          patch({ schedule })
+          setWorking(false)
+        }}
+      >
+        {working ? 'Thinking…' : '✨ Make a routine that fits them'}
+      </button>
+    </>
   )
 }

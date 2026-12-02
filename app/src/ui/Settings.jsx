@@ -123,6 +123,12 @@ export function SettingsScreen() {
           />
           <Toggle label="Preload the next swipe" hint="Keeps one alternate reply ready so swiping is instant. Uses one extra AI request per reply." checked={s.preloadSwipes !== false} onChange={(v) => set({ preloadSwipes: v })} />
           <Toggle
+            label="Simulated texting"
+            hint="Characters you are texting answer on human time, following their daily routine, with Delivered/Read and real notifications. Instant again once you meet in person."
+            checked={!!s.simulatedTexting}
+            onChange={(v) => app.setSimulatedTexting(v)}
+          />
+          <Toggle
             label="Characters can send photos"
             hint="Ask for a picture and they may send a photorealistic photo or selfie that matches the conversation. It also goes into their Storybook."
             checked={s.photos !== false}

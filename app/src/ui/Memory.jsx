@@ -132,6 +132,19 @@ export function MemoryWindow({ conversation, members, onClose }) {
           </div>
         )}
         <section className="mem-section">
+          <h3>Right now we&apos;re</h3>
+          <div className="scope-seg" data-testid="situation">
+            {[
+              ['texting', '💬 texting'],
+              ['in_person', '🤝 together in person'],
+            ].map(([v, l]) => (
+              <button key={v} type="button" className={app.situationOf(conversation.id, c.id) === v ? 'on' : ''} onClick={() => app.setSituation(conversation.id, c.id, v)}>
+                {l}
+              </button>
+            ))}
+          </div>
+        </section>
+        <section className="mem-section">
           <h3>What I remember about me</h3>
           <Scope value={selfWhere} onChange={setSelfWhere} testId="scope-self" />
           <NoteList

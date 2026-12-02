@@ -7,6 +7,7 @@ import { EditCharacter } from './EditCharacter.jsx'
 import { ContactsScreen } from './Contacts.jsx'
 import { ImportContact } from './ImportContact.jsx'
 import { ChatScreen } from './ChatScreen.jsx'
+import { HeadsUp } from './HeadsUp.jsx'
 
 function Router() {
   const app = useApp()
@@ -19,17 +20,7 @@ function Router() {
   if (!ready) return <div className="loading">Opening messages…</div>
   return (
     <>
-      {banner && (
-        <button
-          className="banner"
-          onClick={() => {
-            app.dismissBanner()
-            app.go({ name: 'chat', id: banner.convId, tab: 'chat' })
-          }}
-        >
-          {banner.text}
-        </button>
-      )}
+      {banner && <HeadsUp banner={banner} />}
       {notice && (
         <button className="notice" data-testid="notice" onClick={app.dismissNotice}>
           {notice}

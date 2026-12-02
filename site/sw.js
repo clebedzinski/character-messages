@@ -1,4 +1,4 @@
-const SHELL = 'messages-shell-v7'
+const SHELL = 'messages-shell-v8'
 const AVATARS = 'messages-avatars-v1'
 const baseUrl = new URL('./', self.location.href)
 const base = baseUrl.pathname
@@ -70,5 +70,24 @@ self.addEventListener('fetch', (event) => {
         return response
       })
       .catch(async () => (await caches.match(event.request)) || (await caches.match(`${base}index.html`)) || Response.error()),
+  )
+})
+
+// Notification taps: open the chat (or mark it read) in the app.
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close()
+  const convId = event.notification.data?.convId
+  const type = event.action === 'read' ? 'mark-read' : 'open-chat'
+  event.waitUntil(
+    (async () => {
+      const list = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+      const client = list.find((c) => c.url.includes(base)) ?? list[0]
+      if (client) {
+        client.postMessage({ type, convId })
+        if (type === 'open-chat') await client.focus?.()
+        return
+      }
+      if (type === 'open-chat') await self.clients.openWindow(`${base}#/chat/${encodeURIComponent(convId ?? '')}`)
+    })(),
   )
 })

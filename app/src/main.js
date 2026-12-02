@@ -3600,6 +3600,7 @@ function defaultSettings() {
     // Round 6
     photos: !0,
     autoMemory: !0,
+    simulatedTexting: !1,
     games: !0,
     gameFrequency: `normal`,
     gameDifficulty: 0,

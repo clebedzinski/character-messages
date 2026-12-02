@@ -60,6 +60,7 @@ export function ChatScreen({ id, tab }) {
     )
 
   const theme = themeById(conv.theme)
+  const lastUserId = [...messages].reverse().find((m) => m.sender === 'user')?.id
   const blocked = members.length > 0 && members.every((c) => c.blocked)
   const sub = conv.characterIds.length > 1 ? `Texting with ${title} (RCS)` : `Texting with ${title} (SMS/MMS)`
 
@@ -82,14 +83,12 @@ export function ChatScreen({ id, tab }) {
             size={40}
           />
         )}
-        <button className="who" onClick={() => members.length === 1 && members[0] && app.go({ name: 'edit', id: members[0].id })}>
-          <strong>{title}</strong>
-          {conv.mood && (
-            <small className="who-mood">
-              {conv.mood} {conv.events}
-            </small>
-          )}
-        </button>
+        <div className="who">
+          <button type="button" className="who-name" onClick={() => members.length === 1 && members[0] && app.go({ name: 'edit', id: members[0].id })}>
+            <strong>{title}</strong>
+          </button>
+          <StatusLine conv={conv} members={members} />
+        </div>
         <button className={`icon-btn ${app.voiceSession ? 'on' : ''}`} aria-label="Voice session" onClick={app.toggleVoiceSession}>
           <IconVoice />
         </button>
@@ -142,6 +141,7 @@ export function ChatScreen({ id, tab }) {
                         />
                       )}
                       <MessageBubble
+                        receipt={m.id === lastUserId && app.simulating(id) ? receiptFor(conv, m) : null}
                         message={m}
                         mine={m.sender === 'user'}
                         speaker={speaker?.name}
@@ -193,5 +193,37 @@ export function ChatScreen({ id, tab }) {
         )
       })()}
     </div>
+  )
+}
+
+function receiptFor(conv, m) {
+  if (conv.readAt && conv.readAt >= m.createdAt)
+    return `Read ${new Date(conv.readAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`
+  return 'Delivered'
+}
+
+// Under the name: mood, whether you are texting or together, and what they
+// are doing right now when simulated texting is on. Tap to switch.
+function StatusLine({ conv, members }) {
+  const app = useApp()
+  const single = members.length === 1 ? members[0] : null
+  const sim = app.settings.simulatedTexting
+  if (!single) return conv.mood ? <small className="who-mood">{conv.mood} {conv.events}</small> : null
+  const where = app.situationOf(conv.id, single.id)
+  const a = sim && where === 'texting' ? app.availabilityOf(single.id) : null
+  const until = a?.until ? ` until ${a.until.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : ''
+  const doing = a ? (a.state === 'asleep' ? `😴 asleep${until}` : a.state === 'free' ? '🟢 free' : `🕒 ${a.label}${until}`) : ''
+  return (
+    <button
+      type="button"
+      className="who-mood status-line"
+      data-testid="status-line"
+      title="Tap to switch between texting and in person"
+      onClick={() => app.setSituation(conv.id, single.id, where === 'texting' ? 'in_person' : 'texting')}
+    >
+      {conv.mood ? `${conv.mood}${conv.events ? ` ${conv.events}` : ''} · ` : ''}
+      {where === 'in_person' ? '🤝 together' : '💬 texting'}
+      {doing ? ` · ${doing}` : ''}
+    </button>
   )
 }

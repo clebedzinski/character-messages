@@ -1733,7 +1733,7 @@ function avatarPrompt(e) {
   );
 }
 function avatarUrl(e) {
-  return `https://image.pollinations.ai/prompt/${encodeURIComponent(avatarPrompt(e))}?seed=${hashSeed(e.id)}&width=256&height=256&nologo=true&avatar=1`;
+  return `https://image.pollinations.ai/prompt/${encodeURIComponent(avatarPrompt(e))}?seed=${hashSeed(e.id)}&width=256&height=256&nologo=true&private=true&avatar=1`;
 }
 function bundledAvatarUrl(e, t) {
   return `${t.endsWith(`/`) ? t : `${t}/`}avatars/${e}.webp`;

@@ -2,7 +2,7 @@
 // character) and build a contact that talks like them.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useApp } from '../store.js'
-import { IconBack, completeOnce, draftFromText, hasUsableModel, attemptLabel, Avatar, fileToDataUrl } from '../main.js'
+import { IconBack, completeOnce, draftFromText, hasUsableModel, attemptLabel, Avatar, fileToDataUrl, getDb } from '../main.js'
 import { readSources, PLATFORMS, CHAT_GUIDES, linkDetails, autoRoles, threadsWith, buildCorpus, readScreenshots } from '../importers.js'
 import { transcribeLink, transcribeFile, canTranscribe, isYouTube } from '../transcribe.js'
 import { autoResearch, photoToDataUrl } from '../research.js'
@@ -57,16 +57,43 @@ function cardToDraft(card) {
 
 const REAL_PLATFORMS = new Set(['sms', 'facebook', 'instagram', 'whatsapp', 'imessage', 'snapchat', 'tiktok', 'telegram', 'discord', 'x', 'reddit', 'googlechat', 'line', 'screenshots'])
 
+// The Import screen saves itself as you go, so switching apps to look up
+// links (which can make the phone unload the page) loses nothing. Text goes
+// to localStorage instantly; files, chats and the built contact go to
+// IndexedDB a moment later.
+const TEXT_KEY = 'import-draft-text'
+const DB_KEY = 'import-draft'
+function savedText() {
+  try {
+    return JSON.parse(localStorage.getItem(TEXT_KEY) ?? 'null') ?? {}
+  } catch {
+    return {}
+  }
+}
+export async function clearImportDraft() {
+  try {
+    localStorage.removeItem(TEXT_KEY)
+  } catch {
+    /* ignore */
+  }
+  try {
+    await (await getDb()).delete('meta', DB_KEY)
+  } catch {
+    /* ignore */
+  }
+}
+
 export function ImportContact() {
   const app = useApp()
-  const [name, setName] = useState('')
-  const [links, setLinks] = useState(() => PLATFORMS.map((p) => ({ ...p, value: '', details: '' })))
-  const [pasted, setPasted] = useState('')
+  const initial = useMemo(savedText, [])
+  const [name, setName] = useState(initial.name ?? '')
+  const [links, setLinks] = useState(() => PLATFORMS.map((p) => ({ ...p, value: initial.links?.[p.id] ?? '', details: '' })))
+  const [pasted, setPasted] = useState(initial.pasted ?? '')
   const [sources, setSources] = useState([])
   const [roles, setRoles] = useState({})
   const [rolesTouched, setRolesTouched] = useState(false)
   const [aliases, setAliases] = useState(app.settings.myAliases ?? '')
-  const [videoLinks, setVideoLinks] = useState('')
+  const [videoLinks, setVideoLinks] = useState(initial.videoLinks ?? '')
   const [status, setStatus] = useState('')
   const [running, setRunning] = useState('')
   const [reading, setReading] = useState('')
@@ -77,6 +104,72 @@ export function ImportContact() {
   const [threadQuery, setThreadQuery] = useState('')
   const [picker, setPicker] = useState(false)
   const fileRef = useRef(null)
+  const [restored, setRestored] = useState(false)
+
+  // Typed text: saved instantly on every change.
+  useEffect(() => {
+    try {
+      localStorage.setItem(TEXT_KEY, JSON.stringify({ name, pasted, videoLinks, links: Object.fromEntries(links.filter((l) => l.value).map((l) => [l.id, l.value])) }))
+    } catch {
+      /* storage full or blocked */
+    }
+  }, [name, pasted, videoLinks, links])
+
+  // Everything else: restored once, then saved shortly after each change and
+  // right away when you leave the app.
+  useEffect(() => {
+    let live = true
+    getDb()
+      .then((db) => db.get('meta', DB_KEY))
+      .then((rec) => {
+        if (!live || !rec?.value) return
+        const v = rec.value
+        if (v.sources?.length) setSources((cur) => [...v.sources, ...cur.filter((c) => !v.sources.some((x) => x.id === c.id))])
+        if (v.roles) setRoles(v.roles)
+        if (v.rolesTouched) setRolesTouched(true)
+        if (v.draft) setDraft(v.draft)
+        if (v.research) setResearch(v.research)
+        if (v.photoChoices?.length) setPhotoChoices(v.photoChoices)
+      })
+      .catch(() => {})
+      .finally(() => live && setRestored(true))
+    return () => {
+      live = false
+    }
+  }, [])
+  const heavy = { sources, roles, rolesTouched, draft, research, photoChoices }
+  const heavyRef = useRef(heavy)
+  heavyRef.current = heavy
+  useEffect(() => {
+    if (!restored) return
+    const save = () =>
+      getDb()
+        .then((db) => db.put('meta', { id: DB_KEY, value: heavyRef.current }))
+        .catch(() => {})
+    const t = window.setTimeout(save, 400)
+    const leave = () => document.visibilityState === 'hidden' && save()
+    document.addEventListener('visibilitychange', leave)
+    window.addEventListener('pagehide', save)
+    return () => {
+      window.clearTimeout(t)
+      document.removeEventListener('visibilitychange', leave)
+      window.removeEventListener('pagehide', save)
+    }
+  }, [restored, sources, roles, rolesTouched, draft, research, photoChoices])
+
+  function startOver() {
+    clearImportDraft()
+    setName('')
+    setPasted('')
+    setVideoLinks('')
+    setLinks(PLATFORMS.map((p) => ({ ...p, value: '', details: '' })))
+    setSources([])
+    setRoles({})
+    setRolesTouched(false)
+    setDraft(null)
+    setResearch(null)
+    setPhotoChoices([])
+  }
   const shotRef = useRef(null)
   const mediaRef = useRef(null)
   const guideFileRef = useRef(null)
@@ -347,6 +440,7 @@ export function ImportContact() {
 
   async function save(chat) {
     const id = await app.saveCharacter(draft, true, { stay: true })
+    await clearImportDraft()
     app.showToast(`${draft.name} saved to Contacts`)
     if (chat) app.startChat([id])
     else app.go({ name: 'contacts' })
@@ -374,6 +468,9 @@ export function ImportContact() {
           <IconBack />
         </button>
         <h1 className="title">Import contact</h1>
+        <button type="button" className="text-action" onClick={startOver} data-testid="import-start-over">
+          Start over
+        </button>
       </header>
       <div className="settings-body">
         <label className="field">

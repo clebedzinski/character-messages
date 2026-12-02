@@ -3,6 +3,7 @@
 import { useRef, useState } from 'react'
 import { useApp } from '../store.js'
 import { EMOJIS, IconEmoji, IconImage, IconMic, IconSend } from '../main.js'
+import { useBackHandler } from '../backstack.js'
 
 export function Composer({ conversationId }) {
   const app = useApp()
@@ -11,6 +12,8 @@ export function Composer({ conversationId }) {
   const [emoji, setEmoji] = useState(false)
   const fileRef = useRef(null)
   const typingFor = app.typing?.convId === conversationId
+  useBackHandler(emoji, () => setEmoji(false))
+  useBackHandler(app.replyDraft?.convId === conversationId, app.cancelReply)
 
   async function submit() {
     const body = text

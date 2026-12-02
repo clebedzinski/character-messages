@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Avatar } from '../main.js'
 import { GAMES, gameConfig, createGame, Beat } from './engine.js'
+import { useBackHandler } from '../backstack.js'
 
 function Dots({ n, color }) {
   return (
@@ -23,6 +24,10 @@ export function GameOverlay({ game, character, settings, onFinish, onSkip }) {
   const [result, setResult] = useState(null)
   const canvasRef = useRef(null)
   const run = useRef(null)
+  useBackHandler(true, () => {
+    run.current?.stop()
+    onSkip()
+  })
 
   useEffect(() => {
     if (phase !== 'count') return

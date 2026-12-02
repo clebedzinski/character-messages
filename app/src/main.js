@@ -13,6 +13,7 @@ import "@fontsource/roboto/500.css";
 import "@fontsource/roboto/700.css";
 import "./styles.css";
 import { useApp, AppProvider } from "./store.js";
+import { useBackHandler } from "./backstack.js";
 function SvgIcon({ size: e = 24, children: t }) {
   return jsx(`svg`, {
     width: e,
@@ -246,6 +247,7 @@ function ImageViewerProvider({ children: e }) {
   });
 }
 function ImageMenu({ x: e, y: t, src: n, name: r, onClose: i }) {
+  useBackHandler(!0, i);
   let a = imageFileName(r, n),
     o = canShareFiles(),
     s = Math.max(8, Math.min(e, window.innerWidth - 188)),
@@ -364,6 +366,7 @@ function ViewableImage({ src: e, name: t, alt: n, className: r }) {
   });
 }
 function ImageViewer({ shot: e, onClose: t }) {
+  useBackHandler(!0, t);
   let [n, r] = useState({
       scale: 1,
       x: 0,
@@ -4041,6 +4044,10 @@ function ConversationList() {
         return !n || i.includes(n);
       });
     }, [e, t, i, showArchived]);
+  useBackHandler(o, () => {
+    s(!1), a(``);
+  });
+  useBackHandler(c, () => u(!1));
   return jsxs(`div`, {
     className: `screen list-screen`,
     "data-testid": `conversation-list`,

@@ -5,6 +5,7 @@ import { Avatar, IconMore, messageText, stripHiddenTags, conversationTitle } fro
 import { Floating, Confirm, PromptDialog, PointMenu } from './Floating.jsx'
 import { THEMES, themeById } from '../themes.js'
 import { exportChat } from '../exporters.js'
+import { MemoryWindow } from './Memory.jsx'
 
 function snippet(text, term, size = 120) {
   const t = stripHiddenTags(text).replace(/\s+/g, ' ')
@@ -91,10 +92,13 @@ export function ChatMenu({ conversation, members, messages }) {
             {item('🔊', 'Automatically read aloud', () => app.updateSettings({ ttsEnabled: !app.settings.ttsEnabled }), {
               state: app.settings.ttsEnabled,
             })}
+            <div className="menu-sep" />
+            {item('🧠', 'Memory', () => setWin('memory'), { testId: 'menu-memory' })}
           </div>
         </PointMenu>
       )}
 
+      {win === 'memory' && <MemoryWindow conversation={conversation} members={members} onClose={close} />}
       {win === 'export' && <ExportWindow conversation={conversation} title={title} members={members} messages={messages} onClose={close} />}
       {win === 'people' && <PeopleWindow conversation={conversation} members={members} onClose={close} />}
       {win === 'pinned' && <MessageListWindow kind="pinned" messages={messages} onJump={jump} onClose={close} />}

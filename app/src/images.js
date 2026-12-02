@@ -4,6 +4,14 @@
 import { IMAGE_PROVIDERS, imagePrompt, demoImage, randomSeed } from './main.js'
 
 const TIMEOUT = 60000
+
+// Portrait shots look like phone photos; the rest stay square.
+const SHAPES = {
+  square: { w: 832, h: 832, openai: '1024x1024', fal: 'square_hd', aspect: '1:1' },
+  portrait: { w: 768, h: 1024, openai: '1024x1536', fal: 'portrait_4_3', aspect: '3:4' },
+  landscape: { w: 1024, h: 768, openai: '1536x1024', fal: 'landscape_4_3', aspect: '4:3' },
+}
+let shape = SHAPES.square
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
 export function imageRecordSrc(record) {
@@ -82,8 +90,8 @@ async function pollinations(prompt, seed, attempt) {
   const models = ['flux', 'turbo', 'flux']
   const params = new URLSearchParams({
     seed: String(seed),
-    width: '832',
-    height: '832',
+    width: String(shape.w),
+    height: String(shape.h),
     nologo: 'true',
     private: 'true',
     model: models[attempt % models.length],
@@ -173,7 +181,7 @@ async function gemini(prompt, key) {
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
       body: JSON.stringify({
         contents: [{ parts: [{ text: prompt }] }],
-        generationConfig: { responseModalities: ['IMAGE', 'TEXT'] },
+        generationConfig: { responseModalities: ['IMAGE', 'TEXT'], ...(shape.aspect !== '1:1' ? { imageConfig: { aspectRatio: shape.aspect } } : {}) },
       }),
       signal: AbortSignal.timeout(TIMEOUT),
     })
@@ -191,7 +199,7 @@ async function openai(prompt, key) {
   let res = await postJson('https://api.openai.com/v1/images/generations', key, {
     model: 'gpt-image-1',
     prompt,
-    size: '1024x1024',
+    size: shape.openai,
     quality: 'medium',
   })
   if (res.status === 400 || res.status === 404 || res.status === 403)
@@ -247,8 +255,8 @@ async function run(id, prompt, seed, key, attempt) {
         await postJson('https://api.together.xyz/v1/images/generations', key, {
           model: 'black-forest-labs/FLUX.1-schnell',
           prompt,
-          width: 1024,
-          height: 1024,
+          width: shape.w,
+          height: shape.h,
           steps: 4,
           response_format: 'b64_json',
           seed,
@@ -259,7 +267,7 @@ async function run(id, prompt, seed, key, attempt) {
         await fetch('https://fal.run/fal-ai/flux/schnell', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', Authorization: `Key ${key}` },
-          body: JSON.stringify({ prompt, seed, image_size: 'square_hd', enable_safety_checker: false }),
+          body: JSON.stringify({ prompt, seed, image_size: shape.fal, enable_safety_checker: false }),
           signal: AbortSignal.timeout(TIMEOUT),
         }),
       )
@@ -389,8 +397,9 @@ export function imageOrder(settings) {
   return [...list.filter((p) => p.needsKey), ...list.filter((p) => !p.needsKey)]
 }
 
-export async function makeImage(settings, rawPrompt, index = 0) {
-  const prompt = imagePrompt(rawPrompt)
+export async function makeImage(settings, rawPrompt, index = 0, opts = {}) {
+  shape = SHAPES[opts.shape] ?? SHAPES.square
+  const prompt = opts.raw ? rawPrompt : imagePrompt(rawPrompt)
   const order = imageOrder(settings)
   const errors = []
   for (let k = 0; k < order.length; k += 1) {
@@ -408,4 +417,101 @@ export async function makeImage(settings, rawPrompt, index = 0) {
     }
   }
   return { url: demoImage(prompt, ['#3d2a6b', '#d7b0ff']), demo: true, provider: 'placeholder', errors }
+}
+
+// ---------- photos with a reference picture ----------
+// Providers that can take the character's profile picture and keep the same
+// face. Tried first for selfies; plain text-to-image is the fallback.
+function dataUrlParts(dataUrl) {
+  const m = /^data:(.*?);base64,(.*)$/.exec(dataUrl)
+  return m ? { mime: m[1], data: m[2] } : null
+}
+async function geminiWithReference(prompt, ref, key) {
+  const parts = dataUrlParts(ref)
+  if (!parts) throw new Error('bad reference')
+  for (const withAspect of [true, false]) {
+    const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-image:generateContent', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+      body: JSON.stringify({
+        contents: [{ parts: [{ inline_data: { mime_type: parts.mime, data: parts.data } }, { text: prompt }] }],
+        generationConfig: { responseModalities: ['IMAGE', 'TEXT'], ...(withAspect ? { imageConfig: { aspectRatio: shape.aspect } } : {}) },
+      }),
+      signal: AbortSignal.timeout(TIMEOUT),
+    })
+    if (res.status === 400 && withAspect) continue
+    if (!res.ok) throw new Error(`gemini ${res.status}`)
+    const part = (await res.json()).candidates?.[0]?.content?.parts?.find((p) => p.inlineData?.data || p.inline_data?.data)
+    const d = part?.inlineData ?? part?.inline_data
+    if (d?.data) return `data:${d.mimeType ?? d.mime_type ?? 'image/png'};base64,${d.data}`
+    throw new Error('gemini gave no image')
+  }
+  throw new Error('gemini failed')
+}
+async function openaiWithReference(prompt, ref, key) {
+  const blob = await (await fetch(ref)).blob()
+  const form = new FormData()
+  form.set('model', 'gpt-image-1')
+  form.set('prompt', prompt)
+  form.set('size', shape.openai)
+  form.append('image[]', new File([blob], 'reference.png', { type: blob.type || 'image/png' }))
+  const res = await fetch('https://api.openai.com/v1/images/edits', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${key}` },
+    body: form,
+    signal: AbortSignal.timeout(120000),
+  })
+  return readResponse(res)
+}
+async function falWithReference(prompt, ref, key) {
+  return readResponse(
+    await fetch('https://fal.run/fal-ai/flux-pro/kontext', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Key ${key}` },
+      body: JSON.stringify({ prompt, image_url: ref, aspect_ratio: shape.aspect, safety_tolerance: '6' }),
+      signal: AbortSignal.timeout(120000),
+    }),
+  )
+}
+async function replicateWithReference(prompt, ref, key) {
+  const res = await postJson(
+    'https://api.replicate.com/v1/models/black-forest-labs/flux-kontext-pro/predictions',
+    key,
+    { input: { prompt, input_image: ref, aspect_ratio: shape.aspect, output_format: 'png', safety_tolerance: 6 } },
+    { Prefer: 'wait=55' },
+  )
+  if (!res.ok) throw new Error(`replicate ${res.status}`)
+  let json = await res.json()
+  const deadline = Date.now() + 120000
+  while (!findImage(json) && json.urls?.get && Date.now() < deadline && json.status !== 'failed') {
+    await sleep(2500)
+    json = await (await fetch(json.urls.get, { headers: { Authorization: `Bearer ${key}` } })).json()
+  }
+  const hit = findImage(json)
+  if (!hit) throw new Error('replicate gave no image')
+  return hit
+}
+const REFERENCE = { gemini: geminiWithReference, openai: openaiWithReference, fal: falWithReference, replicate: replicateWithReference }
+
+// A photo a character texts: portrait-shaped, photorealistic, and when a
+// reference is given, the same person as in it.
+export async function makePhoto(settings, prompt, { reference, referencePrompt, shape: s = 'portrait' } = {}) {
+  shape = SHAPES[s] ?? SHAPES.portrait
+  const errors = []
+  if (reference) {
+    for (const id of Object.keys(REFERENCE)) {
+      const key = keyFor(settings, id)
+      const enabled = settings.imageProviders?.find((p) => p.id === id)?.enabled !== false
+      if (!key || !enabled) continue
+      try {
+        const out = await REFERENCE[id](referencePrompt ?? prompt, reference, key)
+        const blob = await toBlob(out)
+        return blob ? { blob, provider: `${id} (from profile picture)`, demo: false } : { url: out, provider: id, demo: false }
+      } catch (err) {
+        errors.push(`${id}: ${err instanceof Error ? err.message : err}`)
+      }
+    }
+  }
+  const r = await makeImage(settings, prompt, 0, { raw: true, shape: s })
+  return { ...r, errors: [...errors, ...(r.errors ?? [])] }
 }

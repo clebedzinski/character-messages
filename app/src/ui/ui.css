@@ -378,3 +378,49 @@
 .consent-opts button { flex: 1; min-width: 30%; border: 0; border-radius: 14px; padding: 10px 6px; font-size: 13px; font-weight: 500; background: #ece6f0; color: #3c4043; }
 .consent-opts button.on { background: var(--blue); color: #fff; }
 .consent small { color: var(--muted); font-size: 12px; }
+
+/* replies */
+.composer { flex-wrap: wrap; }
+.reply-bar { flex-basis: 100%; display: flex; align-items: center; gap: 8px; background: var(--sheet-bg, #fff); border-left: 4px solid var(--blue); border-radius: 12px; padding: 8px 10px; margin-bottom: 2px; }
+.dark-theme .reply-bar { background: #ffffff14; }
+.reply-copy { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: 13px; }
+.reply-copy b { color: var(--blue); font-weight: 500; }
+.dark-theme .reply-copy b { color: #8ab4f8; }
+.reply-copy span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--meta-ink, #5f6368); }
+.reply-bar button { border: 0; background: none; color: var(--meta-ink, #5f6368); font-size: 16px; padding: 4px 6px; }
+.reply-quote { display: flex; flex-direction: column; text-align: left; width: 100%; border: 0; border-left: 3px solid currentColor; background: #0000000f; border-radius: 10px; padding: 5px 9px; margin-bottom: 6px; color: inherit; font: inherit; font-size: 13px; }
+.reply-quote b { font-weight: 500; font-size: 12px; opacity: 0.8; }
+.reply-quote span { opacity: 0.8; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.dark-theme .reply-quote { background: #ffffff1a; }
+
+/* memory */
+.mem-section { display: flex; flex-direction: column; gap: 8px; padding-bottom: 6px; border-bottom: 1px solid #f1ecf4; }
+.mem-section h3 { margin: 4px 0 0; font-size: 15px; font-weight: 500; }
+.scope-seg { display: flex; background: #f3eef6; border-radius: 14px; padding: 3px; }
+.scope-seg button { flex: 1; border: 0; background: none; border-radius: 11px; padding: 8px; font-size: 13.5px; color: #5f6368; }
+.scope-seg button.on { background: #fff; color: #4a148c; font-weight: 500; box-shadow: 0 1px 3px #0001; }
+.note-list { display: flex; flex-direction: column; gap: 4px; }
+.note-row { display: flex; align-items: center; gap: 4px; background: #f7f3fa; border-radius: 12px; }
+.note-row.editing { background: none; }
+.note-row.editing input { flex: 1; border: 2px solid var(--blue); outline: none; border-radius: 12px; padding: 8px 10px; font: inherit; font-size: 14px; }
+.note-text { flex: 1; text-align: left; border: 0; background: none; padding: 8px 10px; font-size: 14px; line-height: 1.35; color: inherit; }
+.note-auto { margin-right: 4px; font-size: 12px; }
+.note-x { border: 0; background: none; color: #9aa0a6; padding: 8px 10px; }
+.note-add { display: flex; gap: 6px; }
+.note-add input { flex: 1; min-width: 0; border: 0; outline: none; background: #f3eef6; border-radius: 12px; padding: 9px 12px; font: inherit; font-size: 14px; }
+.note-add button { border: 0; border-radius: 12px; padding: 0 14px; background: var(--blue); color: #fff; font-weight: 500; }
+.note-add button:disabled { opacity: 0.4; }
+.mem-link { border: 0; background: none; color: var(--blue); text-align: left; padding: 6px 0; font-weight: 500; font-size: 14.5px; }
+.who-picks { display: flex; gap: 6px; overflow-x: auto; }
+.who-picks button { display: flex; align-items: center; gap: 6px; border: 0; background: #f3eef6; border-radius: 18px; padding: 4px 10px 4px 4px; font-size: 13px; flex: none; }
+.who-picks button.on { background: #e8def8; color: #4a148c; font-weight: 500; }
+
+/* photos from characters */
+.bubble .photo-shot { width: 220px; max-width: 100%; border-radius: 14px; }
+.photo-dev { display: flex; align-items: center; justify-content: center; gap: 8px; width: 200px; max-width: 100%; aspect-ratio: 3 / 4; margin-bottom: 6px; border-radius: 14px; border: 0;
+  background: linear-gradient(110deg, #0000000d 30%, #ffffff55 50%, #0000000d 70%); background-size: 250% 100%; animation: shimmer 1.4s linear infinite; font-size: 13px; color: var(--meta-ink, #5f6368); }
+.photo-dev span { font-size: 20px; }
+.photo-dev.failed { animation: none; background: #fce8e6; color: #c5221f; aspect-ratio: auto; padding: 14px; font: inherit; font-size: 13px; }
+@keyframes shimmer { to { background-position: -150% 0; } }
+.composer .pill { min-width: 0; }
+.composer .pill textarea { min-width: 0; width: 100%; }

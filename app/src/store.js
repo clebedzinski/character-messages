@@ -40,10 +40,10 @@ import {
   ProviderError,
 } from './main.js'
 import { speak, stopVoice, unlockAudio } from './voice.js'
-import { makeImage, imageRecordSrc } from './images.js'
+import { makeImage, makePhoto, imageRecordSrc } from './images.js'
 import { guessMood } from './mood.js'
 import { GAMES } from './games/engine.js'
-import { keepsNonSexual } from './main.js'
+import { keepsNonSexual, isRealPerson, BUNDLED_AVATARS, bundledAvatarUrl } from './main.js'
 
 export const AppContext = createContext(null)
 export function useApp() {
@@ -95,6 +95,19 @@ function intensityInstruction(level) {
     : `Intensity level ${level}: every sensation is subtler, gentler and quieter than a normal description. Overall feel: ${word}${level < -4 ? `, pulled ${-level - 4} steps fainter still` : ''}.`
 }
 
+// Hidden [[PHOTO: selfie|photo | what it shows]] tags from characters.
+export function extractPhoto(text) {
+  const m = /\[\[\s*PHOTO\s*:([^\]]*)\]\]/i.exec(text ?? '')
+  if (!m) return null
+  const [rawKind = '', ...rest] = m[1].split('|')
+  const kind = /self|mirror|me\b/i.test(rawKind) ? 'selfie' : 'photo'
+  const brief = rest.join('|').trim() || rawKind.trim()
+  return { kind, brief: brief.slice(0, 600) }
+}
+
+const PHOTO_STYLE =
+  'Photorealistic, real photograph taken on a smartphone camera, natural lighting, true-to-life skin and materials, slight phone-camera grain, candid and believable. Not an illustration, painting, anime or 3D render. No text, captions or watermarks. Any person shown is an adult.'
+
 // Hidden [[GAME: type | difficulty | speed | goal]] tags from characters.
 export function extractGame(text) {
   const m = /\[\[\s*GAME\s*:([^\]]*)\]\]/i.exec(text ?? '')
@@ -127,6 +140,7 @@ export function AppProvider({ children }) {
   const [route, setRoute] = useState(() => parseRoute(window.location.hash))
   const [focus, setFocus] = useState(null)
   const [activeGame, setActiveGame] = useState(null)
+  const [replyDraft, setReplyDraft] = useState(null)
 
   const settingsRef = useRef(settings)
   const charactersRef = useRef(characters)
@@ -301,12 +315,13 @@ export function AppProvider({ children }) {
       .filter((m) => m.pinned)
       .map((m) => `${m.sender === 'user' ? names(null) : names(m.characterId)}: ${clip(stripHiddenTags(messageText(m)), 320)}`)
   }
-  function promptContext(convId) {
+  function promptContext(convId, characterId) {
     const ids = memberIds(convId)
     return {
       autoRemove: settingsRef.current.autoRemoveCharacters !== false,
       participants: ids.map((id) => findCharacter(id)).filter(Boolean),
       pinned: pinnedNotes(convId),
+      memory: characterId ? memoryText(convId, characterId) : undefined,
     }
   }
   function onModels(models, authFailed) {
@@ -340,15 +355,241 @@ export function AppProvider({ children }) {
       for (const g of gone) await removeMember(convId, g.id, removalLine(g.name, g.reason))
     }
     const game = extractGame(raw)
+    const photo = settingsRef.current.photos !== false ? extractPhoto(raw) : null
     const mood = extractMood(removal.text)
     const text = stripHiddenTags(mood.text)
     const guessed = mood.mood ? null : guessMood(text)
     return {
       text,
       game,
+      photo,
       mood: mood.mood || guessed?.mood || '',
       events: mood.events || guessed?.events || '',
     }
+  }
+
+  // ---------- photos characters send ----------
+  async function setPhoto(messageId, vi, patch) {
+    await updateMessage(messageId, (m) => ({
+      ...m,
+      versions: m.versions.map((v, i) => (i === vi && v.photo ? { ...v, photo: { ...v.photo, ...patch } } : v)),
+    }))
+  }
+  // The character's current profile picture, as a data URL.
+  async function profilePicture(c) {
+    try {
+      if (c.avatarOverride?.startsWith('data:')) return c.avatarOverride
+      let blob = null
+      if (c.avatarOverride) blob = await (await fetch(c.avatarOverride)).blob()
+      else if (BUNDLED_AVATARS.has(c.id)) blob = await (await fetch(bundledAvatarUrl(c.id, '/character-messages/'))).blob()
+      else blob = (await (await getDb()).get('avatarBlobs', c.id))?.blob ?? null
+      return blob && blob.size > 200 ? await fileToDataUrl(blob) : null
+    } catch {
+      return null
+    }
+  }
+  async function developPhoto(messageId, vi) {
+    const m = findMessage(messageId)
+    const v = m?.versions[vi]
+    const c = findCharacter(m?.characterId)
+    if (!v?.photo || !c) return
+    const real = isRealPerson(c)
+    const kind = real ? 'photo' : v.photo.kind
+    const userName = settingsRef.current.displayName || 'You'
+    await setPhoto(messageId, vi, { status: 'developing', error: undefined })
+    try {
+      let reference = null
+      let appearance = c.appearance ?? ''
+      if (kind === 'selfie') {
+        reference = await profilePicture(c)
+        if (!appearance && reference) {
+          try {
+            appearance = await completeOnce(
+              settingsRef.current,
+              'Describe the person in this picture so they can be recreated as a real person in a photo: apparent age (adult), face, eye colour, hair colour and style, skin tone, build, notable features. One paragraph, no names.',
+              'Describe them.',
+              300,
+              { image: reference, maxAttempts: 3 },
+            )
+            await patchCharacter(c.id, { appearance: stripHiddenTags(appearance) })
+          } catch {
+            appearance = ''
+          }
+        }
+      }
+      const mem = memoryText(m.conversationId, c.id)
+      const notes = [...mem.selfAll, ...mem.selfChat].map((n) => `- ${n}`).join('\n')
+      const out = await completeOnce(
+        settingsRef.current,
+        'You turn a moment from a texting roleplay into a prompt for a photorealistic image generator. The picture must look exactly like a real photo the sender just took on their phone and texted. Return only JSON: {"prompt":"...","shape":"portrait|square|landscape"}.',
+        [
+          `Sender: ${c.name}. ${c.description}`,
+          kind === 'selfie' && appearance ? `How ${c.name} looks: ${appearance}` : '',
+          notes ? `What we know about ${c.name}:\n${notes}` : '',
+          `Recent conversation (between ${c.name} and ${userName}):\n${storyContext(m.conversationId, m.createdAt)}`,
+          `${c.name} is sending ${kind === 'selfie' ? 'a photo of themself' : 'a photo'}: ${v.photo.brief}`,
+          `Write the prompt (80 to 160 words, starting with "Photorealistic smartphone photo"):
+- Match every relevant detail from the conversation: the place, time of day and matching light, weather, objects, what is being shown, clothing, hair, anything being worn, modelled or tried on.
+- ${
+            kind === 'selfie'
+              ? `It is a selfie taken by ${c.name}: front camera held at arm's length, slightly above eye level, or a mirror selfie with the phone visible when showing an outfit. Describe ${c.name}'s appearance precisely.`
+              : `Taken from ${c.name}'s own eye level, phone pointed at what they are showing, casual framing. ${c.name} is not in the picture${real ? ' at all (no face, no body)' : ', apart from maybe a hand'}.`
+          }
+- Any person shown is an adult. No text, captions or watermarks. Never illustration or render.`,
+        ]
+          .filter(Boolean)
+          .join('\n\n'),
+        700,
+        { temperature: 0.6, validate: (x) => x.includes('{') && x.includes('prompt'), maxAttempts: 5 },
+      )
+      const j = JSON.parse(out.slice(out.indexOf('{'), out.lastIndexOf('}') + 1))
+      const prompt = `${String(j.prompt ?? '').trim()} ${PHOTO_STYLE}`
+      const shapeName = ['portrait', 'square', 'landscape'].includes(j.shape) ? j.shape : 'portrait'
+      const result = await makePhoto(settingsRef.current, prompt, {
+        reference,
+        referencePrompt: reference
+          ? `Create a new photo of the person in the reference picture: keep the same face, features, hair colour and skin tone, but render them as a real person in a real photograph, not a drawing. ${prompt}`
+          : undefined,
+        shape: shapeName,
+      })
+      if (result.demo) throw new Error(`No image service answered. ${(result.errors ?? []).slice(-2).join(' · ')}`)
+      const record = {
+        id: makeId('img'),
+        conversationId: m.conversationId,
+        messageId,
+        from: c.id,
+        kind: 'photo',
+        prompt,
+        blob: result.blob,
+        dataUrl: result.blob ? undefined : result.url,
+        createdAt: Date.now(),
+        provider: `📷 ${c.name.split(' ')[0]} · ${result.provider}`,
+      }
+      await (await getDb()).put('images', record)
+      setImages([...imagesRef.current, { ...record, src: imageRecordSrc(record) }])
+      await setPhoto(messageId, vi, { status: 'sent', imageId: record.id, kind })
+    } catch (err) {
+      await setPhoto(messageId, vi, { status: 'failed', error: err instanceof Error ? err.message.slice(0, 200) : 'failed' })
+    }
+  }
+
+  // ---------- memory ----------
+  // Notes a character keeps: about themselves and about the user, either for
+  // every chat (stored on the character) or for this chat only (stored on the
+  // conversation). "All characters" notes about the user live in settings and
+  // are only ever edited by hand.
+  function memoryOf(convId, characterId) {
+    const c = findCharacter(characterId)
+    const conv = findConversation(convId)
+    const chat = conv?.memories?.[characterId] ?? {}
+    return {
+      selfAll: c?.memory?.self ?? [],
+      userAll: c?.memory?.user ?? [],
+      selfChat: chat.self ?? [],
+      userChat: chat.user ?? [],
+      global: settingsRef.current.userMemory ?? [],
+    }
+  }
+  function memoryText(convId, characterId) {
+    const m = memoryOf(convId, characterId)
+    const t = (list) => list.map((n) => n.text).filter(Boolean)
+    return { selfAll: t(m.selfAll), selfChat: t(m.selfChat), userAll: t(m.userAll), userChat: t(m.userChat), global: t(m.global) }
+  }
+  // where: 'all' | 'chat' | 'global'; about: 'self' | 'user'
+  async function changeNotes(convId, characterId, about, where, fn) {
+    if (where === 'global') {
+      commitSettings({ ...settingsRef.current, userMemory: fn(settingsRef.current.userMemory ?? []) })
+      return
+    }
+    if (where === 'all') {
+      const c = findCharacter(characterId)
+      if (!c) return
+      const memory = { self: c.memory?.self ?? [], user: c.memory?.user ?? [] }
+      memory[about] = fn(memory[about])
+      await putCharacter({ ...c, memory })
+      return
+    }
+    const conv = findConversation(convId)
+    if (!conv) return
+    const memories = { ...(conv.memories ?? {}) }
+    const cur = { self: memories[characterId]?.self ?? [], user: memories[characterId]?.user ?? [] }
+    cur[about] = fn(cur[about])
+    memories[characterId] = cur
+    await putConversation({ ...conv, memories })
+  }
+  const note = (text, auto = false) => ({ id: makeId('n'), text: text.trim(), at: Date.now(), ...(auto ? { auto: true } : {}) })
+  async function addNote(convId, characterId, about, where, text) {
+    if (!text.trim()) return
+    await changeNotes(convId, characterId, about, where, (list) => [...list, note(text)])
+  }
+  async function editNote(convId, characterId, about, where, id, text) {
+    await changeNotes(convId, characterId, about, where, (list) =>
+      text.trim() ? list.map((n) => (n.id === id ? { ...n, text: text.trim(), auto: false } : n)) : list.filter((n) => n.id !== id),
+    )
+  }
+  async function deleteNote(convId, characterId, about, where, id) {
+    await changeNotes(convId, characterId, about, where, (list) => list.filter((n) => n.id !== id))
+  }
+
+  const remembering = useRef(new Set())
+  // Reads the recent conversation and files new notes in the right lists.
+  async function rememberNow(convId, characterId, { quiet = false } = {}) {
+    const c = findCharacter(characterId)
+    if (!c || !hasUsableModel(settingsRef.current) || remembering.current.has(`${convId}:${characterId}`)) return
+    remembering.current.add(`${convId}:${characterId}`)
+    const userName = settingsRef.current.displayName || 'You'
+    try {
+      const mem = memoryOf(convId, characterId)
+      const listing = (label, list) => `${label}:\n${list.map((n) => `- [${n.id}] ${n.text}`).join('\n') || '- (none)'}`
+      const out = await completeOnce(
+        settingsRef.current,
+        `You keep ${c.name}'s memory for an ongoing roleplay chat with ${userName}. Read the recent conversation and pull out facts worth remembering. Return only JSON.`,
+        [
+          `${c.name}: ${c.description}`,
+          `Recent conversation:\n${storyContext(convId)}`,
+          'Notes already kept:',
+          listing(`About ${c.name}, always true`, mem.selfAll),
+          listing(`About ${c.name}, only in this chat`, mem.selfChat),
+          listing(`About ${userName}, always true`, mem.userAll),
+          listing(`About ${userName}, only in this chat`, mem.userChat),
+          `Return JSON: {"self_all":[],"self_chat":[],"user_all":[],"user_chat":[],"outdated":[]}
+self = facts about ${c.name}; user = facts about ${userName}.
+_all = stable facts that stay true in every conversation: appearance (eye colour, hair colour, height, tattoos), name, age, job, family, history, firm likes and dislikes, relationship to each other.
+_chat = things true right now in this conversation only: what they are wearing, how their hair is done, where they are, what time it is, what is happening, plans, current mood, items being shown or modelled.
+Each note under 15 words. Only new information that is not already kept. "outdated" lists the ids of kept notes that are no longer true. Use empty arrays when there is nothing new.`,
+        ].join('\n\n'),
+        700,
+        { temperature: 0.2, validate: (v) => v.includes('{'), maxAttempts: 4 },
+      )
+      const j = JSON.parse(out.slice(out.indexOf('{'), out.lastIndexOf('}') + 1))
+      const outdated = new Set(Array.isArray(j.outdated) ? j.outdated : [])
+      const merge = (list, add) => {
+        const kept = list.filter((n) => !(n.auto && outdated.has(n.id)))
+        const seen = new Set(kept.map((n) => n.text.toLowerCase()))
+        const fresh = (Array.isArray(add) ? add : [])
+          .map((t) => String(t).trim())
+          .filter((t) => t && t.length < 200 && !seen.has(t.toLowerCase()))
+          .map((t) => note(t, true))
+        return [...kept, ...fresh].slice(-60)
+      }
+      await changeNotes(convId, characterId, 'self', 'all', (l) => merge(l, j.self_all))
+      await changeNotes(convId, characterId, 'user', 'all', (l) => merge(l, j.user_all))
+      await changeNotes(convId, characterId, 'self', 'chat', (l) => merge(l, j.self_chat))
+      await changeNotes(convId, characterId, 'user', 'chat', (l) => merge(l, j.user_chat))
+      const conv = findConversation(convId)
+      if (conv) await putConversation({ ...conv, memoryAt: { ...(conv.memoryAt ?? {}), [characterId]: conversationMessages(convId).length } })
+      if (!quiet) showToast(`${c.name.split(' ')[0]}'s memory updated`)
+    } catch (err) {
+      if (!quiet) fail(err)
+    } finally {
+      remembering.current.delete(`${convId}:${characterId}`)
+    }
+  }
+  function maybeRemember(convId, characterId) {
+    if (settingsRef.current.autoMemory === false) return
+    const conv = findConversation(convId)
+    const since = conversationMessages(convId).length - (conv?.memoryAt?.[characterId] ?? 0)
+    if (since >= 6) rememberNow(convId, characterId, { quiet: true })
   }
 
   // ---------- satisfaction games ----------
@@ -453,7 +694,7 @@ export function AppProvider({ children }) {
           history: recentHistory(convId),
           mode: opts.mode,
           direction: opts.direction,
-          ...promptContext(convId),
+          ...promptContext(convId, characterId),
           ...(opts.forceRemove ? { autoRemove: true } : {}),
           onAttempt: typingFor(convId, character.name),
           onModels,
@@ -464,7 +705,7 @@ export function AppProvider({ children }) {
       }
       if (token !== tokenRef.current) return null
       const final = await finalizeReply(convId, result.text)
-      if (!final.text) return null
+      if (!final.text && !final.photo) return null
       const now = Date.now()
       created = {
         id: makeId('m'),
@@ -472,13 +713,23 @@ export function AppProvider({ children }) {
         sender: 'character',
         characterId,
         versions: [
-          { text: final.text, createdAt: now, attempt: result.attempts, modelId: result.modelId, mood: final.mood, events: final.events },
+          {
+            text: final.text,
+            createdAt: now,
+            attempt: result.attempts,
+            modelId: result.modelId,
+            mood: final.mood,
+            events: final.events,
+            ...(final.photo ? { photo: { ...final.photo, status: 'developing' } } : {}),
+          },
         ],
         versionIndex: 0,
         createdAt: now,
       }
       await putMessage(created)
+      if (final.photo) developPhoto(created.id, 0)
       if (final.game) created = await offerGame(created, final.game)
+      maybeRemember(convId, characterId)
       if (token !== tokenRef.current) return created
       preloadFor(created.id)
       setTyping((t) => (t?.convId === convId ? null : t))
@@ -490,7 +741,18 @@ export function AppProvider({ children }) {
     }
   }
 
-  async function send(convId, text, image) {
+  // Reply-to: the message the user is answering, shown above the text box.
+  function startReply(messageId) {
+    const m = findMessage(messageId)
+    if (!m) return
+    const from = m.sender === 'user' ? settingsRef.current.displayName || 'You' : findCharacter(m.characterId)?.name ?? 'Someone'
+    setReplyDraft({ convId: m.conversationId, id: m.id, from, text: stripHiddenTags(messageText(m)) || (m.photo || m.image ? '📷 Photo' : '') })
+  }
+  function cancelReply() {
+    setReplyDraft(null)
+  }
+
+  async function send(convId, text, image, quote) {
     const body = text.trim()
     if (!body && !image) return
     interrupt()
@@ -504,7 +766,9 @@ export function AppProvider({ children }) {
       versionIndex: 0,
       createdAt: now,
       image,
+      ...(quote ? { replyTo: { id: quote.id, from: quote.from, text: clip(quote.text, 300) } } : {}),
     })
+    if (quote) setReplyDraft(null)
     const conv = findConversation(convId)
     if (!conv) return
     if (/^\s*stop\s*$/i.test(body) && !conv.unsubscribed) await setSubscribed(convId, false)
@@ -578,7 +842,7 @@ export function AppProvider({ children }) {
           mode: 'regen',
           priorVersions: latest.versions.map((v) => v.text),
           regen: plan,
-          ...promptContext(latest.conversationId),
+          ...promptContext(latest.conversationId, latest.characterId),
           onModels,
         })
         await updateMessage(messageId, (cur) => ({
@@ -604,8 +868,15 @@ export function AppProvider({ children }) {
       await putMessage(rest, false)
       return false
     }
-    const next = withNewVersion(rest, { ...preload, text: final.text, mood: final.mood, events: final.events })
+    const next = withNewVersion(rest, {
+      ...preload,
+      text: final.text,
+      mood: final.mood,
+      events: final.events,
+      ...(final.photo ? { photo: { ...final.photo, status: 'developing' } } : {}),
+    })
     await putMessage(next, isLastMessage(next))
+    if (final.photo) developPhoto(next.id, next.versionIndex)
     if (final.game && next.game?.status !== 'played') await offerGame(next, final.game)
     preloadFor(messageId)
     speakIfOn(m.conversationId, m.characterId, final.text)
@@ -659,7 +930,7 @@ export function AppProvider({ children }) {
           mode: 'regen',
           priorVersions: m.versions.map((v) => v.text),
           regen: makeRegenPlan(),
-          ...promptContext(m.conversationId),
+          ...promptContext(m.conversationId, m.characterId),
           onAttempt: typingFor(m.conversationId, character.name),
           onModels,
         })
@@ -678,8 +949,10 @@ export function AppProvider({ children }) {
         modelId: result.modelId,
         mood: final.mood,
         events: final.events,
+        ...(final.photo ? { photo: { ...final.photo, status: 'developing' } } : {}),
       })
       await putMessage(next, isLastMessage(next))
+      if (final.photo) developPhoto(next.id, next.versionIndex)
       if (final.game && next.game?.status !== 'played') await offerGame(next, final.game)
       if (token === tokenRef.current) {
         await speakIfOn(m.conversationId, character.id, final.text)
@@ -709,7 +982,7 @@ export function AppProvider({ children }) {
           history: recentHistory(m.conversationId, m.createdAt),
           mode: 'redirect',
           redirectNote: note,
-          ...promptContext(m.conversationId),
+          ...promptContext(m.conversationId, m.characterId),
           onAttempt: typingFor(m.conversationId, character.name),
           onModels,
         })
@@ -1549,6 +1822,15 @@ export function AppProvider({ children }) {
     busy,
     focus,
     activeGame,
+    replyDraft,
+    developPhoto,
+    memoryOf,
+    addNote,
+    editNote,
+    deleteNote,
+    rememberNow,
+    startReply,
+    cancelReply,
     startGame,
     closeGame,
     finishGame,

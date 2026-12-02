@@ -8,6 +8,7 @@ import { transcribeLink, transcribeFile, canTranscribe, isYouTube } from '../tra
 import { autoResearch, photoToDataUrl } from '../research.js'
 import { Floating } from './Floating.jsx'
 import { ConsentChoice } from './ConsentChoice.jsx'
+import { PhotoPicker } from './PhotoPicker.jsx'
 
 const SYSTEM = `You study material about one person (or an existing fictional character) and write a contact for a private roleplay texting app that talks exactly like them.
 Ground everything in the material. Capture their real voice: vocabulary, slang, spelling, punctuation, emoji habits, message length, humour, wit, how they banter, tease and react, and how they talk to the user. Fill gaps plausibly but never contradict the material.
@@ -74,6 +75,7 @@ export function ImportContact() {
   const [photoChoices, setPhotoChoices] = useState([])
   const [guide, setGuide] = useState(null)
   const [threadQuery, setThreadQuery] = useState('')
+  const [picker, setPicker] = useState(false)
   const fileRef = useRef(null)
   const shotRef = useRef(null)
   const mediaRef = useRef(null)
@@ -332,6 +334,7 @@ export function ImportContact() {
         ...(pasted.trim() ? ['Pasted text'] : []),
       ],
       avatarOverride: avatar,
+      avatarSource: pick ? (pick.label === 'Your photo' ? 'upload' : 'web') : undefined,
       photoFrom: pick?.url,
     })
     window.setTimeout(() => document.querySelector('[data-testid=import-result]')?.scrollIntoView({ behavior: 'smooth' }), 60)
@@ -339,7 +342,7 @@ export function ImportContact() {
 
   async function choosePhoto(url) {
     const src = url.startsWith('data:') ? url : await photoToDataUrl(url, fileToDataUrl)
-    setDraft((d) => ({ ...d, avatarOverride: src, photoFrom: url }))
+    setDraft((d) => ({ ...d, avatarOverride: src, photoFrom: url, avatarSource: photos.some((p) => p.photo === url) ? 'upload' : 'web' }))
   }
 
   async function save(chat) {
@@ -643,6 +646,10 @@ export function ImportContact() {
                 <p className="hint">Review and tweak anything, then save.</p>
               </div>
             </div>
+            <button type="button" className="text-action" onClick={() => setPicker(true)} data-testid="import-photo-more">
+              {draft.avatarOverride ? '🖼️ Change photo (search, upload, link)' : '🖼️ Add a photo (search, upload, link)'}
+            </button>
+            {picker && <PhotoPicker character={draft} onPick={(patch) => setDraft((d) => ({ ...d, ...patch, photoFrom: undefined }))} onClose={() => setPicker(false)} />}
             {allPhotoChoices.length > 0 && (
               <div className="photo-picks" data-testid="photo-picks">
                 {allPhotoChoices.map((c) => (

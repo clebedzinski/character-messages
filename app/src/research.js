@@ -262,3 +262,59 @@ export async function photoToDataUrl(url, toDataUrl) {
     return url
   }
 }
+
+// ---------- finding a profile picture online ----------
+async function commonsSearch(q, limit = 8) {
+  const url = `https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(`${q} filetype:bitmap`)}&gsrnamespace=6&gsrlimit=${limit}&prop=imageinfo&iiprop=url&iiurlwidth=512&format=json&origin=*`
+  const j = await getJson(url)
+  return Object.values(j.query?.pages ?? {})
+    .sort((a, b) => (a.index ?? 0) - (b.index ?? 0))
+    .map((p) => p.imageinfo?.[0]?.thumburl)
+    .filter(Boolean)
+}
+async function openverseSearch(q, limit = 8) {
+  const j = await getJson(`https://api.openverse.org/v1/images/?q=${encodeURIComponent(q)}&page_size=${limit}`)
+  return (j.results ?? []).map((r) => r.thumbnail || r.url).filter(Boolean)
+}
+
+// Profile picture candidates for a character. Known people and characters
+// come from Wikipedia/Wikidata and their social accounts; anything else from
+// a picture search on the description.
+export async function findPhotos({ name = '', description = '', handles = {}, generic = true }, onStatus) {
+  const found = []
+  const add = (url, label) => url && !found.some((c) => c.url === url) && found.push({ url, label })
+  onStatus?.('Searching for a photo…')
+  let wd = null
+  if (name.trim()) {
+    try {
+      const wiki = await wikipedia(name)
+      const sameName = wiki && wiki.title.toLowerCase().includes(name.trim().toLowerCase().split(/\s+/)[0])
+      if (wiki && sameName) {
+        wd = await wikidata(wiki.qid).catch(() => null)
+        add(wiki.image, 'Wikipedia')
+        add(wd?.image, 'Wikimedia')
+      }
+    } catch {
+      /* not on Wikipedia */
+    }
+  }
+  const all = { ...(wd?.handles ?? {}), ...handles }
+  for (const p of AVATAR_PLATFORMS) if (all[p] && p !== 'youtube') add(`https://unavatar.io/${p}/${encodeURIComponent(all[p])}?fallback=false`, p)
+  if (generic) {
+    const words = `${description}`.replace(/[^\w\s'-]/g, ' ').split(/\s+/).filter((w) => w.length > 3).slice(0, 6).join(' ')
+    const queries = [found.length ? '' : name, words].filter((q) => q.trim())
+    for (const q of queries) {
+      for (const fn of [commonsSearch, openverseSearch]) {
+        try {
+          for (const url of await fn(q, 6)) add(url, fn === commonsSearch ? 'Wikimedia Commons' : 'Openverse')
+        } catch {
+          /* search unavailable */
+        }
+      }
+      if (found.length >= 10) break
+    }
+  }
+  onStatus?.('Checking photos…')
+  const ok = await Promise.all(found.slice(0, 16).map(async (c) => ((await imageLoads(c.url)) ? c : null)))
+  return ok.filter(Boolean)
+}

@@ -403,7 +403,24 @@ export function AppProvider({ children }) {
       let reference = null
       let appearance = c.appearance ?? ''
       if (kind === 'selfie') {
-        reference = await profilePicture(c)
+        // Pictures found on the internet usually show real people, so they
+        // guide the look through a description instead of copying the face.
+        const pic = await profilePicture(c)
+        reference = c.avatarSource === 'web' ? null : pic
+        if (!appearance && pic && c.avatarSource === 'web') {
+          try {
+            appearance = await completeOnce(
+              settingsRef.current,
+              'Describe the general look of the person in this picture for a fictional character: apparent age range (adult), hair colour and style, build, skin tone, clothing style, vibe. Do not describe identifying facial details. One short paragraph, no names.',
+              'Describe them.',
+              250,
+              { image: pic, maxAttempts: 3 },
+            )
+            await patchCharacter(c.id, { appearance: stripHiddenTags(appearance) })
+          } catch {
+            appearance = ''
+          }
+        }
         if (!appearance && reference) {
           try {
             appearance = await completeOnce(
@@ -1547,7 +1564,7 @@ Each note under 15 words. Only new information that is not already kept. "outdat
     const result = await makeImage(settingsRef.current, prompt, index)
     if (result.demo) {
       const why = (result.errors ?? []).slice(-3).join(' · ')
-      throw new Error(`No image service answered. Add a key for Gemini, OpenAI, Together or another provider in Settings → Images for reliable pictures.${why ? ` (${why})` : ''}`)
+      throw new Error(`Couldn't make the picture. Image services didn't answer; a Gemini or OpenAI key in Settings → Images is most reliable.${why ? ` (${why})` : ''}`)
     }
     const record = {
       id: makeId('img'),

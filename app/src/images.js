@@ -1,7 +1,13 @@
 // Image generation for the Storybook and "Imagine". Results are turned into
 // Blobs and stored in IndexedDB, so pictures survive closing the app (links
 // from most providers expire within hours).
-import { IMAGE_PROVIDERS, imagePrompt, demoImage, randomSeed } from './main.js'
+import { IMAGE_PROVIDERS, imagePrompt, demoImage, randomSeed, withProxy } from './main.js'
+
+// Honour the optional proxy prefix from Settings → Advanced for every image
+// request, the same way chat requests do.
+let proxyBase = ''
+const realFetch = (...a) => globalThis.fetch(...a)
+const fetch = (url, init) => realFetch(typeof url === 'string' && proxyBase && /^https:\/\//.test(url) ? withProxy(url, proxyBase) : url, init)
 
 const TIMEOUT = 60000
 
@@ -398,6 +404,7 @@ export function imageOrder(settings) {
 }
 
 export async function makeImage(settings, rawPrompt, index = 0, opts = {}) {
+  proxyBase = settings.proxyBase?.trim() ?? ''
   shape = SHAPES[opts.shape] ?? SHAPES.square
   const prompt = opts.raw ? rawPrompt : imagePrompt(rawPrompt)
   const order = imageOrder(settings)
@@ -496,6 +503,7 @@ const REFERENCE = { gemini: geminiWithReference, openai: openaiWithReference, fa
 // A photo a character texts: portrait-shaped, photorealistic, and when a
 // reference is given, the same person as in it.
 export async function makePhoto(settings, prompt, { reference, referencePrompt, shape: s = 'portrait' } = {}) {
+  proxyBase = settings.proxyBase?.trim() ?? ''
   shape = SHAPES[s] ?? SHAPES.portrait
   const errors = []
   if (reference) {

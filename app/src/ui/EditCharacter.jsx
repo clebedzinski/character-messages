@@ -2,9 +2,10 @@ import { useEffect, useState } from 'react'
 import { useApp } from '../store.js'
 import { Avatar, IconBack, BLANK_CHARACTER, listVoices, imagePrompt, fileToDataUrl, isRealPerson } from '../main.js'
 import { VOICE_ENGINES, activeEngine, listEngineVoices, voiceFor, speak } from '../voice.js'
-import { makeImage } from '../images.js'
 import { Confirm } from './Floating.jsx'
 import { ConsentChoice } from './ConsentChoice.jsx'
+import { PhotoPicker } from './PhotoPicker.jsx'
+import { findPhotos } from '../research.js'
 import { DAYS, defaultSchedule, describeSchedule, availability, generateSchedule } from '../schedule.js'
 
 export function EditCharacter({ id }) {
@@ -13,12 +14,12 @@ export function EditCharacter({ id }) {
   const [c, setC] = useState(existing ?? BLANK_CHARACTER)
   const [prompt, setPrompt] = useState('')
   const [drafting, setDrafting] = useState(false)
-  const [portrait, setPortrait] = useState(false)
   const [deviceVoices, setDeviceVoices] = useState([])
   const [engine, setEngine] = useState(() => activeEngine(app.settings))
   const [aiVoices, setAiVoices] = useState([])
   const [previewing, setPreviewing] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const [picker, setPicker] = useState(false)
   const patch = (p) => setC((x) => ({ ...x, ...p }))
 
   useEffect(() => {
@@ -38,19 +39,7 @@ export function EditCharacter({ id }) {
     }
   }, [engine])
 
-  async function generatePortrait() {
-    setPortrait(true)
-    try {
-      const r = await makeImage(app.settings, imagePrompt(`portrait of ${c.name || 'a character'}. ${c.description}`), 0)
-      if (r.demo) throw new Error('No image service answered.')
-      const src = r.blob ? await fileToDataUrl(r.blob) : r.url
-      patch({ avatarOverride: src })
-    } catch (err) {
-      app.setNotice(`Portrait failed: ${err instanceof Error ? err.message : err}`)
-    } finally {
-      setPortrait(false)
-    }
-  }
+
 
   const currentVoice = voiceFor(c, engine)
 
@@ -85,7 +74,12 @@ export function EditCharacter({ id }) {
                   setDrafting(true)
                   app
                     .draftFromPrompt(prompt)
-                    .then((d) => setC((x) => ({ ...x, ...d })))
+                    .then(async (d) => {
+                      setC((x) => ({ ...x, ...d }))
+                      // A real picture from the internet, not a generated one.
+                      const found = await findPhotos({ name: d.name, description: `${prompt} ${d.description}` }).catch(() => [])
+                      if (found[0]) setC((x) => ({ ...x, avatarOverride: found[0].url, avatarSource: 'web' }))
+                    })
                     .finally(() => setDrafting(false))
                 }}
               >
@@ -109,20 +103,8 @@ export function EditCharacter({ id }) {
             override={c.avatarOverride}
             size={96}
           />
-          <label className="text-action">
-            Upload
-            <input
-              type="file"
-              accept="image/*"
-              hidden
-              onChange={(e) => {
-                const f = e.target.files?.[0]
-                if (f) fileToDataUrl(f).then((src) => patch({ avatarOverride: src }))
-              }}
-            />
-          </label>
-          <button type="button" className="text-action" disabled={portrait} onClick={generatePortrait}>
-            {portrait ? 'Painting…' : 'Generate portrait'}
+          <button type="button" className="text-action" onClick={() => setPicker(true)} data-testid="change-photo">
+            {c.avatarOverride ? 'Change photo' : 'Add a photo'}
           </button>
         </div>
         <label className="field">
@@ -285,6 +267,7 @@ export function EditCharacter({ id }) {
           </button>
         )}
       </form>
+      {picker && <PhotoPicker character={c} onPick={patch} onClose={() => setPicker(false)} />}
       {confirmDelete && (
         <Confirm
           title={`Delete ${existing.name}?`}

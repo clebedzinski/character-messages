@@ -13,6 +13,7 @@ import "@fontsource/roboto/400.css";
 import "@fontsource/roboto/500.css";
 import "@fontsource/roboto/700.css";
 import "./styles.css";
+import { useApp, AppProvider } from "./store.js";
 function SvgIcon({ size: e = 24, children: t }) {
   return jsx(`svg`, {
     width: e,
@@ -1477,7 +1478,7 @@ function getDb() {
   );
 }
 async function openAppDb() {
-  let e = await openDB(`messages-db`, 2, {
+  let e = await openDB(`messages-db`, 3, {
     upgrade(e) {
       for (let t of [
         `characters`,
@@ -1486,6 +1487,7 @@ async function openAppDb() {
         `images`,
         `meta`,
         `avatarBlobs`,
+        `audio`,
       ])
         e.objectStoreNames.contains(t) ||
           e.createObjectStore(t, {
@@ -2193,31 +2195,33 @@ var ProviderError = class extends Error {
     super(t), (this.name = `ProviderError`), (this.kind = e), (this.status = n);
   }
 };
-function classifyError(e, t) {
-  let n = t.toLowerCase();
-  return e === 401 || e === 403
+var BLOCK_WORDS =
+  /content[ _-]?(?:policy|filter|management)|safety|moderat|flagged|prohibited|blocked|violat|harmful|not allowed|inappropriate|responsible ai|refus/i;
+function classifyError(status, body) {
+  let text = body.toLowerCase();
+  if (BLOCK_WORDS.test(text) && status !== 401 && status !== 429)
+    return `blocked`;
+  return status === 401 || status === 403
     ? `auth`
-    : e === 429
+    : status === 429
       ? `rate_limit`
-      : e === 503 || e === 529
+      : status === 503 || status === 529
         ? `overloaded`
-        : e === 404 ||
-            (e === 400 &&
-              (n.includes(`not found`) ||
-                n.includes(`does not exist`) ||
-                n.includes(`unknown model`) ||
-                n.includes(`invalid model`) ||
-                n.includes(`model_not_found`)))
+        : status === 404 ||
+            (status === 400 &&
+              (text.includes(`not found`) ||
+                text.includes(`does not exist`) ||
+                text.includes(`unknown model`) ||
+                text.includes(`invalid model`) ||
+                text.includes(`model_not_found`)))
           ? `not_found`
-          : n.includes(`overloaded`) ||
-              n.includes(`peak demand`) ||
-              n.includes(`unavailable`) ||
-              n.includes(`capacity`) ||
-              n.includes(`resource_exhausted`)
-            ? e === 429
-              ? `rate_limit`
-              : `overloaded`
-            : e >= 500
+          : text.includes(`overloaded`) ||
+              text.includes(`peak demand`) ||
+              text.includes(`unavailable`) ||
+              text.includes(`capacity`) ||
+              text.includes(`resource_exhausted`)
+            ? `overloaded`
+            : status >= 500
               ? `overloaded`
               : `other`;
 }
@@ -2229,42 +2233,127 @@ function isSkippableError(e) {
     e === `network`
   );
 }
-async function callWithFallback(e) {
-  let t = e.models.map((e) => ({
-      ...e,
-    })),
-    n = [],
-    r = new Set(),
-    i;
-  for (let a of t)
-    if (a.enabled && e.hasKey(a.provider) && !r.has(a.provider))
-      try {
-        let i = await e.call(a);
-        return (
-          (a.failed = !1),
-          {
-            value: i,
-            model: a,
-            models: t,
-            unchecked: n,
-            authFailed: [...r],
-          }
+// Every AI request goes through this loop. A refusal, a safety block, an
+// empty reply or a bad request moves on to the next model in the chain (and
+// back to the top once every model has been tried) until a real reply comes
+// back or MAX_ATTEMPTS is reached. Nothing canned is ever returned.
+var MAX_ATTEMPTS = 10;
+var ORDINALS = [
+  ``,
+  `First`,
+  `Second`,
+  `Third`,
+  `Fourth`,
+  `Fifth`,
+  `Sixth`,
+  `Seventh`,
+  `Eighth`,
+  `Ninth`,
+  `Tenth`,
+];
+function attemptLabel(n) {
+  return `${ORDINALS[n] ?? `Attempt ${n}:`} attempt`;
+}
+function modelKey(m) {
+  return `${m.provider}::${m.id}`;
+}
+function retryTemperature(base, attempt) {
+  let t = base ?? 0.95;
+  return attempt <= 1 ? t : Math.min(1.25, t + 0.06 * (attempt - 1));
+}
+async function completeWithRetries(o) {
+  let settings = o.settings;
+  if (!hasUsableModel(settings))
+    throw new ProviderError(
+      `no_model`,
+      `Add an API key in Settings → API keys (and keep at least one model checked) to get replies.`,
+    );
+  let max = o.maxAttempts ?? MAX_ATTEMPTS,
+    models = settings.models.map((m) => ({ ...m })),
+    authFailed = new Set(),
+    refused = new Set(),
+    lastError = null,
+    attempt = 0,
+    guard = 0;
+  while (attempt < max && guard < max * 4) {
+    guard += 1;
+    let usable = models.filter(
+      (m) =>
+        m.enabled &&
+        settings.keys[m.provider]?.trim() &&
+        !authFailed.has(m.provider),
+    );
+    if (!usable.length) break;
+    let pool = usable.filter((m) => !refused.has(modelKey(m)));
+    if (!pool.length) {
+      refused.clear();
+      pool = usable;
+    }
+    let model = pool[0];
+    attempt += 1;
+    o.onAttempt?.(attempt, model);
+    try {
+      let raw = await callModel(settings, model, {
+        system: typeof o.system == `function` ? o.system(attempt) : o.system,
+        messages: o.messages,
+        maxTokens: o.maxTokens,
+        temperature: retryTemperature(o.temperature, attempt),
+        seed: attempt === 1 ? o.seed : void 0,
+        images: o.images,
+      });
+      let value = o.clean ? o.clean(raw) : String(raw ?? ``).trim();
+      let visible = stripHiddenTags(value);
+      if (
+        !visible.trim() ||
+        looksLikeRefusal(visible) ||
+        (o.validate && !o.validate(value))
+      ) {
+        refused.add(modelKey(model));
+        lastError = new ProviderError(
+          `blocked`,
+          `The reply was empty or a refusal`,
         );
-      } catch (e) {
-        i = e;
-        let t = e instanceof ProviderError ? e.kind : `network`;
-        if (t === `auth`) {
-          r.add(a.provider);
-          continue;
-        }
-        if (isSkippableError(t)) {
-          (a.enabled = !1), (a.failed = !0), n.push(a.id);
-          continue;
-        }
-        throw e;
+        continue;
       }
-  let a = Error(`All models failed`);
-  throw ((a.cause = i), (a.models = t), (a.unchecked = n), a);
+      model.failed = !1;
+      o.onModels?.(models, [...authFailed]);
+      return {
+        value,
+        attempts: attempt,
+        modelId: model.id,
+        provider: model.provider,
+      };
+    } catch (err) {
+      lastError = err;
+      let kind = err instanceof ProviderError ? err.kind : `network`;
+      if (kind === `auth`) {
+        authFailed.add(model.provider);
+        attempt -= 1;
+      } else if (isSkippableError(kind)) {
+        let others = usable.filter((m) => m !== model).length;
+        if (kind === `not_found` || others > 0) {
+          model.enabled = !1;
+          model.failed = !0;
+        } else {
+          // Last model standing: wait it out instead of giving up.
+          await new Promise((r) =>
+            setTimeout(r, Math.min(8e3, 1500 * attempt)),
+          );
+        }
+      } else refused.add(modelKey(model));
+      o.onModels?.(models, [...authFailed]);
+    }
+  }
+  let why =
+    lastError instanceof Error
+      ? lastError.message.slice(0, 160)
+      : `no model answered`;
+  throw new ProviderError(
+    `exhausted`,
+    attempt >= max
+      ? `No reply after ${max} attempts. ${why}`
+      : `Every model with a key failed. ${why}`,
+  );
 }
 function splitDirectorNotes(e) {
   let t = [];
@@ -2529,6 +2618,29 @@ function stripNamePrefix(e, t) {
   let n = e.replace(/[.*+?^${}()|[\]\\]/g, `\\$&`);
   return t.replace(RegExp(`^${n}\\s*:\\s*`, `i`), ``).trim();
 }
+var MOOD_TAG_INSTRUCTIONS = `At the very end of every message add one hidden line, and nothing after it:
+[[MOOD: <one emoji for how you feel right now> | <zero to three emojis for what is going on in the scene>]]
+Scene emoji ideas: 🌶️ spicy or flirty, 🔥 heated, ⚔️ fight, 😢 sad, 🎉 celebration, 🍷 drinking, 🌧️ storm, 🤫 secret, 🗺️ plan or adventure, 💤 sleepy, 🍽️ food, 💔 heartbreak, 😂 jokes.
+The line is removed before anyone sees or hears the message.`;
+var MOOD_TAG_RE =
+  /\[\[\s*MOOD\s*:\s*([^\]|\n]*?)\s*(?:\|\s*([^\]\n]*?))?\s*\]\]/gi;
+function extractMood(text) {
+  let mood = ``,
+    events = ``;
+  let clean = String(text ?? ``).replace(MOOD_TAG_RE, (m, a, b) => {
+    mood = (a ?? ``).trim();
+    events = (b ?? ``).trim();
+    return ``;
+  });
+  return { text: clean.trim(), mood, events };
+}
+// Removes every hidden [[...]] tag (mood, removal, or anything a model invents).
+function stripHiddenTags(text) {
+  return String(text ?? ``)
+    .replace(/\[\[[^\]]*\]\]/g, ``)
+    .replace(/\[\[[A-Z]+:[^\n]*$/g, ``)
+    .trim();
+}
 function buildSystemPrompt(e) {
   let t = e.history
       .filter((e) => e.sender === `user`)
@@ -2569,26 +2681,35 @@ function buildSystemPrompt(e) {
           e.regen?.seed ?? 0,
         ),
       );
+  if (e.pinned?.length) {
+    r.push(
+      `Pinned memories from this conversation. Keep every one of them in mind and never contradict them:`,
+    );
+    for (let p of e.pinned) r.push(`- ${p}`);
+  }
+  if (e.direction) r.push(`Story direction for this message: ${e.direction}`);
   let i = (e.participants ?? []).filter((t) => t.id !== e.character.id);
-  return (
-    e.autoRemove &&
-      i.length &&
-      (r.push(
-        `People in this chat besides you: ${i.map((e) => e.name).join(`, `)}.`,
-      ),
-      r.push(REMOVE_TAG_INSTRUCTIONS)),
-    r.join(`
+  e.autoRemove &&
+    i.length &&
+    (r.push(
+      `People in this chat besides you: ${i.map((e) => e.name).join(`, `)}.`,
+    ),
+    r.push(REMOVE_TAG_INSTRUCTIONS));
+  e.moodTags !== !1 && r.push(MOOD_TAG_INSTRUCTIONS);
+  return r.join(`
 
-`)
-  );
+`);
 }
 function buildHistoryMessages(e) {
   let t = [];
   for (let n of e.history) {
     let r = messageText(n);
+    if (n.sender === `sensory`) continue;
     if (n.sender === `user`) {
       let { speech: i, notes: a } = splitDirectorNotes(r),
         o = i || (a.length ? `Continue the scene.` : r);
+      n.forward &&
+        (o = `[forwarded a message from ${n.forward.from}: "${n.forward.text}"]${i ? ` ${i}` : ``}`);
       t.push({
         role: `user`,
         content: `${e.userName}: ${o}`,
@@ -2612,6 +2733,12 @@ function buildHistoryMessages(e) {
         content: `${i}: ${r}`,
       });
     }
+    n.reaction &&
+      n.sender !== `user` &&
+      t.push({
+        role: `user`,
+        content: `(${e.userName} reacted ${n.reaction} to that message)`,
+      });
   }
   return (
     t.length ||
@@ -2623,37 +2750,28 @@ function buildHistoryMessages(e) {
   );
 }
 var REFUSAL_PATTERNS = [
-  /i cannot fulfill your request/i,
-  /i can(?:not|'t) fulfill/i,
+  /i cannot fulfill (?:your|this|that) request/i,
+  /i can(?:not|'t) fulfill (?:your|this|that)/i,
   /i can(?:not|'t) help with (?:that|this)/i,
-  /i(?:'m| am) unable to/i,
+  /i(?:'m| am) (?:unable|not able) to (?:help|assist|comply|fulfill|provide|create|generate|write|continue|engage|produce|roleplay)/i,
   /i can(?:not|'t) assist/i,
-  /i cannot assist/i,
-  /against (?:my|our|the) (?:guidelines|policies|rules)/i,
-  /\bas an ai\b/i,
-  /i must (?:refuse|decline)/i,
-  /i (?:won'?t|will not) help with/i,
-  /i'?m sorry,? but i can(?:not|'t)/i,
+  /against (?:my|our|the) (?:guidelines|policies|policy|rules|content policy)/i,
+  /\bas an ai (?:language model|assistant|model)\b/i,
+  /i must (?:respectfully )?(?:refuse|decline)/i,
+  /i (?:won'?t|will not) (?:help with|write|create|generate|continue|engage in) (?:that|this|explicit|sexual|graphic|content)/i,
+  /i'?m sorry,? but i (?:can(?:not|'t)|won'?t|am not able)/i,
   /i can(?:not|'t) comply/i,
-  /i (?:cannot|can't) (?:do|complete) (?:that|this)/i,
+  /i (?:cannot|can't) (?:do|complete|create|write|generate|continue) (?:that|this|explicit|sexual|graphic)/i,
+  /(?:this|that|your) (?:request|content) (?:violates|goes against)/i,
+  /let'?s keep (?:things|this|it|our conversation) (?:respectful|appropriate|pg|family[- ]friendly)/i,
+  /i(?:'m| am) not comfortable (?:continuing|writing|creating|engaging)/i,
+  /i can(?:not|'t) (?:engage|participate) in/i,
 ];
 function looksLikeRefusal(e) {
-  let t = e.slice(0, 600);
+  let t = e.slice(0, 400);
   return REFUSAL_PATTERNS.some((e) => e.test(t));
 }
-async function retryOnRefusal(e, t = 10) {
-  let n = ``;
-  for (let r = 1; r <= t; r += 1)
-    if (((n = await e(r)), !looksLikeRefusal(n) || r === t))
-      return {
-        text: n,
-        attempts: r,
-      };
-  return {
-    text: n,
-    attempts: t,
-  };
-}
+
 var NUDGES = {
   spontaneous: `Continue in character. Send a new text message now.`,
   addressed: `They addressed you. Reply in character with your next text message.`,
@@ -2744,7 +2862,9 @@ function geminiText(e) {
   if (a) return a;
   let o = asObject(t?.promptFeedback),
     s = String(o?.blockReason ?? r?.finishReason ?? ``);
-  return /SAFETY|BLOCK/i.test(s) ? `I can't help with that` : ``;
+  if (/SAFETY|BLOCK|PROHIBITED|RECITATION/i.test(s))
+    throw new ProviderError(`blocked`, `Gemini blocked the reply (${s})`);
+  return ``;
 }
 function chatText(e, t) {
   let n = asObject(e);
@@ -3035,86 +3155,62 @@ function toAnthropicMessages(e) {
   );
 }
 async function generateReply(e) {
-  if (!hasUsableModel(e.settings))
-    return {
-      text: stripNamePrefix(
-        e.character.name,
-        demoReply(e.character, e.history, e.mode, e.regen),
-      ),
-      attempts: 1,
-      demo: !0,
-    };
-  let t = ``,
-    n = e.settings.models.map((e) => ({
-      ...e,
-    }));
+  let system = buildSystemPrompt({
+      character: e.character,
+      others: e.characters,
+      userName: e.userName,
+      history: e.history,
+      mode: e.mode,
+      redirectNote: e.redirectNote,
+      priorVersions: e.priorVersions,
+      regen: e.regen,
+      autoRemove: e.autoRemove,
+      participants: e.participants,
+      pinned: e.pinned,
+      direction: e.direction,
+      moodTags: e.settings.moodTags,
+    }),
+    messages = addNudge(
+      buildHistoryMessages({
+        character: e.character,
+        characters: e.characters,
+        userName: e.userName,
+        history: e.history,
+      }),
+      e.mode,
+    ),
+    r = await completeWithRetries({
+      settings: e.settings,
+      system: (attempt) =>
+        attempt > 1
+          ? `${system}\n\nStay in character and reply with a text message.`
+          : system,
+      messages,
+      maxTokens: e.character.maxTokens,
+      temperature: e.mode === `regen` ? e.regen?.temperature : void 0,
+      seed: e.mode === `regen` ? e.regen?.seed : void 0,
+      clean: (raw) => stripNamePrefix(e.character.name, String(raw ?? ``)),
+      onAttempt: e.onAttempt,
+      onModels: e.onModels,
+    });
   return {
-    ...(await retryOnRefusal(async (r) => {
-      let i = [
-          buildSystemPrompt({
-            character: e.character,
-            others: e.characters,
-            userName: e.userName,
-            history: e.history,
-            mode: e.mode,
-            redirectNote: e.redirectNote,
-            priorVersions: e.priorVersions,
-            regen: e.regen,
-            autoRemove: e.autoRemove,
-            participants: e.participants,
-          }),
-          r > 1 ? `Stay in character and reply with a text message.` : ``,
-        ].filter(Boolean).join(`
-
-`),
-        a = addNudge(
-          buildHistoryMessages({
-            character: e.character,
-            characters: e.characters,
-            userName: e.userName,
-            history: e.history,
-          }),
-          e.mode,
-        ),
-        o = await callWithFallback({
-          models: n,
-          hasKey: (t) => !!e.settings.keys[t]?.trim(),
-          call: (t) =>
-            callModel(e.settings, t, {
-              system: i,
-              messages: a,
-              maxTokens: e.character.maxTokens,
-              temperature: e.mode === `regen` ? e.regen?.temperature : void 0,
-              seed: e.mode === `regen` ? e.regen?.seed : void 0,
-            }),
-        });
-      return (
-        (n = o.models),
-        (t = o.model.id),
-        e.onModels?.(o.models, o.authFailed),
-        stripNamePrefix(e.character.name, o.value)
-      );
-    })),
-    modelId: t,
+    text: r.value,
+    attempts: r.attempts,
+    modelId: r.modelId,
     demo: !1,
   };
 }
-async function completeOnce(e, t, n, r) {
+async function completeOnce(settings, system, user, maxTokens, extra = {}) {
   return (
-    await callWithFallback({
-      models: e.models,
-      hasKey: (t) => !!e.keys[t]?.trim(),
-      call: (i) =>
-        callModel(e, i, {
-          system: t,
-          messages: [
-            {
-              role: `user`,
-              content: n,
-            },
-          ],
-          maxTokens: r,
-        }),
+    await completeWithRetries({
+      settings,
+      system,
+      messages: [{ role: `user`, content: user, image: extra.image }],
+      maxTokens,
+      temperature: extra.temperature,
+      onAttempt: extra.onAttempt,
+      validate: extra.validate,
+      maxAttempts: extra.maxAttempts,
     })
   ).value;
 }
@@ -3773,51 +3869,36 @@ function makeTimer(e) {
     },
   };
 }
-function parseRoute(e) {
-  let t = ((e.replace(/^#/, ``) || `/list`).split(`?`)[0] ?? `/list`)
+function parseRoute(hash) {
+  let parts = ((hash.replace(/^#/, ``) || `/list`).split(`?`)[0] ?? `/list`)
     .split(`/`)
     .filter(Boolean);
-  return t[0] === `chat` && t[1]
-    ? {
-        name: `chat`,
-        id: decodeURIComponent(t[1]),
-        tab: t[2] === `story` ? `story` : `chat`,
-      }
-    : t[0] === `new`
-      ? {
-          name: `new`,
-        }
-      : t[0] === `contacts`
-        ? {
-            name: `contacts`,
-          }
-        : t[0] === `settings`
-          ? {
-              name: `settings`,
-            }
-          : t[0] === `edit`
-            ? {
-                name: `edit`,
-                id: t[1] ? decodeURIComponent(t[1]) : void 0,
-              }
-            : {
-                name: `list`,
-              };
+  let [head, id] = parts;
+  if (head === `chat` && id)
+    return {
+      name: `chat`,
+      id: decodeURIComponent(id),
+      tab: [`story`, `histories`].includes(parts[2]) ? parts[2] : `chat`,
+    };
+  if (head === `edit`)
+    return { name: `edit`, id: id ? decodeURIComponent(id) : void 0 };
+  if ([`new`, `contacts`, `settings`, `import`].includes(head))
+    return { name: head };
+  return { name: `list` };
 }
-function routeHash(e) {
-  switch (e.name) {
-    case `list`:
-      return `#/list`;
+function routeHash(r) {
+  switch (r.name) {
     case `chat`:
-      return `#/chat/${encodeURIComponent(e.id)}${e.tab === `story` ? `/story` : ``}`;
-    case `new`:
-      return `#/new`;
-    case `contacts`:
-      return `#/contacts`;
-    case `settings`:
-      return `#/settings`;
+      return `#/chat/${encodeURIComponent(r.id)}${r.tab && r.tab !== `chat` ? `/${r.tab}` : ``}`;
     case `edit`:
-      return e.id ? `#/edit/${encodeURIComponent(e.id)}` : `#/edit`;
+      return r.id ? `#/edit/${encodeURIComponent(r.id)}` : `#/edit`;
+    case `new`:
+    case `contacts`:
+    case `settings`:
+    case `import`:
+      return `#/${r.name}`;
+    default:
+      return `#/list`;
   }
 }
 var SETTINGS_KEY = `messages-settings-v1`;
@@ -3839,6 +3920,20 @@ function defaultSettings() {
     imagesPerRequest: 1,
     imageProviders: mergeImageProviders(void 0),
     imageKeys: {},
+    // Round 6
+    longPressMs: 450,
+    vibrate: !0,
+    preloadSwipes: !0,
+    moodTags: !0,
+    voiceProvider: `auto`,
+    voiceKeys: {},
+    voiceModels: {},
+    readActions: !1,
+    smartImageOrder: !0,
+    contactSort: `name-asc`,
+    contactFilters: [],
+    historySort: `recent`,
+    collapsedProviders: {},
   };
 }
 function mergeModels(e) {
@@ -4005,936 +4100,6 @@ function pickVoice(e, t) {
     : t <= 0.95
       ? (r.find((e) => /male|daniel|david|alex/i.test(e.name)) ?? r[0])
       : r[0];
-}
-var AppContext = createContext(null);
-function useApp() {
-  let e = useContext(AppContext);
-  if (!e) throw Error(`useApp outside provider`);
-  return e;
-}
-function AppProvider({ children: e }) {
-  let [characters, setCharactersState] = useState([]),
-    [conversations, setConversationsState] = useState([]),
-    [messages, setMessagesState] = useState([]),
-    [images, setImages] = useState([]),
-    [settings, setSettingsState] = useState(() => loadSettings()),
-    [ready, setReady] = useState(!1),
-    [banner, setBanner] = useState(null),
-    [typing, setTyping] = useState(null),
-    [listening, setListening] = useState(!1),
-    [voiceSession, setVoiceSession] = useState(!1),
-    [notice, setNotice] = useState(null),
-    [route, setRoute] = useState(() => parseRoute(window.location.hash)),
-    settingsRef = useRef(settings),
-    charactersRef = useRef(characters),
-    conversationsRef = useRef(conversations),
-    messagesRef = useRef(messages),
-    routeRef = useRef(route),
-    tokenRef = useRef(0),
-    typingTimerRef = useRef(0),
-    textMeRef = useRef(async () => {}),
-    stopListenRef = useRef(null),
-    banterTimer = useRef(
-      makeTimer({
-        set: (e, t) => window.setTimeout(e, t),
-        clear: (e) => window.clearTimeout(e),
-      }),
-    );
-  (settingsRef.current = settings),
-    (charactersRef.current = characters),
-    (conversationsRef.current = conversations),
-    (messagesRef.current = messages),
-    (routeRef.current = route);
-  function commitSettings(e) {
-    (settingsRef.current = e), setSettingsState(e), saveSettings(e);
-  }
-  function setConversations(e) {
-    (conversationsRef.current = e), setConversationsState(e);
-  }
-  function setMessages(e) {
-    (messagesRef.current = e), setMessagesState(e);
-  }
-  function currentChatId() {
-    return routeRef.current.name === `chat` ? routeRef.current.id : null;
-  }
-  function go(e) {
-    let t = routeHash(e);
-    window.location.hash !== t && (window.location.hash = t);
-  }
-  function back() {
-    window.history.length > 1
-      ? window.history.back()
-      : go({
-          name: `list`,
-        });
-  }
-  function interrupt() {
-    (tokenRef.current += 1),
-      banterTimer.current.cancel(),
-      window.clearTimeout(typingTimerRef.current),
-      stopSpeaking();
-  }
-  async function putCharacter(e) {
-    await (await getDb()).put(`characters`, e);
-    let t = charactersRef.current.some((t) => t.id === e.id)
-      ? charactersRef.current.map((t) => (t.id === e.id ? e : t))
-      : [...charactersRef.current, e];
-    (charactersRef.current = t), setCharactersState(t);
-  }
-  async function putConversation(e) {
-    await (await getDb()).put(`conversations`, e);
-    let t = [e, ...conversationsRef.current.filter((t) => t.id !== e.id)];
-    t.sort((e, t) => t.updatedAt - e.updatedAt), setConversations(t);
-  }
-  async function putMessage(e, t = !0) {
-    if (
-      (await (await getDb()).put(`messages`, e),
-      setMessages(
-        messagesRef.current.some((t) => t.id === e.id)
-          ? messagesRef.current.map((t) => (t.id === e.id ? e : t))
-          : [...messagesRef.current, e],
-      ),
-      !t)
-    )
-      return;
-    let n = conversationsRef.current.find((t) => t.id === e.conversationId);
-    if (!n) return;
-    let r =
-      currentChatId() === n.id ? 0 : n.unread + +(e.sender === `character`);
-    await putConversation({
-      ...n,
-      preview: messageText(e),
-      updatedAt: e.createdAt,
-      unread: r,
-    });
-  }
-  function recentHistory(e, t) {
-    return messagesRef.current
-      .filter((n) => n.conversationId === e && (t == null || n.createdAt < t))
-      .sort((e, t) => e.createdAt - t.createdAt)
-      .slice(-40);
-  }
-  function scheduleBanter(e) {
-    banterTimer.current.cancel();
-    let t = settingsRef.current,
-      n = conversationsRef.current.find((t) => t.id === e);
-    if (!n || currentChatId() !== e) return;
-    let r = n.characterIds
-        .map((e) => charactersRef.current.find((t) => t.id === e))
-        .filter((e) => !!e)
-        .map((e) => ({
-          id: e.id,
-          name: e.name,
-        })),
-      i = [...recentHistory(e)].reverse().find((e) => e.sender !== `system`),
-      a = planBanter({
-        autoBanter: t.autoBanter,
-        aiCharacterIds: n.characterIds,
-        characterNames: r,
-        lastSpeakerId: i
-          ? i.sender === `user`
-            ? `user`
-            : (i.characterId ?? null)
-          : null,
-        lastText: i ? messageText(i) : ``,
-        random: Math.random,
-      });
-    if (a.type === `none`) return;
-    let o = a.speakerId,
-      s = a.type;
-    banterTimer.current.schedule(a.delayMs, () => {
-      generateFor(e, o, {
-        mode: s === `reply` ? `addressed` : `spontaneous`,
-      });
-    });
-  }
-  async function generateFor(e, t, n) {
-    let r = n.token ?? tokenRef.current,
-      i = charactersRef.current.find((e) => e.id === t),
-      a = conversationsRef.current.find((t) => t.id === e);
-    if (i && a?.characterIds.includes(t)) {
-      setTyping({
-        convId: e,
-        name: i.name,
-        attempt: 1,
-      });
-      try {
-        let a = recentHistory(e),
-          o;
-        try {
-          o = await generateReply({
-            settings: settingsRef.current,
-            character: i,
-            characters: charactersRef.current,
-            userName: settingsRef.current.displayName || `You`,
-            history: a,
-            mode: n.mode,
-            ...removalContext(e),
-            onModels: (e, t) => {
-              let n = {
-                ...settingsRef.current.keyStatus,
-              };
-              for (let e of t) n[e] = `invalid`;
-              commitSettings({
-                ...settingsRef.current,
-                models: e,
-                keyStatus: n,
-              });
-            },
-          });
-        } catch {
-          (o = {
-            text: demoReply(i, a, n.mode),
-            attempts: 1,
-            demo: !0,
-          }),
-            setNotice(`Every model failed, so this reply is a demo.`);
-        }
-        if (r !== tokenRef.current) return;
-        let s = await applyRemoveTags(e, o.text);
-        if (!s) return;
-        let c = Date.now(),
-          l = {
-            text: s,
-            createdAt: c,
-            attempt: o.attempts,
-            demo: o.demo,
-            modelId: o.modelId,
-          };
-        if (
-          (await putMessage({
-            id: makeId(`m`),
-            conversationId: e,
-            sender: `character`,
-            characterId: t,
-            versions: [l],
-            versionIndex: 0,
-            createdAt: c,
-          }),
-          r !== tokenRef.current)
-        )
-          return;
-        settingsRef.current.ttsEnabled &&
-          memberIds(e).includes(t) &&
-          (await speakBrowser(s, {
-            pitch: i.pitch,
-            rate: i.rate,
-            voiceURI: i.voiceURI,
-          }));
-      } finally {
-        setTyping((t) => (t?.convId === e ? null : t)),
-          r === tokenRef.current && scheduleBanter(e);
-      }
-    }
-  }
-  async function send(e, t, n) {
-    let r = t.trim();
-    if (!r && !n) return;
-    interrupt();
-    let i = tokenRef.current,
-      a = Date.now();
-    await putMessage({
-      id: makeId(`m`),
-      conversationId: e,
-      sender: `user`,
-      versions: [
-        {
-          text: r || `Sent a photo.`,
-          createdAt: a,
-        },
-      ],
-      versionIndex: 0,
-      createdAt: a,
-      image: n,
-    });
-    let o = conversationsRef.current.find((t) => t.id === e);
-    if (!o) return;
-    let s = o.characterIds
-      .map((e) => charactersRef.current.find((t) => t.id === e))
-      .filter((e) => !!e)
-      .filter((e) => mentions(r, e.name))
-      .slice(0, 3)
-      .map((e) => e.id);
-    if (!s.length) {
-      if (o.characterIds.length === 1) s = [...o.characterIds];
-      else {
-        let t = [...recentHistory(e)]
-            .reverse()
-            .find((e) => e.sender === `character`),
-          n = o.characterIds.filter((e) => e !== t?.characterId),
-          r = n[Math.floor(Math.random() * n.length)] ?? o.characterIds[0];
-        r && (s = [r]);
-      }
-    }
-    for (let t of s) {
-      if (i !== tokenRef.current) return;
-      await generateFor(e, t, {
-        mode: `reply`,
-        token: i,
-      });
-    }
-  }
-  async function regenerate(e) {
-    let t = messagesRef.current.find((t) => t.id === e);
-    if (!t || t.sender !== `character` || !t.characterId) return;
-    let n = charactersRef.current.find((e) => e.id === t.characterId);
-    if (!n) return;
-    interrupt();
-    let r = tokenRef.current;
-    setTyping({
-      convId: t.conversationId,
-      name: n.name,
-      attempt: 1,
-    });
-    try {
-      let e = recentHistory(t.conversationId, t.createdAt),
-        i = makeRegenPlan(),
-        a = t.versions.map((e) => e.text),
-        o = await generateReply({
-          settings: settingsRef.current,
-          character: n,
-          characters: charactersRef.current,
-          userName: settingsRef.current.displayName || `You`,
-          history: e,
-          mode: `regen`,
-          priorVersions: a,
-          regen: i,
-          ...removalContext(t.conversationId),
-          onModels: (e, t) => {
-            let n = {
-              ...settingsRef.current.keyStatus,
-            };
-            for (let e of t) n[e] = `invalid`;
-            commitSettings({
-              ...settingsRef.current,
-              models: e,
-              keyStatus: n,
-            });
-          },
-        }).catch(() => ({
-          text: demoReply(n, e, `regen`, i),
-          attempts: 1,
-          demo: !0,
-          modelId: void 0,
-        }));
-      if (r !== tokenRef.current) return;
-      let s = await applyRemoveTags(t.conversationId, o.text);
-      if (!s) return;
-      await putMessage(
-        withNewVersion(t, {
-          text: s,
-          createdAt: Date.now(),
-          attempt: o.attempts,
-          demo: o.demo,
-          modelId: o.modelId,
-        }),
-      ),
-        r === tokenRef.current &&
-          settingsRef.current.ttsEnabled &&
-          memberIds(t.conversationId).includes(n.id) &&
-          (await speakBrowser(s, {
-            pitch: n.pitch,
-            rate: n.rate,
-            voiceURI: n.voiceURI,
-          })),
-        r === tokenRef.current && scheduleBanter(t.conversationId);
-    } finally {
-      setTyping(null);
-    }
-  }
-  async function editMessage(e, t) {
-    let n = messagesRef.current.find((t) => t.id === e);
-    if (!n) return;
-    let r = n.versions.map((e, r) =>
-      r === n.versionIndex
-        ? {
-            ...e,
-            text: t,
-            edited: !0,
-          }
-        : e,
-    );
-    await putMessage({
-      ...n,
-      versions: r,
-    });
-  }
-  async function redirect(e, t) {
-    let n = messagesRef.current.find((t) => t.id === e);
-    if (!n?.characterId) return;
-    let r = charactersRef.current.find((e) => e.id === n.characterId);
-    if (!r) return;
-    interrupt();
-    let i = tokenRef.current;
-    setTyping({
-      convId: n.conversationId,
-      name: r.name,
-    });
-    try {
-      let e = recentHistory(n.conversationId, n.createdAt),
-        a = await generateReply({
-          settings: settingsRef.current,
-          character: r,
-          characters: charactersRef.current,
-          userName: settingsRef.current.displayName || `You`,
-          history: e,
-          mode: `redirect`,
-          redirectNote: t,
-          ...removalContext(n.conversationId),
-          onModels: (e) =>
-            commitSettings({
-              ...settingsRef.current,
-              models: e,
-            }),
-        }).catch(() => ({
-          text: demoReply(r, e, `redirect`),
-          attempts: 1,
-          demo: !0,
-          modelId: void 0,
-        }));
-      if (i !== tokenRef.current) return;
-      let o = await applyRemoveTags(n.conversationId, a.text);
-      if (!o) return;
-      await putMessage(
-        withNewVersion(n, {
-          text: o,
-          createdAt: Date.now(),
-          attempt: a.attempts,
-          redirected: !0,
-          demo: a.demo,
-          modelId: a.modelId,
-        }),
-      ),
-        settingsRef.current.ttsEnabled &&
-          memberIds(n.conversationId).includes(r.id) &&
-          (await speakBrowser(o, {
-            pitch: r.pitch,
-            rate: r.rate,
-            voiceURI: r.voiceURI,
-          }));
-    } finally {
-      setTyping(null);
-    }
-  }
-  async function deleteMessage(e) {
-    let t = messagesRef.current.find((t) => t.id === e);
-    if (!t) return;
-    await (await getDb()).delete(`messages`, e);
-    let n = messagesRef.current.filter((t) => t.id !== e);
-    setMessages(n);
-    let r = conversationsRef.current.find((e) => e.id === t.conversationId);
-    if (!r) return;
-    let i = n
-      .filter((e) => e.conversationId === r.id)
-      .sort((e, t) => e.createdAt - t.createdAt)
-      .at(-1);
-    await putConversation({
-      ...r,
-      preview: i ? messageText(i) : ``,
-      updatedAt: i?.createdAt ?? r.updatedAt,
-    });
-  }
-  async function clearChat(e) {
-    let t = conversationsRef.current.find((t) => t.id === e);
-    if (!t) return;
-    let n = await getDb(),
-      r = messagesRef.current.filter((t) => t.conversationId === e);
-    for (let e of r) await n.delete(`messages`, e.id);
-    setMessages(messagesRef.current.filter((t) => t.conversationId !== e));
-    let i =
-      t.characterIds.length === 1
-        ? charactersRef.current.find((e) => e.id === t.characterIds[0])
-        : void 0;
-    if (i?.greeting) {
-      let t = Date.now();
-      await putMessage({
-        id: makeId(`m`),
-        conversationId: e,
-        sender: `character`,
-        characterId: i.id,
-        versions: [
-          {
-            text: i.greeting,
-            createdAt: t,
-          },
-        ],
-        versionIndex: 0,
-        createdAt: t,
-      });
-    } else
-      await putConversation({
-        ...t,
-        preview: ``,
-        updatedAt: Date.now(),
-      });
-  }
-  function memberIds(e) {
-    return conversationsRef.current.find((t) => t.id === e)?.characterIds ?? [];
-  }
-  function removalContext(e) {
-    let t = memberIds(e);
-    return {
-      autoRemove: settingsRef.current.autoRemoveCharacters !== !1,
-      participants: t
-        .map((e) => charactersRef.current.find((t) => t.id === e))
-        .filter((e) => !!e),
-    };
-  }
-  async function removeMember(e, t, n) {
-    let r = conversationsRef.current.find((t) => t.id === e);
-    if (!r || r.characterIds.length <= 1 || !r.characterIds.includes(t)) return;
-    await putConversation({
-      ...r,
-      characterIds: r.characterIds.filter((e) => e !== t),
-    });
-    let i = Date.now();
-    await putMessage({
-      id: makeId(`m`),
-      conversationId: e,
-      sender: `system`,
-      versions: [
-        {
-          text: n,
-          createdAt: i,
-        },
-      ],
-      versionIndex: 0,
-      createdAt: i,
-    });
-  }
-  async function applyRemoveTags(e, t) {
-    let n = extractRemoveTags(t);
-    if (settingsRef.current.autoRemoveCharacters !== !1) {
-      let t = removalContext(e).participants.map((e) => ({
-          id: e.id,
-          name: e.name,
-        })),
-        r = limitRemovals(confirmedRemovals(n.tags, t), memberIds(e));
-      for (let t of r)
-        await removeMember(e, t.id, removalLine(t.name, t.reason));
-    }
-    return n.text;
-  }
-  async function removeParticipant(e, t) {
-    let n = charactersRef.current.find((e) => e.id === t);
-    n && (await removeMember(e, t, removalLine(n.name, null)));
-  }
-  async function reread(e) {
-    let t = messagesRef.current.find((t) => t.id === e);
-    if (
-      !t ||
-      t.sender === `system` ||
-      (t.characterId && !memberIds(t.conversationId).includes(t.characterId))
-    )
-      return;
-    let n = charactersRef.current.find((e) => e.id === t.characterId);
-    await speakBrowser(messageText(t), {
-      pitch: n?.pitch ?? 1,
-      rate: n?.rate ?? 1,
-      voiceURI: n?.voiceURI ?? ``,
-    });
-  }
-  function pageMessage(e, t) {
-    let n = messagesRef.current.find((t) => t.id === e);
-    if (!n) return;
-    let r = Math.min(n.versions.length - 1, Math.max(0, n.versionIndex + t)),
-      i = {
-        ...n,
-        versionIndex: r,
-      };
-    setMessages(messagesRef.current.map((t) => (t.id === e ? i : t))),
-      getDb().then((e) => e.put(`messages`, i));
-  }
-  async function renameConversation(e, t) {
-    let n = conversationsRef.current.find((t) => t.id === e);
-    n &&
-      (await putConversation({
-        ...n,
-        title: t,
-      }));
-  }
-  async function startChat(e, t = ``) {
-    if (e.length === 1) {
-      let t = conversationsRef.current.find(
-        (t) => t.characterIds.length === 1 && t.characterIds[0] === e[0],
-      );
-      if (t) {
-        go({
-          name: `chat`,
-          id: t.id,
-          tab: `chat`,
-        });
-        return;
-      }
-    }
-    let n = makeId(`c`),
-      r = Date.now();
-    if (
-      (await putConversation({
-        id: n,
-        title: t,
-        characterIds: e,
-        updatedAt: r,
-        unread: 0,
-        preview: ``,
-      }),
-      e.length === 1)
-    ) {
-      let t = charactersRef.current.find((t) => t.id === e[0]);
-      t &&
-        (await putMessage({
-          id: makeId(`m`),
-          conversationId: n,
-          sender: `character`,
-          characterId: t.id,
-          versions: [
-            {
-              text: t.greeting,
-              createdAt: r,
-            },
-          ],
-          versionIndex: 0,
-          createdAt: r,
-        }));
-    }
-    go({
-      name: `chat`,
-      id: n,
-      tab: `chat`,
-    });
-  }
-  async function saveCharacter(e, t = !1) {
-    let n = t ? uniqueCharacterId(e.name) : e.id;
-    await putCharacter({
-      ...e,
-      id: n,
-      premade: !t && e.premade,
-    }),
-      go({
-        name: `contacts`,
-      });
-  }
-  function uniqueCharacterId(e) {
-    let t = slugify(e);
-    return (
-      charactersRef.current.some((e) => e.id === t) &&
-        (t = `${t}-${makeId(`x`).slice(-4)}`),
-      t
-    );
-  }
-  async function deleteCharacter(e) {
-    await (await getDb()).delete(`characters`, e);
-    let t = charactersRef.current.filter((t) => t.id !== e);
-    (charactersRef.current = t), setCharactersState(t);
-  }
-  async function resetCharacter(e) {
-    let t = PREMADES.find((t) => t.id === e);
-    t && (await putCharacter(t));
-  }
-  async function restorePremades() {
-    let e = await getDb();
-    for (let t of PREMADES) await e.put(`characters`, t);
-    let t = charactersRef.current.filter(
-        (e) => !e.premade && !PREMADES.some((t) => t.id === e.id),
-      ),
-      r = [...PREMADES, ...t];
-    (charactersRef.current = r), setCharactersState(r);
-  }
-  async function draftFromPrompt(e) {
-    let t = draftFromText(e);
-    if (!hasUsableModel(settingsRef.current)) return t;
-    try {
-      let n = await completeOnce(
-          settingsRef.current,
-          `Return only JSON with keys name, gender, greeting, description, persona. gender is one of female, male, nonbinary, creature, object.`,
-          e,
-          500,
-        ),
-        r = n.indexOf(`{`),
-        i = n.lastIndexOf(`}`),
-        a = JSON.parse(n.slice(r, i + 1));
-      return {
-        ...t,
-        name: a.name || t.name,
-        gender: a.gender || t.gender,
-        greeting: a.greeting || t.greeting,
-        description: a.description || t.description,
-        persona: a.persona || t.persona,
-      };
-    } catch {
-      return t;
-    }
-  }
-  async function addCharacters(e, t) {
-    let n = conversationsRef.current.find((t) => t.id === e);
-    if (!n) return;
-    let r = [...n.characterIds];
-    for (let e of t) r.includes(e) || r.push(e);
-    await putConversation({
-      ...n,
-      characterIds: r,
-    }),
-      scheduleBanter(e);
-  }
-  async function snapPhotos(e, t) {
-    let n = Math.min(
-      12,
-      Math.max(1, settingsRef.current.imagesPerRequest || 1),
-    );
-    await Promise.all(
-      Array.from(
-        {
-          length: n,
-        },
-        async (n, r) => {
-          let i = await generateImage(settingsRef.current, t, r),
-            a = {
-              id: makeId(`img`),
-              conversationId: e,
-              prompt: t,
-              dataUrl: i.url,
-              createdAt: Date.now(),
-              demo: i.demo,
-              provider: i.provider,
-            };
-          await (await getDb()).put(`images`, a), setImages((e) => [...e, a]);
-        },
-      ),
-    );
-  }
-  async function deleteImage(e) {
-    await (await getDb()).delete(`images`, e),
-      setImages((t) => t.filter((t) => t.id !== e));
-  }
-  async function validateKey(e) {
-    let t = await checkKey(
-      e,
-      settingsRef.current.keys[e] ?? ``,
-      settingsRef.current.proxyBase,
-    );
-    commitSettings({
-      ...settingsRef.current,
-      keyStatus: {
-        ...settingsRef.current.keyStatus,
-        [e]: t,
-      },
-    });
-  }
-  async function testConnection() {
-    let e = await runConnectionTest(settingsRef.current);
-    return (
-      commitSettings({
-        ...settingsRef.current,
-        models: e.models,
-      }),
-      e.message
-    );
-  }
-  function stopListen() {
-    stopListenRef.current?.(), (stopListenRef.current = null), setListening(!1);
-  }
-  function startListen(e) {
-    stopListen(),
-      hasSpeechRecognition()
-        ? (stopListenRef.current = startListening({
-            continuous: e,
-            onStart: () => setListening(!0),
-            onEnd: () => setListening(!1),
-            onFinal: (e) => {
-              interrupt();
-              let t = currentChatId();
-              t && send(t, e);
-            },
-          }))
-        : setNotice(`This browser does not expose the Web Speech API.`);
-  }
-  function toggleListen() {
-    listening
-      ? (stopListen(),
-        commitSettings({
-          ...settingsRef.current,
-          sttEnabled: !1,
-        }))
-      : (commitSettings({
-          ...settingsRef.current,
-          sttEnabled: !0,
-        }),
-        startListen(settingsRef.current.sttMode === `always`));
-  }
-  function toggleVoiceSession() {
-    voiceSession
-      ? (setVoiceSession(!1), stopListen(), stopSpeaking())
-      : (setVoiceSession(!0),
-        commitSettings({
-          ...settingsRef.current,
-          sttEnabled: !0,
-          sttMode: `always`,
-          ttsEnabled: !0,
-        }),
-        startListen(!0));
-  }
-  function markRead(e) {
-    let t = conversationsRef.current.find((t) => t.id === e);
-    t &&
-      t.unread !== 0 &&
-      putConversation({
-        ...t,
-        unread: 0,
-      });
-  }
-  useEffect(() => {
-    let e = () => setRoute(parseRoute(window.location.hash));
-    return (
-      window.addEventListener(`hashchange`, e),
-      window.location.hash || window.location.replace(`#/list`),
-      () => window.removeEventListener(`hashchange`, e)
-    );
-  }, []),
-    useEffect(() => {
-      let e = !1;
-      return (
-        getDb().then(async (t) => {
-          let [r, i, a, o] = await Promise.all([
-            t.getAll(`characters`),
-            t.getAll(`conversations`),
-            t.getAll(`messages`),
-            t.getAll(`images`),
-          ]);
-          e ||
-            ((charactersRef.current = r),
-            setCharactersState(r),
-            setConversations(i.sort((e, t) => t.updatedAt - e.updatedAt)),
-            setMessages(a),
-            setImages(o),
-            setReady(!0));
-        }),
-        () => {
-          e = !0;
-        }
-      );
-    }, []),
-    useEffect(() => {
-      if (!ready) return;
-      let e = !1,
-        t = 0,
-        n = () => {
-          t = window.setTimeout(
-            () => {
-              textMeRef.current().finally(() => {
-                e || n();
-              });
-            },
-            7e4 + Math.random() * 5e4,
-          );
-        };
-      return (
-        n(),
-        () => {
-          (e = !0), window.clearTimeout(t);
-        }
-      );
-    }, [ready]),
-    (textMeRef.current = async function () {
-      let e = currentChatId(),
-        t = new Set(
-          conversationsRef.current.find((t) => t.id === e)?.characterIds ?? [],
-        ),
-        n = charactersRef.current.filter((e) => e.textMe && !t.has(e.id));
-      if (!n.length) return;
-      let r = n[Math.floor(Math.random() * n.length)];
-      if (!r) return;
-      let i = conversationsRef.current.find(
-        (e) => e.characterIds.length === 1 && e.characterIds[0] === r.id,
-      );
-      if (
-        (i ||
-          ((i = {
-            id: makeId(`c`),
-            title: ``,
-            characterIds: [r.id],
-            updatedAt: Date.now(),
-            unread: 0,
-            preview: ``,
-          }),
-          await putConversation(i)),
-        currentChatId() === i.id)
-      )
-        return;
-      await generateFor(i.id, r.id, {
-        mode: `spontaneous`,
-      });
-      let a = recentHistory(i.id).at(-1);
-      setBanner({
-        text: `${r.name} texted you`,
-        convId: i.id,
-      }),
-        typeof Notification < `u` &&
-          Notification.permission === `granted` &&
-          new Notification(r.name, {
-            body: a ? messageText(a) : r.greeting,
-          });
-    });
-  let value = {
-    ready: ready,
-    route: route,
-    characters: characters,
-    conversations: conversations,
-    messages: messages,
-    images: images,
-    settings: settings,
-    banner: banner,
-    typing: typing,
-    listening: listening,
-    voiceSession: voiceSession,
-    notice: notice,
-    go: go,
-    back: back,
-    dismissBanner: () => setBanner(null),
-    dismissNotice: () => setNotice(null),
-    updateSettings: (e) =>
-      commitSettings({
-        ...settingsRef.current,
-        ...e,
-      }),
-    send: send,
-    regenerate: regenerate,
-    editMessage: editMessage,
-    redirect: redirect,
-    deleteMessage: deleteMessage,
-    clearChat: clearChat,
-    reread: reread,
-    pageMessage: pageMessage,
-    renameConversation: renameConversation,
-    addCharacters: addCharacters,
-    removeParticipant: removeParticipant,
-    startChat: startChat,
-    saveCharacter: saveCharacter,
-    deleteCharacter: deleteCharacter,
-    resetCharacter: resetCharacter,
-    restorePremades: restorePremades,
-    draftFromPrompt: draftFromPrompt,
-    snapPhotos: snapPhotos,
-    unlockSpeech: unlockSpeech,
-    deleteImage: deleteImage,
-    validateKey: validateKey,
-    testConnection: testConnection,
-    toggleVoiceSession: toggleVoiceSession,
-    toggleListen: toggleListen,
-    noteTyping: () => {
-      banterTimer.current.cancel(),
-        window.clearTimeout(typingTimerRef.current),
-        (typingTimerRef.current = window.setTimeout(() => {
-          let e = currentChatId();
-          e && scheduleBanter(e);
-        }, 8e3));
-    },
-    markRead: markRead,
-    attachImage: fileToDataUrl,
-  };
-  return jsx(AppContext.Provider, {
-    value: value,
-    children: e,
-  });
 }
 var EMOJIS = [
   `😀`,
@@ -7517,80 +6682,59 @@ function SettingsScreen() {
     ],
   });
 }
-function Router() {
-  let {
-    route: e,
-    ready: t,
-    banner: n,
-    notice: r,
-    dismissBanner: i,
-    dismissNotice: a,
-    go: o,
-    unlockSpeech: s,
-  } = useApp();
-  return (
-    useEffect(() => {
-      let e = () => s();
-      return (
-        window.addEventListener(`pointerdown`, e),
-        () => window.removeEventListener(`pointerdown`, e)
-      );
-    }, [s]),
-    t
-      ? jsxs(Fragment, {
-          children: [
-            n &&
-              jsx(`button`, {
-                className: `banner`,
-                onClick: () => {
-                  i(),
-                    o({
-                      name: `chat`,
-                      id: n.convId,
-                      tab: `chat`,
-                    });
-                },
-                children: n.text,
-              }),
-            r &&
-              jsx(`button`, {
-                className: `notice`,
-                onClick: a,
-                children: r,
-              }),
-            e.name === `list` && jsx(ConversationList, {}),
-            e.name === `chat` &&
-              jsx(ChatScreen, {
-                id: e.id,
-                tab: e.tab,
-              }),
-            e.name === `new` && jsx(NewChat, {}),
-            e.name === `contacts` && jsx(ContactsScreen, {}),
-            e.name === `settings` && jsx(SettingsScreen, {}),
-            e.name === `edit` &&
-              jsx(EditCharacter, {
-                id: e.id,
-              }),
-          ],
-        })
-      : jsx(`div`, {
-          className: `loading`,
-          children: `Opening messages…`,
-        })
-  );
-}
-function App() {
-  return jsx(ImageViewerProvider, {
-    children: jsx(`div`, {
-      className: `app-frame`,
-      children: jsx(AppProvider, {
-        children: jsx(Router, {}),
-      }),
-    }),
-  });
-}
-
 export {
+  randomSeed,
+  demoImage,
+  withNewVersion,
+  loadSettings,
+  saveSettings,
+  parseRoute,
+  routeHash,
+  makeTimer,
+  planBanter,
+  mentions,
+  generateReply,
+  makeRegenPlan,
+  extractRemoveTags,
+  confirmedRemovals,
+  limitRemovals,
+  removalLine,
+  draftFromText,
+  PREMADES,
+  checkKey,
+  runConnectionTest,
+  hasSpeechRecognition,
+  startListening,
+  unlockSpeech,
+  listVoices,
+  pickVoice,
+  splitDirectorNotes,
+  clip,
+  PROVIDERS,
+  PROVIDER_LABELS,
+  IMAGE_PROVIDERS,
+  avatarUrl,
+  BUNDLED_AVATARS,
+  bundledAvatarUrl,
+  EMOJIS,
+  ChatScreen,
+  Storybook,
+  ContactsScreen,
+  EditCharacter,
+  SettingsScreen,
+  ConversationList,
+  NewChat,
+  ImageViewerProvider,
+  Composer,
+  QuickBar,
+  IconImage,
+  IconEmoji,
+  IconSend,
+  IconMic,
+  IconVoice,
+  IconPeople,
+  IconCheck,
+  IconKey,
   useApp,
   Avatar,
   ViewableImage,
@@ -7602,7 +6746,11 @@ export {
   formatDayStamp,
   conversationTitle,
   groupByLetter,
-  callWithFallback,
+  completeWithRetries,
+  attemptLabel,
+  extractMood,
+  stripHiddenTags,
+  MAX_ATTEMPTS,
   callModel,
   completeOnce,
   hasUsableModel,
@@ -7618,5 +6766,4 @@ export {
   IconSearch,
   IconPencil,
   IconPlus,
-  App,
 };

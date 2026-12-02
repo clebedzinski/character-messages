@@ -1,0 +1,411 @@
+// Image generation for the Storybook and "Imagine". Results are turned into
+// Blobs and stored in IndexedDB, so pictures survive closing the app (links
+// from most providers expire within hours).
+import { IMAGE_PROVIDERS, imagePrompt, demoImage, randomSeed } from './main.js'
+
+const TIMEOUT = 60000
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+
+export function imageRecordSrc(record) {
+  if (record.blob instanceof Blob && record.blob.size) return URL.createObjectURL(record.blob)
+  return record.dataUrl ?? record.url ?? ''
+}
+
+function keyFor(settings, id) {
+  return settings.imageKeys?.[id]?.trim() || settings.keys?.[id]?.trim() || ''
+}
+
+// Finds the image in the many JSON shapes providers use.
+function findImage(json) {
+  if (!json || typeof json !== 'object') return null
+  const asImage = (v) => {
+    if (!v) return null
+    if (typeof v === 'string') {
+      if (v.startsWith('http') || v.startsWith('data:')) return v
+      if (v.length > 200 && /^[A-Za-z0-9+/=\s]+$/.test(v.slice(0, 200))) return `data:image/png;base64,${v}`
+      return null
+    }
+    if (typeof v === 'object')
+      return (
+        asImage(v.b64_json) ||
+        asImage(v.base64) ||
+        asImage(v.url) ||
+        asImage(v.imageURL) ||
+        asImage(v.image_url) ||
+        asImage(v.image) ||
+        asImage(v.img)
+      )
+    return null
+  }
+  const candidates = [
+    json.data?.[0],
+    json.images?.[0],
+    json.output?.[0],
+    json.output,
+    json.artifacts?.[0],
+    json.image,
+    json.url,
+    json.generations?.[0],
+    json.result?.sample,
+    json.result,
+  ]
+  for (const c of candidates) {
+    const hit = asImage(c)
+    if (hit) return hit
+  }
+  return null
+}
+
+async function readResponse(res) {
+  if (!res.ok) throw new Error(`${res.status} ${(await res.text().catch(() => '')).slice(0, 140)}`)
+  const type = res.headers.get('content-type') ?? ''
+  if (type.includes('json')) {
+    const hit = findImage(await res.json())
+    if (!hit) throw new Error('no image in response')
+    return hit
+  }
+  const blob = await res.blob()
+  if (!blob.type.startsWith('image/') && blob.size < 800) throw new Error('not an image')
+  return blob
+}
+
+function postJson(url, key, body, extraHeaders = {}) {
+  return fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}`, ...extraHeaders },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(TIMEOUT),
+  })
+}
+
+async function pollinations(prompt, seed, attempt) {
+  const models = ['flux', 'turbo', 'flux']
+  const params = new URLSearchParams({
+    seed: String(seed),
+    width: '832',
+    height: '832',
+    nologo: 'true',
+    private: 'true',
+    model: models[attempt % models.length],
+  })
+  const res = await fetch(`https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}?${params}`, {
+    cache: 'no-store',
+    signal: AbortSignal.timeout(TIMEOUT),
+  })
+  return readResponse(res)
+}
+
+async function horde(prompt) {
+  const start = await fetch('https://stablehorde.net/api/v2/generate/async', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', apikey: '0000000000', 'Client-Agent': 'character-messages:6:anon' },
+    body: JSON.stringify({
+      prompt,
+      params: { width: 512, height: 512, steps: 20, n: 1, sampler_name: 'k_euler_a' },
+      r2: false,
+    }),
+    signal: AbortSignal.timeout(20000),
+  })
+  if (!start.ok) throw new Error(`horde ${start.status}`)
+  const { id } = await start.json()
+  if (!id) throw new Error('horde gave no job')
+  const deadline = Date.now() + 150000
+  while (Date.now() < deadline) {
+    await sleep(5000)
+    const check = await fetch(`https://stablehorde.net/api/v2/generate/check/${id}`).catch(() => null)
+    if (!check?.ok) continue
+    const state = await check.json()
+    if (state.faulted) throw new Error('horde job failed')
+    if (!state.done) continue
+    const status = await fetch(`https://stablehorde.net/api/v2/generate/status/${id}`)
+    const img = (await status.json()).generations?.[0]?.img
+    if (img) return img.startsWith('http') ? img : `data:image/webp;base64,${img}`
+  }
+  throw new Error('horde timed out')
+}
+
+async function replicate(prompt, seed, key) {
+  const res = await postJson(
+    'https://api.replicate.com/v1/models/black-forest-labs/flux-schnell/predictions',
+    key,
+    { input: { prompt, seed, output_format: 'png' } },
+    { Prefer: 'wait=55' },
+  )
+  if (!res.ok) throw new Error(`replicate ${res.status}`)
+  let json = await res.json()
+  const deadline = Date.now() + 90000
+  while (!findImage(json) && json.urls?.get && Date.now() < deadline && json.status !== 'failed') {
+    await sleep(2500)
+    json = await (await fetch(json.urls.get, { headers: { Authorization: `Bearer ${key}` } })).json()
+  }
+  const hit = findImage(json)
+  if (!hit) throw new Error('replicate gave no image')
+  return hit
+}
+
+async function leonardo(prompt, key) {
+  const res = await postJson('https://cloud.leonardo.ai/api/rest/v1/generations', key, {
+    prompt,
+    width: 768,
+    height: 768,
+    num_images: 1,
+    alchemy: false,
+  })
+  if (!res.ok) throw new Error(`leonardo ${res.status}`)
+  const id = (await res.json()).sdGenerationJob?.generationId
+  if (!id) throw new Error('leonardo gave no job')
+  const deadline = Date.now() + 90000
+  while (Date.now() < deadline) {
+    await sleep(3000)
+    const poll = await fetch(`https://cloud.leonardo.ai/api/rest/v1/generations/${id}`, {
+      headers: { Authorization: `Bearer ${key}` },
+    })
+    const url = (await poll.json()).generations_by_pk?.generated_images?.[0]?.url
+    if (url) return url
+  }
+  throw new Error('leonardo timed out')
+}
+
+async function gemini(prompt, key) {
+  for (const model of ['gemini-2.5-flash-image', 'gemini-2.0-flash-preview-image-generation']) {
+    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: { responseModalities: ['IMAGE', 'TEXT'] },
+      }),
+      signal: AbortSignal.timeout(TIMEOUT),
+    })
+    if (res.status === 404) continue
+    if (!res.ok) throw new Error(`gemini ${res.status}`)
+    const part = (await res.json()).candidates?.[0]?.content?.parts?.find((p) => p.inlineData?.data || p.inline_data?.data)
+    const data = part?.inlineData ?? part?.inline_data
+    if (data?.data) return `data:${data.mimeType ?? data.mime_type ?? 'image/png'};base64,${data.data}`
+    throw new Error('gemini gave no image')
+  }
+  throw new Error('gemini image model not found')
+}
+
+async function openai(prompt, key) {
+  let res = await postJson('https://api.openai.com/v1/images/generations', key, {
+    model: 'gpt-image-1',
+    prompt,
+    size: '1024x1024',
+    quality: 'medium',
+  })
+  if (res.status === 400 || res.status === 404 || res.status === 403)
+    res = await postJson('https://api.openai.com/v1/images/generations', key, {
+      model: 'dall-e-3',
+      prompt,
+      size: '1024x1024',
+      response_format: 'b64_json',
+    })
+  return readResponse(res)
+}
+
+async function run(id, prompt, seed, key, attempt) {
+  switch (id) {
+    case 'pollinations':
+      return pollinations(prompt, seed, attempt)
+    case 'horde':
+      return horde(prompt)
+    case 'craiyon': {
+      const res = await fetch('https://api.craiyon.com/v3', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prompt, token: null, model: 'photo', negative_prompt: '' }),
+        signal: AbortSignal.timeout(TIMEOUT),
+      })
+      if (!res.ok) throw new Error(`craiyon ${res.status}`)
+      const img = (await res.json()).images?.[0]
+      if (!img) throw new Error('craiyon gave no image')
+      return img.startsWith('data:') || img.startsWith('http') ? img : `https://img.craiyon.com/${img}`
+    }
+  }
+  if (!key) throw new Error('no key')
+  switch (id) {
+    case 'gemini':
+      return gemini(prompt, key)
+    case 'openai':
+      return openai(prompt, key)
+    case 'stability': {
+      const form = new FormData()
+      form.set('prompt', prompt)
+      form.set('output_format', 'png')
+      return readResponse(
+        await fetch('https://api.stability.ai/v2beta/stable-image/generate/core', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${key}`, Accept: 'image/*' },
+          body: form,
+          signal: AbortSignal.timeout(TIMEOUT),
+        }),
+      )
+    }
+    case 'together':
+      return readResponse(
+        await postJson('https://api.together.xyz/v1/images/generations', key, {
+          model: 'black-forest-labs/FLUX.1-schnell',
+          prompt,
+          width: 1024,
+          height: 1024,
+          steps: 4,
+          response_format: 'b64_json',
+          seed,
+        }),
+      )
+    case 'fal':
+      return readResponse(
+        await fetch('https://fal.run/fal-ai/flux/schnell', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Key ${key}` },
+          body: JSON.stringify({ prompt, seed, image_size: 'square_hd', enable_safety_checker: false }),
+          signal: AbortSignal.timeout(TIMEOUT),
+        }),
+      )
+    case 'replicate':
+      return replicate(prompt, seed, key)
+    case 'huggingface':
+      return readResponse(
+        await fetch('https://router.huggingface.co/hf-inference/models/black-forest-labs/FLUX.1-schnell', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', Accept: 'image/png' },
+          body: JSON.stringify({ inputs: prompt }),
+          signal: AbortSignal.timeout(TIMEOUT),
+        }),
+      )
+    case 'deepinfra':
+      return readResponse(
+        await postJson('https://api.deepinfra.com/v1/inference/black-forest-labs/FLUX-1-schnell', key, { prompt, seed }),
+      )
+    case 'fireworks':
+      return readResponse(
+        await postJson(
+          'https://api.fireworks.ai/inference/v1/workflows/accounts/fireworks/models/flux-1-schnell-fp8/text_to_image',
+          key,
+          { prompt, seed, aspect_ratio: '1:1' },
+          { Accept: 'image/jpeg' },
+        ),
+      )
+    case 'segmind':
+      return readResponse(
+        await fetch('https://api.segmind.com/v1/fast-flux-schnell', {
+          method: 'POST',
+          headers: { 'x-api-key': key, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ prompt, seed }),
+          signal: AbortSignal.timeout(TIMEOUT),
+        }),
+      )
+    case 'leonardo':
+      return leonardo(prompt, key)
+    case 'ideogram':
+      return readResponse(
+        await fetch('https://api.ideogram.ai/generate', {
+          method: 'POST',
+          headers: { 'Api-Key': key, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ image_request: { prompt, seed, model: 'V_2_TURBO' } }),
+          signal: AbortSignal.timeout(TIMEOUT),
+        }),
+      )
+    case 'recraft':
+      return readResponse(
+        await postJson('https://external.api.recraft.ai/v1/images/generations', key, {
+          prompt,
+          style: 'realistic_image',
+          size: '1024x1024',
+        }),
+      )
+    case 'runware':
+      return readResponse(
+        await postJson('https://api.runware.ai/v1', key, [
+          {
+            taskType: 'imageInference',
+            taskUUID: crypto.randomUUID(),
+            positivePrompt: prompt,
+            model: 'runware:100@1',
+            width: 768,
+            height: 768,
+            seed,
+            outputType: 'URL',
+          },
+        ]),
+      )
+    case 'getimg':
+      return readResponse(
+        await postJson('https://api.getimg.ai/v1/flux-schnell/text-to-image', key, {
+          prompt,
+          width: 768,
+          height: 768,
+          seed,
+          response_format: 'b64',
+        }),
+      )
+    case 'novita':
+      return readResponse(
+        await postJson('https://api.novita.ai/v3/flux-1-schnell', key, {
+          prompt,
+          width: 768,
+          height: 768,
+          seed,
+          steps: 4,
+          image_num: 1,
+        }),
+      )
+    case 'xai':
+      return readResponse(
+        await postJson('https://api.x.ai/v1/images/generations', key, {
+          model: 'grok-imagine-image',
+          prompt,
+          n: 1,
+          response_format: 'b64_json',
+        }),
+      )
+  }
+  throw new Error('unknown provider')
+}
+
+async function toBlob(out) {
+  if (out instanceof Blob) return out
+  try {
+    const res = await fetch(out, { signal: AbortSignal.timeout(30000) })
+    if (!res.ok) return null
+    const blob = await res.blob()
+    return blob.size > 200 ? blob : null
+  } catch {
+    return null // CORS-blocked link: keep the URL instead
+  }
+}
+
+// The providers to try, best first. With smart order on, providers you have
+// a key for go first because paid APIs answer far more reliably.
+export function imageOrder(settings) {
+  const enabled = (settings.imageProviders ?? [])
+    .filter((p) => p.enabled)
+    .map((p) => IMAGE_PROVIDERS.find((x) => x.id === p.id))
+    .filter(Boolean)
+  const usable = enabled.filter((p) => !p.needsKey || keyFor(settings, p.id))
+  const list = usable.length ? usable : IMAGE_PROVIDERS.filter((p) => p.id === 'pollinations')
+  if (settings.smartImageOrder === false) return list
+  return [...list.filter((p) => p.needsKey), ...list.filter((p) => !p.needsKey)]
+}
+
+export async function makeImage(settings, rawPrompt, index = 0) {
+  const prompt = imagePrompt(rawPrompt)
+  const order = imageOrder(settings)
+  const errors = []
+  for (let k = 0; k < order.length; k += 1) {
+    const p = order[(index + k) % order.length]
+    const tries = p.needsKey ? 1 : 3
+    for (let attempt = 0; attempt < tries; attempt += 1) {
+      try {
+        const out = await run(p.id, prompt, randomSeed(), keyFor(settings, p.id), attempt)
+        const blob = await toBlob(out)
+        return blob ? { blob, provider: p.label, demo: false } : { url: out, provider: p.label, demo: false }
+      } catch (err) {
+        errors.push(`${p.label}: ${err instanceof Error ? err.message : err}`)
+        if (attempt < tries - 1) await sleep(1500 * (attempt + 1))
+      }
+    }
+  }
+  return { url: demoImage(prompt, ['#3d2a6b', '#d7b0ff']), demo: true, provider: 'placeholder', errors }
+}

@@ -1,0 +1,465 @@
+// The ⋮ menu at the top right of a chat, and every window it opens.
+import { useMemo, useRef, useState } from 'react'
+import { useApp } from '../store.js'
+import { Avatar, IconMore, messageText, stripHiddenTags, conversationTitle } from '../main.js'
+import { Floating, Confirm, PromptDialog, PointMenu } from './Floating.jsx'
+import { THEMES, themeById } from '../themes.js'
+import { exportChat } from '../exporters.js'
+
+function snippet(text, term, size = 120) {
+  const t = stripHiddenTags(text).replace(/\s+/g, ' ')
+  if (!term) return t.length > size ? `${t.slice(0, size - 1)}…` : t
+  const i = t.toLowerCase().indexOf(term.toLowerCase())
+  if (i < 0) return t.slice(0, size)
+  const start = Math.max(0, i - 40)
+  return `${start ? '…' : ''}${t.slice(start, start + size)}${start + size < t.length ? '…' : ''}`
+}
+
+export function ChatMenu({ conversation, members, messages }) {
+  const app = useApp()
+  const btn = useRef(null)
+  const [open, setOpen] = useState(null)
+  const [win, setWin] = useState(null)
+  const convId = conversation.id
+  const names = members.map((c) => c.name)
+  const title = conversationTitle(conversation.title ?? '', names)
+  const single = members.length === 1 ? members[0] : null
+  const close = () => setWin(null)
+
+  function item(icon, label, onClick, extra = {}) {
+    return (
+      <button
+        type="button"
+        data-testid={extra.testId}
+        className={extra.className}
+        onClick={(e) => {
+          e.stopPropagation()
+          setOpen(null)
+          onClick()
+        }}
+      >
+        <span>{icon}</span> {label}
+        {extra.state != null && <b className={`state ${extra.state ? 'on' : ''}`}>{extra.state ? 'On' : 'Off'}</b>}
+      </button>
+    )
+  }
+
+  function jump(messageId, term) {
+    close()
+    app.go({ name: 'chat', id: convId, tab: 'chat' })
+    app.setFocus({ messageId, term, at: Date.now() })
+  }
+
+  return (
+    <>
+      <button
+        ref={btn}
+        className="icon-btn"
+        aria-label="More"
+        data-testid="chat-menu-button"
+        onClick={() => {
+          const r = btn.current.getBoundingClientRect()
+          setOpen({ x: r.right - 130, y: r.bottom - 4 })
+        }}
+      >
+        <IconMore />
+      </button>
+      {open && (
+        <PointMenu x={open.x} y={open.y} width={248} onClose={() => setOpen(null)} className="chat-menu">
+          <div data-testid="chat-menu">
+            {item('⚙️', 'Main settings', () => app.go({ name: 'settings' }))}
+            {item('📤', 'Export chat', () => setWin('export'), { testId: 'menu-export' })}
+            {item('👥', 'Add/Remove people', () => setWin('people'), { testId: 'open-people' })}
+            {item('📌', 'Pinned messages', () => setWin('pinned'), { testId: 'menu-pinned' })}
+            {item('⭐', 'Starred', () => setWin('starred'), { testId: 'menu-starred' })}
+            {item('🔍', 'Search', () => setWin('search'), { testId: 'menu-search' })}
+            {item('🎨', 'Chat theme', () => setWin('theme'), { testId: 'menu-theme' })}
+            {item('🗄️', 'Archive', () => app.archiveConversation(convId), { testId: 'menu-archive' })}
+            {item('🗑️', 'Trash', () => setWin('trash'), { testId: 'menu-trash', className: 'danger-text' })}
+            {conversation.unsubscribed
+              ? item('🔔', 'Resubscribe', () => app.send(convId, 'START'), { testId: 'menu-unsubscribe' })
+              : item('🔕', 'Unsubscribe', () => app.unsubscribe(convId), { testId: 'menu-unsubscribe' })}
+            {single
+              ? item('⛔', single.blocked ? 'Unblock' : 'Block', () => (single.blocked ? app.toggleBlock(single.id) : setWin('block')), {
+                  testId: 'menu-block',
+                })
+              : item('⛔', 'Block…', () => setWin('block-group'), { testId: 'menu-block' })}
+            <div className="menu-sep" />
+            {item('✏️', 'Rename', () => setWin('rename'))}
+            {item('🧹', 'Clear chat', () => setWin('clear'), { testId: 'clear-chat' })}
+            {item('💬', 'Auto banter', () => app.updateSettings({ autoBanter: !app.settings.autoBanter }), { state: app.settings.autoBanter })}
+            {item('🔊', 'Automatically read aloud', () => app.updateSettings({ ttsEnabled: !app.settings.ttsEnabled }), {
+              state: app.settings.ttsEnabled,
+            })}
+          </div>
+        </PointMenu>
+      )}
+
+      {win === 'export' && <ExportWindow conversation={conversation} title={title} members={members} messages={messages} onClose={close} />}
+      {win === 'people' && <PeopleWindow conversation={conversation} members={members} onClose={close} />}
+      {win === 'pinned' && <MessageListWindow kind="pinned" messages={messages} onJump={jump} onClose={close} />}
+      {win === 'starred' && <MessageListWindow kind="starred" messages={messages} onJump={jump} onClose={close} />}
+      {win === 'search' && <SearchWindow messages={messages} onJump={jump} onClose={close} />}
+      {win === 'theme' && <ThemeWindow conversation={conversation} onClose={close} />}
+      {win === 'trash' && (
+        <Confirm
+          title="Delete conversation"
+          text="Are you sure you wanna delete this conversation? This can't be undone."
+          confirmLabel="Delete"
+          danger
+          onCancel={close}
+          onConfirm={() => {
+            close()
+            app.trashConversation(convId)
+          }}
+        />
+      )}
+      {win === 'block' && single && (
+        <Confirm
+          title={`Block ${single.name}?`}
+          text={`${single.name} won't be able to text you or reply in any chat until you unblock them.`}
+          confirmLabel="Block"
+          danger
+          onCancel={close}
+          onConfirm={() => {
+            close()
+            app.toggleBlock(single.id)
+          }}
+        />
+      )}
+      {win === 'block-group' && (
+        <Floating title="Block" onClose={close}>
+          <div className="people-rows">
+            {members.map((c) => (
+              <div key={c.id} className="person-row">
+                <Avatar id={c.id} name={c.name} description={c.description} category={c.category} gender={c.gender} override={c.avatarOverride} size={36} />
+                <span className="grow">{c.name}</span>
+                <button type="button" className={`link ${c.blocked ? '' : 'danger-text'}`} onClick={() => app.toggleBlock(c.id)}>
+                  {c.blocked ? 'Unblock' : 'Block'}
+                </button>
+              </div>
+            ))}
+          </div>
+        </Floating>
+      )}
+      {win === 'rename' && (
+        <PromptDialog
+          title="Rename"
+          label="Conversation name"
+          initial={conversation.title || title}
+          onCancel={close}
+          onSubmit={(v) => {
+            close()
+            app.renameConversation(convId, v.trim())
+          }}
+        />
+      )}
+      {win === 'clear' && (
+        <Confirm
+          title="Clear this chat?"
+          text="Messages will be deleted. The people and the name stay."
+          confirmLabel="Clear chat"
+          danger
+          onCancel={close}
+          onConfirm={() => {
+            close()
+            app.clearChat(convId)
+          }}
+        />
+      )}
+    </>
+  )
+}
+
+function ExportWindow({ conversation, title, members, messages, onClose }) {
+  const app = useApp()
+  const [working, setWorking] = useState('')
+  const [sensory, setSensory] = useState(true)
+  async function run(format) {
+    setWorking(format)
+    try {
+      await exportChat(format, {
+        title,
+        conversation,
+        members,
+        messages: messages.filter((m) => m.sender !== 'sensory'),
+        characters: app.characters,
+        userName: app.settings.displayName || 'You',
+        includeSensory: sensory,
+      })
+      app.showToast(`Exported ${format.toUpperCase()}`)
+      onClose()
+    } catch (err) {
+      app.setNotice(`Export failed: ${err instanceof Error ? err.message : err}`)
+    } finally {
+      setWorking('')
+    }
+  }
+  return (
+    <Floating title="Export chat" onClose={onClose} testId="export-window">
+      <p className="float-text">Choose a format. The file downloads to your device.</p>
+      <div className="format-grid">
+        {[
+          ['txt', '📄', 'Plain text'],
+          ['xml', '🧾', 'XML'],
+          ['html', '🌐', 'Web page'],
+          ['pdf', '📕', 'PDF'],
+        ].map(([f, icon, label]) => (
+          <button key={f} type="button" className="format" disabled={!!working} onClick={() => run(f)} data-testid={`export-${f}`}>
+            <span className="big">{icon}</span>
+            <b>{f.toUpperCase()}</b>
+            <small>{working === f ? 'Working…' : label}</small>
+          </button>
+        ))}
+      </div>
+      <label className="checkline">
+        <input type="checkbox" checked={sensory} onChange={(e) => setSensory(e.target.checked)} /> Include sensory notes
+      </label>
+    </Floating>
+  )
+}
+
+function PeopleWindow({ conversation, members, onClose }) {
+  const app = useApp()
+  const [adding, setAdding] = useState(false)
+  const [picked, setPicked] = useState([])
+  const [query, setQuery] = useState('')
+  const [confirm, setConfirm] = useState(null)
+  const [wand, setWand] = useState(null)
+  const candidates = app.characters
+    .filter((c) => !conversation.characterIds.includes(c.id))
+    .filter((c) => c.name.toLowerCase().includes(query.trim().toLowerCase()))
+    .sort((a, b) => Number(!!b.favorite) - Number(!!a.favorite) || a.name.localeCompare(b.name))
+  return (
+    <Floating
+      title={adding ? 'Add people' : 'People'}
+      onClose={onClose}
+      testId="people-sheet"
+      footer={
+        adding ? (
+          <>
+            <button type="button" className="btn" onClick={() => setAdding(false)}>
+              Back
+            </button>
+            <button
+              type="button"
+              className="btn primary"
+              disabled={!picked.length}
+              onClick={() => {
+                app.addCharacters(conversation.id, picked)
+                setPicked([])
+                setAdding(false)
+              }}
+            >
+              Add {picked.length ? `(${picked.length})` : ''}
+            </button>
+          </>
+        ) : (
+          <button type="button" className="btn primary wide" data-testid="add-people" onClick={() => setAdding(true)}>
+            ＋ Add people
+          </button>
+        )
+      }
+    >
+      {adding ? (
+        <>
+          <input className="float-input" placeholder="Search contacts" value={query} onChange={(e) => setQuery(e.target.value)} />
+          <div className="pick-list">
+            {candidates.map((c) => (
+              <label key={c.id} className={picked.includes(c.id) ? 'on' : ''}>
+                <input
+                  type="checkbox"
+                  checked={picked.includes(c.id)}
+                  onChange={() => setPicked((p) => (p.includes(c.id) ? p.filter((x) => x !== c.id) : [...p, c.id]))}
+                />
+                <Avatar id={c.id} name={c.name} description={c.description} category={c.category} gender={c.gender} override={c.avatarOverride} size={32} />
+                <span>
+                  {c.favorite ? '★ ' : ''}
+                  {c.name}
+                </span>
+              </label>
+            ))}
+          </div>
+        </>
+      ) : (
+        <div className="people-rows">
+          {members.map((c) => (
+            <div key={c.id} className="person-row">
+              <Avatar id={c.id} name={c.name} description={c.description} category={c.category} gender={c.gender} override={c.avatarOverride} size={36} />
+              <span className="grow">
+                {c.name}
+                {c.blocked ? ' (blocked)' : ''}
+              </span>
+              <button
+                type="button"
+                className="wand-btn"
+                aria-label={`Write ${c.name} out of the story`}
+                title="Remove with a story event"
+                disabled={members.length < 2}
+                data-testid={`wand-${c.id}`}
+                onClick={() => setWand(c)}
+              >
+                🪄
+              </button>
+              <button
+                type="button"
+                className="link danger-text"
+                data-testid={`remove-${c.id}`}
+                disabled={members.length < 2}
+                onClick={() => setConfirm(c)}
+              >
+                Remove
+              </button>
+            </div>
+          ))}
+          {members.length < 2 && <p className="float-hint">At least one character stays in the chat.</p>}
+          <p className="float-hint">🪄 plays out a story event over a few messages that takes the person out of the scene.</p>
+        </div>
+      )}
+      {confirm && (
+        <Confirm
+          title={`Remove ${confirm.name}?`}
+          text="They stop replying in this chat. You can add them again."
+          confirmLabel="Remove"
+          danger
+          onCancel={() => setConfirm(null)}
+          onConfirm={() => {
+            const id = confirm.id
+            setConfirm(null)
+            app.removeParticipant(conversation.id, id)
+          }}
+        />
+      )}
+      {wand && (
+        <PromptDialog
+          title={`Write ${wand.name} out`}
+          label="What happens to them? Leave empty and the story decides."
+          placeholder="e.g. a dragon swoops in and carries them off"
+          multiline
+          confirmLabel="🪄 Make it happen"
+          onCancel={() => setWand(null)}
+          onSubmit={(idea) => {
+            const id = wand.id
+            setWand(null)
+            onClose()
+            app.orchestrateRemoval(conversation.id, id, idea)
+          }}
+        />
+      )}
+    </Floating>
+  )
+}
+
+function speakerName(app, m) {
+  return m.sender === 'user' ? app.settings.displayName || 'You' : app.characters.find((c) => c.id === m.characterId)?.name ?? 'Someone'
+}
+
+function MessageListWindow({ kind, messages, onJump, onClose }) {
+  const app = useApp()
+  const pinned = kind === 'pinned'
+  const list = messages
+    .filter((m) => (pinned ? m.pinned : m.starred))
+    .sort((a, b) => (pinned ? (b.pinnedAt ?? 0) - (a.pinnedAt ?? 0) : (b.starredAt ?? 0) - (a.starredAt ?? 0)))
+  return (
+    <Floating title={pinned ? 'Pinned messages' : 'Starred'} onClose={onClose} testId={`${kind}-window`}>
+      {pinned && <p className="float-hint">Pinned messages are fed into every reply so they are never forgotten. Up to 5 per person.</p>}
+      {list.length === 0 && <p className="float-text">{pinned ? 'Nothing pinned yet. Long-press a message and choose Pin.' : 'Nothing starred yet. Long-press a message and choose Star.'}</p>}
+      <div className="msg-list">
+        {list.map((m) => (
+          <div key={m.id} className="msg-item">
+            <button type="button" className="msg-item-main" onClick={() => onJump(m.id)}>
+              <b>{speakerName(app, m)}</b>
+              <span>{snippet(messageText(m), '', 160)}</span>
+              <small>{new Date(m.createdAt).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</small>
+            </button>
+            <div className="msg-item-actions">
+              <button type="button" className="link" onClick={() => onJump(m.id)}>
+                Jump to
+              </button>
+              <button type="button" className="link danger-text" onClick={() => (pinned ? app.togglePin(m.id) : app.toggleStar(m.id))}>
+                Remove
+              </button>
+            </div>
+          </div>
+        ))}
+      </div>
+    </Floating>
+  )
+}
+
+function SearchWindow({ messages, onJump, onClose }) {
+  const app = useApp()
+  const [query, setQuery] = useState('')
+  const q = query.trim().toLowerCase()
+  const results = useMemo(
+    () =>
+      q
+        ? messages.filter((m) => {
+            const all = [messageText(m), m.forward?.text ?? '', ...(m.sensory ?? []).map((s) => s.text)].join(' ')
+            return all.toLowerCase().includes(q)
+          })
+        : [],
+    [messages, q],
+  )
+  return (
+    <Floating title="Search" onClose={onClose} testId="search-window">
+      <input
+        className="float-input"
+        autoFocus
+        placeholder="Search this chat"
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+        data-testid="search-input"
+      />
+      {q && <p className="float-hint">{results.length} {results.length === 1 ? 'match' : 'matches'}</p>}
+      <div className="msg-list">
+        {results.map((m) => (
+          <button key={m.id} type="button" className="msg-item-main boxed" onClick={() => onJump(m.id, query.trim())}>
+            <b>{speakerName(app, m)}</b>
+            <span>{highlighted(snippet(messageText(m) || m.forward?.text || '', query.trim(), 160), query.trim())}</span>
+            <small>{new Date(m.createdAt).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</small>
+          </button>
+        ))}
+      </div>
+    </Floating>
+  )
+}
+
+function highlighted(text, term) {
+  if (!term) return text
+  const i = text.toLowerCase().indexOf(term.toLowerCase())
+  if (i < 0) return text
+  return (
+    <>
+      {text.slice(0, i)}
+      <mark>{text.slice(i, i + term.length)}</mark>
+      {text.slice(i + term.length)}
+    </>
+  )
+}
+
+function ThemeWindow({ conversation, onClose }) {
+  const app = useApp()
+  const current = themeById(conversation.theme).id
+  return (
+    <Floating title="Chat theme" onClose={onClose} testId="theme-window">
+      <div className="theme-grid">
+        {THEMES.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            className={`theme-swatch ${current === t.id ? 'on' : ''}`}
+            onClick={() => app.setTheme(conversation.id, t.id)}
+            data-testid={`theme-${t.id}`}
+          >
+            <span className="swatch" style={{ background: t.vars['--sheet-bg'] ?? '#fff' }}>
+              <i style={{ background: t.vars['--incoming'] ?? '#f0f0f2' }} />
+              <i className="out" style={{ background: t.vars['--outgoing'] ?? '#d3e3fd' }} />
+            </span>
+            {t.name}
+          </button>
+        ))}
+      </div>
+    </Floating>
+  )
+}

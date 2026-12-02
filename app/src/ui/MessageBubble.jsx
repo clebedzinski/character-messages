@@ -1,0 +1,537 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useApp, SENSES } from '../store.js'
+import { messageText, ViewableImage, stripHiddenTags, EMOJIS, Avatar, conversationTitle } from '../main.js'
+import { Floating, Confirm, PromptDialog, PointMenu } from './Floating.jsx'
+
+const QUICK_REACTIONS = ['❤️', '😂', '😮', '😢', '😡', '👍', '🔥', '🌶️']
+
+// Renders *actions* in italics and highlights a search term.
+export function RichText({ text, highlight }) {
+  const parts = useMemo(() => {
+    const out = []
+    const re = /\*([^*\n]+)\*/g
+    let last = 0
+    let m
+    while ((m = re.exec(text))) {
+      if (m.index > last) out.push({ t: text.slice(last, m.index) })
+      out.push({ t: m[1], em: true })
+      last = m.index + m[0].length
+    }
+    if (last < text.length) out.push({ t: text.slice(last) })
+    return out
+  }, [text])
+  const mark = (t, key) => {
+    const q = highlight?.trim()
+    if (!q) return t
+    const lower = t.toLowerCase()
+    const needle = q.toLowerCase()
+    const pieces = []
+    let i = 0
+    let at = lower.indexOf(needle)
+    while (at !== -1) {
+      pieces.push(t.slice(i, at))
+      pieces.push(<mark key={`${key}-${at}`}>{t.slice(at, at + q.length)}</mark>)
+      i = at + q.length
+      at = lower.indexOf(needle, i)
+    }
+    pieces.push(t.slice(i))
+    return pieces
+  }
+  return (
+    <p>
+      {parts.map((p, i) => (p.em ? <em key={i}>{mark(p.t, i)}</em> : <span key={i}>{mark(p.t, i)}</span>))}
+    </p>
+  )
+}
+
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text)
+    return true
+  } catch {
+    const ta = document.createElement('textarea')
+    ta.value = text
+    ta.style.position = 'fixed'
+    ta.style.opacity = '0'
+    document.body.append(ta)
+    ta.select()
+    const ok = document.execCommand('copy')
+    ta.remove()
+    return ok
+  }
+}
+
+export function MessageBubble({ message, mine, speaker, showSpeaker, highlight, flash }) {
+  const app = useApp()
+  const { settings, busy } = app
+  const version = message.versions[message.versionIndex]
+  const text = stripHiddenTags(version?.text ?? '')
+  const isLast = message.versionIndex >= message.versions.length - 1
+  const canSwipe = !mine && message.sender === 'character'
+
+  const [drag, setDrag] = useState(0)
+  const [anim, setAnim] = useState('')
+  const [menu, setMenu] = useState(null)
+  const [senseOpen, setSenseOpen] = useState(false)
+  const [allEmoji, setAllEmoji] = useState(false)
+  const [dialog, setDialog] = useState(null)
+  const wrapRef = useRef(null)
+  const g = useRef({ id: null, x: 0, y: 0, dx: 0, dy: 0, timer: 0, long: false, swiping: false })
+
+  function openMenu(x, y) {
+    if (settings.vibrate !== false && navigator.vibrate) navigator.vibrate(18)
+    setSenseOpen(false)
+    setAllEmoji(false)
+    setMenu({ x, y })
+  }
+  function closeMenu() {
+    setMenu(null)
+  }
+
+  function finishSwipe(dx) {
+    const dir = dx < 0 ? 'left' : 'right'
+    if (dir === 'right' && message.versionIndex === 0) return setDrag(0)
+    setDrag(0)
+    setAnim(`out-${dir}`)
+    window.setTimeout(() => {
+      if (dir === 'left') app.swipeNext(message.id)
+      else app.pageMessage(message.id, -1)
+      setAnim(`in-${dir}`)
+      requestAnimationFrame(() => requestAnimationFrame(() => setAnim('')))
+    }, 150)
+  }
+
+  function onPointerDown(e) {
+    if (e.button !== 0 || menu) return
+    const s = g.current
+    s.id = e.pointerId
+    s.x = e.clientX
+    s.y = e.clientY
+    s.dx = 0
+    s.dy = 0
+    s.long = false
+    s.swiping = false
+    window.clearTimeout(s.timer)
+    s.timer = window.setTimeout(() => {
+      s.long = true
+      openMenu(s.x, s.y)
+    }, Math.max(150, settings.longPressMs ?? 450))
+  }
+  function onPointerMove(e) {
+    const s = g.current
+    if (s.id !== e.pointerId) return
+    s.dx = e.clientX - s.x
+    s.dy = e.clientY - s.y
+    if (Math.hypot(s.dx, s.dy) > 10) window.clearTimeout(s.timer)
+    if (!canSwipe || s.long) return
+    if (s.swiping || (Math.abs(s.dx) > 14 && Math.abs(s.dx) > Math.abs(s.dy) * 1.3)) {
+      s.swiping = true
+      setDrag(s.dx)
+    }
+  }
+  function onPointerEnd(e) {
+    const s = g.current
+    if (s.id !== e.pointerId) return
+    window.clearTimeout(s.timer)
+    s.id = null
+    if (s.swiping && Math.abs(s.dx) > 64) finishSwipe(s.dx)
+    else setDrag(0)
+    s.swiping = false
+  }
+
+  useEffect(() => () => window.clearTimeout(g.current.timer), [])
+
+  const act = (fn) => (e) => {
+    e?.preventDefault?.()
+    e?.stopPropagation?.()
+    closeMenu()
+    fn()
+  }
+
+  const transform =
+    anim === 'out-left'
+      ? 'translateX(-110%)'
+      : anim === 'out-right'
+        ? 'translateX(110%)'
+        : anim === 'in-left'
+          ? 'translateX(45%)'
+          : anim === 'in-right'
+            ? 'translateX(-45%)'
+            : `translateX(${drag}px)`
+  const transition = anim.startsWith('in-') || drag !== 0 ? 'none' : 'transform 0.15s ease, opacity 0.15s ease'
+  const opacity = anim.startsWith('out') ? 0 : anim.startsWith('in') ? 0.2 : 1
+
+  const busyLabels = Object.entries(busy)
+    .filter(([k]) => k.endsWith(`:${message.id}`))
+    .map(([, v]) => v)
+
+  const reactionBar = (at) => (
+    <div
+      className="reaction-bar"
+      style={{
+        top: Math.max(8, at.top),
+        left: Math.max(8, Math.min(at.left + at.width / 2 - 172, window.innerWidth - 352)),
+      }}
+      onPointerDown={(e) => e.stopPropagation()}
+    >
+      {(allEmoji ? EMOJIS : QUICK_REACTIONS).map((emo) => (
+        <button
+          key={emo}
+          type="button"
+          className={message.reaction === emo ? 'on' : ''}
+          onClick={act(() => app.setReaction(message.id, emo))}
+        >
+          {emo}
+        </button>
+      ))}
+      {!allEmoji && (
+        <button type="button" className="more" aria-label="More reactions" onClick={() => setAllEmoji(true)}>
+          ＋
+        </button>
+      )}
+    </div>
+  )
+
+  return (
+    <div
+      ref={wrapRef}
+      className={`bubble-wrap ${mine ? 'mine' : ''} ${flash ? 'flash' : ''}`}
+      data-mid={message.id}
+    >
+      {showSpeaker && speaker && <div className="speaker">{speaker}</div>}
+      <div
+        className={`bubble ${mine ? 'out' : 'in'} ${message.pinned ? 'is-pinned' : ''}`}
+        data-testid={mine ? 'bubble-out' : 'bubble-in'}
+        style={{ transform, transition, opacity }}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerEnd}
+        onPointerCancel={onPointerEnd}
+        onContextMenu={(e) => {
+          e.preventDefault()
+          window.clearTimeout(g.current.timer)
+          if (!menu) openMenu(e.clientX, e.clientY)
+        }}
+      >
+        {message.forward && (
+          <div className="fwd">
+            <div className="fwd-from">{message.forward.from} said:</div>
+            <div className="fwd-box">
+              {message.forward.image && <img src={message.forward.image} alt="" className="fwd-img" />}
+              <RichText text={message.forward.text} highlight={highlight} />
+            </div>
+          </div>
+        )}
+        {message.image && <ViewableImage className="shot" src={message.image} name="photo" alt="" />}
+        {text && <RichText text={text} highlight={highlight} />}
+        <div className="meta">
+          {!mine && (
+            <button
+              type="button"
+              className="speak"
+              aria-label="Play voice"
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation()
+                app.reread(message.id)
+              }}
+            >
+              🗣
+            </button>
+          )}
+          <span className="meta-right">
+            <span>
+              {message.pinned && <span title="Pinned"> 📌</span>}
+              {message.starred && <span title="Starred"> ⭐</span>}
+              {(version?.edited || version?.redirected) && <span title="Edited"> ✍️</span>}
+              {message.versions.length > 1 && <span> 🔁 {message.versions.length}</span>}
+            </span>
+            {version?.attempt > 1 && <span className="attempt">{version.attempt} attempts</span>}
+          </span>
+        </div>
+        {message.reaction && (
+          <button type="button" className="reaction" onClick={() => app.setReaction(message.id, message.reaction)}>
+            {message.reaction}
+          </button>
+        )}
+      </div>
+      {!mine && message.versions.length > 1 && (
+        <div className="version-pill" data-testid="version-indicator">
+          {message.versionIndex + 1}/{message.versions.length}
+          {isLast && message.preload ? ' · next ready' : ''}
+        </div>
+      )}
+      {drag < -36 && <div className="swipe-hint">{isLast ? (message.preload ? 'Release for next' : 'Release to rewrite') : 'Newer'}</div>}
+      {busyLabels.map((b) => (
+        <div key={b} className="busy-chip">
+          {b}
+        </div>
+      ))}
+      {(message.sensory ?? []).map((s, i) => (
+        <div key={i} className="sensory" data-testid="sensory-note">
+          <div className="sensory-head">
+            <span>
+              {SENSES[s.sense]?.icon} {SENSES[s.sense]?.label}
+            </span>
+            <button type="button" aria-label="Remove" onClick={() => app.removeSensory(message.id, i)}>
+              ✕
+            </button>
+          </div>
+          <p>{s.text}</p>
+        </div>
+      ))}
+
+      {menu && (
+        <PointMenu x={menu.x} y={menu.y + 14} width={304} onClose={closeMenu} above={reactionBar} aboveHeight={allEmoji ? 170 : 50} className="msg-menu">
+          <div data-testid="message-menu">
+            <button type="button" onClick={act(async () => app.showToast((await copyText(text || message.forward?.text || '')) ? 'Copied' : 'Could not copy'))}>
+              <span>📋</span> Copy
+            </button>
+            <button type="button" onClick={act(() => setDialog({ kind: 'forward' }))}>
+              <span>↪️</span> Forward
+            </button>
+            <button type="button" onClick={act(() => app.reread(message.id))}>
+              <span>🔊</span> Play voice
+            </button>
+            <button type="button" onClick={act(() => setDialog({ kind: 'branch' }))}>
+              <span>🌿</span> New chat from here
+            </button>
+            <button type="button" onClick={act(() => setDialog({ kind: 'edit' }))}>
+              <span>✏️</span> Edit
+            </button>
+            <button type="button" onClick={act(() => app.togglePin(message.id))}>
+              <span>📌</span> {message.pinned ? 'Unpin' : 'Pin'}
+            </button>
+            <button type="button" onClick={act(() => app.toggleStar(message.id))}>
+              <span>⭐</span> {message.starred ? 'Unstar' : 'Star'}
+            </button>
+            <button type="button" onClick={act(() => app.imagine(message.id))}>
+              <span>🎨</span> Imagine
+            </button>
+            <button type="button" onClick={act(() => setDialog({ kind: 'rewind' }))}>
+              <span>⏪</span> Rewind to here
+            </button>
+            <button
+              type="button"
+              className={senseOpen ? 'open' : ''}
+              onClick={(e) => {
+                e.stopPropagation()
+                setSenseOpen((v) => !v)
+              }}
+            >
+              <span>🧠</span> Sensory Controls <b className="chev">{senseOpen ? '▾' : '▸'}</b>
+            </button>
+            {senseOpen && (
+              <div className="submenu">
+                {Object.entries(SENSES).map(([key, s]) => (
+                  <button key={key} type="button" onClick={act(() => app.sense(message.id, key))}>
+                    <span>{s.icon}</span> {s.label}
+                  </button>
+                ))}
+              </div>
+            )}
+            {!mine && (
+              <button type="button" onClick={act(() => setDialog({ kind: 'redirect' }))}>
+                <span>🧭</span> Redirect
+              </button>
+            )}
+            <button type="button" className="danger-text" onClick={act(() => app.deleteMessage(message.id))}>
+              <span>🗑️</span> Delete
+            </button>
+          </div>
+        </PointMenu>
+      )}
+
+      {dialog?.kind === 'forward' && <ForwardDialog message={message} text={text} onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'edit' && <EditDialog message={message} text={text} onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'rewind' && (
+        <Confirm
+          title="Rewind to here?"
+          text="Are you sure you wanna rewind to here? Every message after this one is deleted."
+          confirmLabel="Rewind"
+          danger
+          onCancel={() => setDialog(null)}
+          onConfirm={() => {
+            setDialog(null)
+            app.rewindTo(message.id)
+          }}
+        />
+      )}
+      {dialog?.kind === 'redirect' && (
+        <PromptDialog
+          title="Redirect"
+          label="How should this message go instead?"
+          multiline
+          confirmLabel="Rewrite"
+          onCancel={() => setDialog(null)}
+          onSubmit={(note) => {
+            setDialog(null)
+            if (note.trim()) app.redirect(message.id, note)
+          }}
+        />
+      )}
+      {dialog?.kind === 'branch' && (
+        <Confirm
+          title="New chat from here"
+          text="Do you wanna save the current chat to your Histories first? If you don't, the current chat is replaced by the new one."
+          confirmLabel="Save it"
+          cancelLabel="Cancel"
+          onCancel={() => setDialog(null)}
+          onConfirm={() => setDialog({ kind: 'branch-name' })}
+          extra={
+            <button
+              type="button"
+              className="btn"
+              data-testid="branch-discard"
+              onClick={() => {
+                setDialog(null)
+                app.branchFrom(message.id, { keep: false })
+              }}
+            >
+              Don&apos;t save
+            </button>
+          }
+        />
+      )}
+      {dialog?.kind === 'branch-name' && <BranchName message={message} onClose={() => setDialog(null)} />}
+    </div>
+  )
+}
+
+function BranchName({ message, onClose }) {
+  const app = useApp()
+  const conv = app.conversations.find((c) => c.id === message.conversationId)
+  const names = (conv?.characterIds ?? []).map((id) => app.characters.find((c) => c.id === id)?.name ?? '')
+  const initial = conv?.title || `${conversationTitle('', names)} · ${new Date(conv?.createdAt ?? Date.now()).toLocaleDateString()}`
+  return (
+    <PromptDialog
+      title="Name this chat"
+      label="It will be saved to the Histories tab."
+      initial={initial}
+      confirmLabel="Save & continue"
+      onCancel={onClose}
+      onSubmit={(name) => {
+        onClose()
+        app.branchFrom(message.id, { keep: true, name })
+      }}
+    />
+  )
+}
+
+function ForwardDialog({ message, text, onClose }) {
+  const app = useApp()
+  const [query, setQuery] = useState('')
+  const [picked, setPicked] = useState([])
+  const [comment, setComment] = useState('')
+  const list = app.characters
+    .filter((c) => !c.blocked && c.name.toLowerCase().includes(query.trim().toLowerCase()))
+    .sort((a, b) => Number(!!b.favorite) - Number(!!a.favorite) || a.name.localeCompare(b.name))
+  const from = message.sender === 'user' ? app.settings.displayName || 'You' : app.characters.find((c) => c.id === message.characterId)?.name
+  return (
+    <Floating
+      title="Forward"
+      onClose={onClose}
+      testId="forward-dialog"
+      footer={
+        <>
+          <button type="button" className="btn" onClick={onClose}>
+            Cancel
+          </button>
+          <button
+            type="button"
+            className="btn primary"
+            disabled={!picked.length}
+            onClick={() => {
+              onClose()
+              app.forwardMessage(message.id, picked, comment)
+            }}
+          >
+            Send{picked.length > 1 ? ` (${picked.length})` : ''}
+          </button>
+        </>
+      }
+    >
+      <div className="fwd preview">
+        <div className="fwd-from">{from} said:</div>
+        <div className="fwd-box">
+          <RichText text={text} />
+        </div>
+      </div>
+      <input className="float-input" placeholder="Add your own text (optional) 😂" value={comment} onChange={(e) => setComment(e.target.value)} />
+      <input className="float-input" placeholder="Search contacts" value={query} onChange={(e) => setQuery(e.target.value)} />
+      <div className="pick-list">
+        {list.map((c) => (
+          <label key={c.id} className={picked.includes(c.id) ? 'on' : ''}>
+            <input
+              type="checkbox"
+              checked={picked.includes(c.id)}
+              onChange={() => setPicked((p) => (p.includes(c.id) ? p.filter((x) => x !== c.id) : [...p, c.id]))}
+            />
+            <Avatar id={c.id} name={c.name} description={c.description} category={c.category} gender={c.gender} override={c.avatarOverride} size={32} />
+            <span>
+              {c.favorite ? '★ ' : ''}
+              {c.name}
+            </span>
+          </label>
+        ))}
+      </div>
+    </Floating>
+  )
+}
+
+function EditDialog({ message, text, onClose }) {
+  const app = useApp()
+  const [value, setValue] = useState(text)
+  const [instruction, setInstruction] = useState('')
+  const [working, setWorking] = useState(false)
+  async function wand() {
+    setWorking(true)
+    try {
+      const out = await app.wandWrite({ messageId: message.id, instruction, draft: value })
+      if (out) setValue(out)
+    } catch (err) {
+      app.setNotice(err instanceof Error ? err.message : 'The wand failed.')
+    } finally {
+      setWorking(false)
+    }
+  }
+  return (
+    <Floating
+      title="Edit message"
+      onClose={onClose}
+      testId="edit-dialog"
+      footer={
+        <>
+          <button type="button" className="btn" onClick={onClose}>
+            Cancel
+          </button>
+          <button
+            type="button"
+            className="btn primary"
+            onClick={() => {
+              onClose()
+              app.editMessage(message.id, value)
+            }}
+          >
+            Save
+          </button>
+        </>
+      }
+    >
+      <textarea className="float-input big" value={value} onChange={(e) => setValue(e.target.value)} rows={7} />
+      <div className="wand-row">
+        <input
+          className="float-input"
+          placeholder="Tell the wand what to write…"
+          value={instruction}
+          onChange={(e) => setInstruction(e.target.value)}
+          onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), wand())}
+        />
+        <button type="button" className="wand" aria-label="Magic wand" disabled={working} onClick={wand}>
+          {working ? '…' : '🪄'}
+        </button>
+      </div>
+      <p className="float-hint">The wand rewrites the message for you. Leave the box empty to just make it better.</p>
+    </Floating>
+  )
+}

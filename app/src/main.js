@@ -2619,6 +2619,20 @@ function stripHiddenTags(text) {
     .replace(/\[\[[A-Z]+:[^\n]*$/g, ``)
     .trim();
 }
+// Contacts modelled on real people (imported from real chats, or found to be
+// a real person online) are kept non-sexual and never start games.
+function isRealPerson(c) {
+  if (!c) return !1;
+  if (typeof c.realPerson == `boolean`) return c.realPerson;
+  return !!(
+    c.imported &&
+    (c.importSources ?? []).some((s) =>
+      /SMS backup|Chat export|WhatsApp|Chat log|Email|Mailbox|Messenger|Instagram|Telegram|Snapchat|TikTok|Transcript|screenshot/i.test(
+        s,
+      ),
+    )
+  );
+}
 function buildSystemPrompt(e) {
   let t = e.history
       .filter((e) => e.sender === `user`)
@@ -2663,6 +2677,10 @@ function buildSystemPrompt(e) {
           e.regen?.seed ?? 0,
         ),
       );
+  isRealPerson(e.character) &&
+    r.push(
+      `${e.character.name} is modelled on a real person, so keep everything non-sexual: no sexual or explicit content involving ${e.character.name}. If the conversation heads that way, steer away in character.`,
+    );
   if (e.pinned?.length) {
     r.push(
       `Pinned memories from this conversation. Keep every one of them in mind and never contradict them:`,
@@ -4365,6 +4383,7 @@ function NewChat() {
   });
 }
 export {
+  isRealPerson,
   BLANK_CHARACTER,
   randomSeed,
   demoImage,

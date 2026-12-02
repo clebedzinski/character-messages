@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useApp } from '../store.js'
-import { Avatar, IconBack, BLANK_CHARACTER, listVoices, imagePrompt, fileToDataUrl } from '../main.js'
+import { Avatar, IconBack, BLANK_CHARACTER, listVoices, imagePrompt, fileToDataUrl, isRealPerson } from '../main.js'
 import { VOICE_ENGINES, activeEngine, listEngineVoices, voiceFor, speak } from '../voice.js'
 import { makeImage } from '../images.js'
 import { Confirm } from './Floating.jsx'
@@ -255,6 +255,7 @@ export function EditCharacter({ id }) {
           </span>
           <input type="checkbox" className="switch" checked={!!c.blocked} onChange={(e) => patch({ blocked: e.target.checked, textMe: e.target.checked ? false : c.textMe })} />
         </label>
+        {isRealPerson(c) && <p className="real-note">Based on a real person: chats stay non-sexual and satisfaction games are off for this contact.</p>}
         {c.imported && c.importSources?.length > 0 && (
           <details className="fold">
             <summary>Imported from {c.importSources.length} sources</summary>

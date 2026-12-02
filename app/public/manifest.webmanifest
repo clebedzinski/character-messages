@@ -27,5 +27,36 @@
       "type": "image/png",
       "purpose": "maskable"
     }
-  ]
+  ],
+  "share_target": {
+    "action": "/character-messages/share-target",
+    "method": "POST",
+    "enctype": "multipart/form-data",
+    "params": {
+      "title": "title",
+      "text": "text",
+      "url": "url",
+      "files": [
+        {
+          "name": "files",
+          "accept": [
+            "text/plain",
+            ".txt",
+            ".zip",
+            "application/zip",
+            ".json",
+            "application/json",
+            ".xml",
+            ".csv",
+            ".eml",
+            ".mbox",
+            ".html",
+            "image/*",
+            "video/*",
+            "audio/*"
+          ]
+        }
+      ]
+    }
+  }
 }

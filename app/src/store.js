@@ -43,7 +43,7 @@ import { speak, stopVoice, unlockAudio } from './voice.js'
 import { makeImage, imageRecordSrc } from './images.js'
 import { guessMood } from './mood.js'
 import { GAMES } from './games/engine.js'
-import { isRealPerson } from './main.js'
+import { keepsNonSexual } from './main.js'
 
 export const AppContext = createContext(null)
 export function useApp() {
@@ -354,7 +354,7 @@ export function AppProvider({ children }) {
   // ---------- satisfaction games ----------
   function gameAllowed(convId, characterId) {
     const st = settingsRef.current
-    if (st.games === false || isRealPerson(findCharacter(characterId))) return false
+    if (st.games === false || keepsNonSexual(findCharacter(characterId))) return false
     const every = { rare: 12, normal: 6, often: 3 }[st.gameFrequency] ?? 6
     const recent = conversationMessages(convId).filter((m) => m.sender === 'character').slice(-(every - 1))
     return !recent.some((m) => m.game)

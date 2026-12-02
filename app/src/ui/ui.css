@@ -368,3 +368,13 @@
   background: linear-gradient(135deg, #ff3d9a, #7c4dff); color: #fff; box-shadow: 0 4px 12px #7c4dff44; animation: pulse 1.6s infinite; }
 .game-chip.played { animation: none; background: #e8def8; color: #4a148c; box-shadow: none; }
 .try-games { display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* consent */
+.consent { background: #fff; border-radius: 16px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+.import-result .consent { background: #f7f3fa; }
+.consent.open { outline: 2px solid #7c4dff55; }
+.consent-q { margin: 0; font-size: 14.5px; line-height: 1.4; }
+.consent-opts { display: flex; gap: 6px; flex-wrap: wrap; }
+.consent-opts button { flex: 1; min-width: 30%; border: 0; border-radius: 14px; padding: 10px 6px; font-size: 13px; font-weight: 500; background: #ece6f0; color: #3c4043; }
+.consent-opts button.on { background: var(--blue); color: #fff; }
+.consent small { color: var(--muted); font-size: 12px; }

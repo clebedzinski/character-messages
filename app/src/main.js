@@ -2625,8 +2625,8 @@ function stripHiddenTags(text) {
     .replace(/\[\[[A-Z]+:[^\n]*$/g, ``)
     .trim();
 }
-// Contacts modelled on real people (imported from real chats, or found to be
-// a real person online) are kept non-sexual and never start games.
+// Is this contact modelled on a real person? (Imported from real chats, or
+// found to be a real person online.)
 function isRealPerson(c) {
   if (!c) return !1;
   if (typeof c.realPerson == `boolean`) return c.realPerson;
@@ -2638,6 +2638,11 @@ function isRealPerson(c) {
       ),
     )
   );
+}
+// Real people are only part of sexual roleplay and games when you have said
+// they agreed to it (adultConsent). Until then they are kept non-sexual.
+function keepsNonSexual(c) {
+  return isRealPerson(c) && c.adultConsent !== !0;
 }
 function buildSystemPrompt(e) {
   let t = e.history
@@ -2683,7 +2688,7 @@ function buildSystemPrompt(e) {
           e.regen?.seed ?? 0,
         ),
       );
-  isRealPerson(e.character) &&
+  keepsNonSexual(e.character) &&
     r.push(
       `${e.character.name} is modelled on a real person, so keep everything non-sexual: no sexual or explicit content involving ${e.character.name}. If the conversation heads that way, steer away in character.`,
     );
@@ -2702,7 +2707,7 @@ function buildSystemPrompt(e) {
     ),
     r.push(REMOVE_TAG_INSTRUCTIONS));
   e.games &&
-    !isRealPerson(e.character) &&
+    !keepsNonSexual(e.character) &&
     r.push(gameInstructions(e.userName, e.gameEvery ?? 6));
   e.moodTags !== !1 && r.push(MOOD_TAG_INSTRUCTIONS);
   return r.join(`
@@ -4400,6 +4405,7 @@ function NewChat() {
 }
 export {
   isRealPerson,
+  keepsNonSexual,
   BLANK_CHARACTER,
   randomSeed,
   demoImage,

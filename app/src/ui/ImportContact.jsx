@@ -7,6 +7,7 @@ import { readSources, PLATFORMS, CHAT_GUIDES, linkDetails, autoRoles, threadsWit
 import { transcribeLink, transcribeFile, canTranscribe, isYouTube } from '../transcribe.js'
 import { autoResearch, photoToDataUrl } from '../research.js'
 import { Floating } from './Floating.jsx'
+import { ConsentChoice } from './ConsentChoice.jsx'
 
 const SYSTEM = `You study material about one person (or an existing fictional character) and write a contact for a private roleplay texting app that talks exactly like them.
 Ground everything in the material. Capture their real voice: vocabulary, slang, spelling, punctuation, emoji habits, message length, humour, wit, how they banter, tease and react, and how they talk to the user. Fill gaps plausibly but never contradict the material.
@@ -652,11 +653,7 @@ export function ImportContact() {
                 ))}
               </div>
             )}
-            {draft.realPerson && (
-              <p className="real-note" data-testid="real-note">
-                Based on a real person: chats stay non-sexual and satisfaction games are off for this contact.
-              </p>
-            )}
+            {draft.realPerson && <ConsentChoice character={draft} onChange={(patch) => setDraft((d) => ({ ...d, ...patch }))} />}
             {field('name', 'Name')}
             <label className="field">
               Gender

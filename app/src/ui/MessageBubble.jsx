@@ -105,6 +105,7 @@ export function MessageBubble({ message, mine, speaker, showSpeaker, highlight, 
     if (e.button !== 0 || menu) return
     const s = g.current
     s.id = e.pointerId
+    s.type = e.pointerType
     s.x = e.clientX
     s.y = e.clientY
     s.dx = 0
@@ -209,6 +210,8 @@ export function MessageBubble({ message, mine, speaker, showSpeaker, highlight, 
         onPointerCancel={onPointerEnd}
         onContextMenu={(e) => {
           e.preventDefault()
+          // Touch long-presses use the configurable timer, not the browser's own.
+          if (g.current.type === 'touch' || g.current.type === 'pen') return
           window.clearTimeout(g.current.timer)
           if (!menu) openMenu(e.clientX, e.clientY)
         }}

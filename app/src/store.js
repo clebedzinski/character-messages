@@ -383,6 +383,7 @@ export function AppProvider({ children }) {
       await putMessage(created)
       if (token !== tokenRef.current) return created
       preloadFor(created.id)
+      setTyping((t) => (t?.convId === convId ? null : t))
       await speakIfOn(convId, characterId, final.text)
       return created
     } finally {
@@ -778,8 +779,8 @@ export function AppProvider({ children }) {
     setBusy(`imagine:${messageId}`, 'Imagining…')
     showToast('Imagining… it will appear in the Storybook.')
     try {
-      const rec = await addImage(m.conversationId, prompt, 0, messageId)
-      showToast(rec.demo ? 'No image service answered. Saved a placeholder.' : 'Added to the Storybook.')
+      await addImage(m.conversationId, prompt, 0, messageId)
+      showToast('Added to the Storybook.')
     } catch (err) {
       fail(err)
     } finally {
@@ -790,6 +791,10 @@ export function AppProvider({ children }) {
   // ---------- images (Storybook) ----------
   async function addImage(convId, prompt, index, messageId) {
     const result = await makeImage(settingsRef.current, prompt, index)
+    if (result.demo) {
+      const why = (result.errors ?? []).slice(-3).join(' · ')
+      throw new Error(`No image service answered. Add a key for Gemini, OpenAI, Together or another provider in Settings → Images for reliable pictures.${why ? ` (${why})` : ''}`)
+    }
     const record = {
       id: makeId('img'),
       conversationId: convId,
@@ -808,7 +813,10 @@ export function AppProvider({ children }) {
   }
   async function snapPhotos(convId, prompt) {
     const count = Math.min(12, Math.max(1, settingsRef.current.imagesPerRequest || 1))
-    await Promise.all(Array.from({ length: count }, (_, i) => addImage(convId, prompt, i).catch(() => null)))
+    const results = await Promise.all(Array.from({ length: count }, (_, i) => addImage(convId, prompt, i).catch((err) => err)))
+    const failed = results.filter((r) => r instanceof Error)
+    if (failed.length === results.length) fail(failed[0])
+    else if (failed.length) showToast(`${results.length - failed.length} of ${results.length} photos made it.`)
   }
   async function deleteImage(id) {
     await (await getDb()).delete('images', id)

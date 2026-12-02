@@ -1,7 +1,9 @@
 import './ui.css'
 import { useEffect } from 'react'
 import { AppProvider, useApp } from '../store.js'
-import { ImageViewerProvider, ConversationList, NewChat, SettingsScreen, EditCharacter } from '../main.js'
+import { ImageViewerProvider, ConversationList, NewChat } from '../main.js'
+import { SettingsScreen } from './Settings.jsx'
+import { EditCharacter } from './EditCharacter.jsx'
 import { ContactsScreen } from './Contacts.jsx'
 import { ImportContact } from './ImportContact.jsx'
 import { ChatScreen } from './ChatScreen.jsx'
@@ -39,7 +41,7 @@ function Router() {
       {route.name === 'contacts' && <ContactsScreen />}
       {route.name === 'import' && <ImportContact />}
       {route.name === 'settings' && <SettingsScreen />}
-      {route.name === 'edit' && <EditCharacter id={route.id} />}
+      {route.name === 'edit' && <EditCharacter key={route.id ?? 'new'} id={route.id} />}
       {toast && (
         <div className="toast" role="status" data-testid="toast" onClick={app.dismissToast}>
           {toast}

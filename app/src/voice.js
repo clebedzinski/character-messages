@@ -219,7 +219,7 @@ async function gemini(text, character, settings) {
 async function pollinations(text, character) {
   const voice = voiceFor(character, 'pollinations')
   const prompt = `Read the following text aloud exactly as written. Say nothing else:\n${text}`
-  const res = await fetch(`https://text.pollinations.ai/${encodeURIComponent(prompt)}?model=openai-audio&voice=${voice}`, {
+  const res = await fetch(`https://text.pollinations.ai/${encodeURIComponent(prompt)}?model=openai-audio&voice=${voice}&private=true`, {
     signal: AbortSignal.timeout(45000),
   })
   if (!res.ok) throw new Error(`Pollinations ${res.status}`)

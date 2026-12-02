@@ -1,13 +1,20 @@
-import * as l from 'react';
-import * as u from 'react-dom/client';
-import * as f from 'react/jsx-runtime';
-import '@fontsource/roboto/400.css';
-import '@fontsource/roboto/500.css';
-import '@fontsource/roboto/700.css';
-import './styles.css';
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  StrictMode,
+} from "react";
 
-function p({ size: e = 24, children: t }) {
-  return (0, f.jsx)(`svg`, {
+import { jsx, jsxs, Fragment } from "react/jsx-runtime";
+import "@fontsource/roboto/400.css";
+import "@fontsource/roboto/500.css";
+import "@fontsource/roboto/700.css";
+import "./styles.css";
+function SvgIcon({ size: e = 24, children: t }) {
+  return jsx(`svg`, {
     width: e,
     height: e,
     viewBox: `0 0 24 24`,
@@ -15,36 +22,41 @@ function p({ size: e = 24, children: t }) {
     children: t,
   });
 }
-function m(e) {
-  return (0, f.jsx)(p, {
+function IconBack(e) {
+  return jsx(SvgIcon, {
     ...e,
-    children: (0, f.jsx)(`path`, {
+    children: jsx(`path`, {
       fill: `currentColor`,
       d: `M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z`,
     }),
   });
 }
-function h(e) {
-  return (0, f.jsx)(p, {
+function IconVoice(e) {
+  return jsx(SvgIcon, {
     ...e,
-    children: (0, f.jsx)(`path`, {
+    children: jsx(`path`, {
       fill: `currentColor`,
       d: `M6.62 10.79a15.1 15.1 0 0 0 6.59 6.59l2.2-2.2a1 1 0 0 1 1.02-.24c1.12.37 2.33.57 3.57.57a1 1 0 0 1 1 1V20a1 1 0 0 1-1 1C10.61 21 3 13.39 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.57a1 1 0 0 1-.25 1.02l-2.2 2.2z`,
     }),
   });
 }
-function g(e) {
-  return (0, f.jsxs)(p, {
+function IconMore(e) {
+  return jsxs(SvgIcon, {
     ...e,
     children: [
-      (0, f.jsx)(`circle`, { cx: `12`, cy: `5`, r: `2`, fill: `currentColor` }),
-      (0, f.jsx)(`circle`, {
+      jsx(`circle`, {
+        cx: `12`,
+        cy: `5`,
+        r: `2`,
+        fill: `currentColor`,
+      }),
+      jsx(`circle`, {
         cx: `12`,
         cy: `12`,
         r: `2`,
         fill: `currentColor`,
       }),
-      (0, f.jsx)(`circle`, {
+      jsx(`circle`, {
         cx: `12`,
         cy: `19`,
         r: `2`,
@@ -53,97 +65,97 @@ function g(e) {
     ],
   });
 }
-function _(e) {
-  return (0, f.jsx)(p, {
+function IconSearch(e) {
+  return jsx(SvgIcon, {
     ...e,
-    children: (0, f.jsx)(`path`, {
+    children: jsx(`path`, {
       fill: `currentColor`,
       d: `M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79L20 21.49 21.49 20 15.5 14zM9.5 14A4.5 4.5 0 1 1 14 9.5 4.5 4.5 0 0 1 9.5 14z`,
     }),
   });
 }
-function v(e) {
-  return (0, f.jsx)(p, {
+function IconSend(e) {
+  return jsx(SvgIcon, {
     ...e,
-    children: (0, f.jsx)(`path`, {
+    children: jsx(`path`, {
       fill: `currentColor`,
       d: `M2.01 21 23 12 2.01 3 2 10l15 2-15 2z`,
     }),
   });
 }
-function y(e) {
-  return (0, f.jsx)(p, {
+function IconMic(e) {
+  return jsx(SvgIcon, {
     ...e,
-    children: (0, f.jsx)(`path`, {
+    children: jsx(`path`, {
       fill: `currentColor`,
       d: `M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5.3-3a5.3 5.3 0 0 1-10.6 0H5a7 7 0 0 0 6 6.72V21h2v-3.28A7 7 0 0 0 19 11h-1.7z`,
     }),
   });
 }
-function b(e) {
-  return (0, f.jsx)(p, {
+function IconPlus(e) {
+  return jsx(SvgIcon, {
     ...e,
-    children: (0, f.jsx)(`path`, {
+    children: jsx(`path`, {
       fill: `currentColor`,
       d: `M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6z`,
     }),
   });
 }
-function x(e) {
-  return (0, f.jsx)(p, {
+function IconImage(e) {
+  return jsx(SvgIcon, {
     ...e,
-    children: (0, f.jsx)(`path`, {
+    children: jsx(`path`, {
       fill: `currentColor`,
       d: `M21 19V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2zM8.5 13.5 11 16.5 14.5 12 19 18H5l3.5-4.5z`,
     }),
   });
 }
-function ee(e) {
-  return (0, f.jsx)(p, {
+function IconEmoji(e) {
+  return jsx(SvgIcon, {
     ...e,
-    children: (0, f.jsx)(`path`, {
+    children: jsx(`path`, {
       fill: `currentColor`,
       d: `M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zM12 20c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8zm3.5-9a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zm-7 0a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zM12 17.5c2.33 0 4.31-1.46 5.11-3.5H6.89c.8 2.04 2.78 3.5 5.11 3.5z`,
     }),
   });
 }
-function S(e) {
-  return (0, f.jsx)(p, {
+function IconPencil(e) {
+  return jsx(SvgIcon, {
     ...e,
-    children: (0, f.jsx)(`path`, {
+    children: jsx(`path`, {
       fill: `currentColor`,
       d: `M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z`,
     }),
   });
 }
-function te(e) {
-  return (0, f.jsx)(p, {
+function IconKey(e) {
+  return jsx(SvgIcon, {
     ...e,
-    children: (0, f.jsx)(`path`, {
+    children: jsx(`path`, {
       fill: `currentColor`,
       d: `M12.65 10A6 6 0 1 0 7 14.65V16H5v2h2v2h2v-2.35A6 6 0 0 0 12.65 10zM7 8a2 2 0 1 1 2 2 2 2 0 0 1-2-2z`,
     }),
   });
 }
-function C(e) {
-  return (0, f.jsx)(p, {
+function IconCheck(e) {
+  return jsx(SvgIcon, {
     ...e,
-    children: (0, f.jsx)(`path`, {
+    children: jsx(`path`, {
       fill: `currentColor`,
       d: `M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z`,
     }),
   });
 }
-function ne(e) {
-  return (0, f.jsx)(p, {
+function IconPeople(e) {
+  return jsx(SvgIcon, {
     ...e,
-    children: (0, f.jsx)(`path`, {
+    children: jsx(`path`, {
       fill: `currentColor`,
       d: `M16 11a3 3 0 1 0-3-3 3 3 0 0 0 3 3zM8 11a3 3 0 1 0-3-3 3 3 0 0 0 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5C15 14.17 10.33 13 8 13zm8 0c-.29 0-.62 0-.97.02 1.16.84 1.97 1.97 1.97 3.48V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z`,
     }),
   });
 }
-function w(e, t = ``) {
+function imageFileName(e, t = ``) {
   let n =
       e
         .toLowerCase()
@@ -159,14 +171,14 @@ function w(e, t = ``) {
           : `jpg`;
   return `${n}-${Date.now()}.${i}`;
 }
-function T() {
+function canShareFiles() {
   return (
     typeof navigator < `u` &&
     typeof navigator.share == `function` &&
     typeof navigator.canShare == `function`
   );
 }
-async function E(e, t) {
+async function downloadImage(e, t) {
   try {
     let n = await fetch(e);
     if (!n.ok) throw Error(String(n.status));
@@ -187,42 +199,60 @@ async function E(e, t) {
     return window.open(e, `_blank`, `noopener,noreferrer`), `opened`;
   }
 }
-async function D(e, t) {
-  if (!T()) return !1;
+async function shareImage(e, t) {
+  if (!canShareFiles()) return !1;
   try {
     let n = await fetch(e);
     if (!n.ok) return !1;
     let r = await n.blob(),
-      i = new File([r], t, { type: r.type || `image/jpeg` });
-    return navigator.canShare?.({ files: [i] })
-      ? (await navigator.share({ files: [i], title: t }), !0)
+      i = new File([r], t, {
+        type: r.type || `image/jpeg`,
+      });
+    return navigator.canShare?.({
+      files: [i],
+    })
+      ? (await navigator.share({
+          files: [i],
+          title: t,
+        }),
+        !0)
       : !1;
   } catch {
     return !1;
   }
 }
-var re = (0, l.createContext)(null);
-function ie() {
-  let e = (0, l.useContext)(re);
+var ImageViewerContext = createContext(null);
+function useImageViewer() {
+  let e = useContext(ImageViewerContext);
   if (!e) throw Error(`image viewer missing`);
   return e;
 }
-function ae({ children: e }) {
-  let [t, n] = (0, l.useState)(null),
-    r = (0, l.useRef)({ open: n, close: () => n(null) });
-  return (0, f.jsxs)(re.Provider, {
+function ImageViewerProvider({ children: e }) {
+  let [t, n] = useState(null),
+    r = useRef({
+      open: n,
+      close: () => n(null),
+    });
+  return jsxs(ImageViewerContext.Provider, {
     value: r.current,
-    children: [e, t && (0, f.jsx)(ce, { shot: t, onClose: () => n(null) })],
+    children: [
+      e,
+      t &&
+        jsx(ImageViewer, {
+          shot: t,
+          onClose: () => n(null),
+        }),
+    ],
   });
 }
-function oe({ x: e, y: t, src: n, name: r, onClose: i }) {
-  let a = w(r, n),
-    o = T(),
+function ImageMenu({ x: e, y: t, src: n, name: r, onClose: i }) {
+  let a = imageFileName(r, n),
+    o = canShareFiles(),
     s = Math.max(8, Math.min(e, window.innerWidth - 188)),
     c = Math.max(8, Math.min(t, window.innerHeight - 120));
-  return (0, f.jsxs)(f.Fragment, {
+  return jsxs(Fragment, {
     children: [
-      (0, f.jsx)(`button`, {
+      jsx(`button`, {
         type: `button`,
         className: `backdrop`,
         "aria-label": `Close image menu`,
@@ -230,26 +260,29 @@ function oe({ x: e, y: t, src: n, name: r, onClose: i }) {
           e.preventDefault(), e.stopPropagation(), i();
         },
       }),
-      (0, f.jsxs)(`div`, {
+      jsxs(`div`, {
         className: `pop image-menu`,
-        style: { top: c, left: s },
+        style: {
+          top: c,
+          left: s,
+        },
         "data-testid": `image-actions`,
         role: `menu`,
         children: [
-          (0, f.jsx)(`button`, {
+          jsx(`button`, {
             type: `button`,
             "data-testid": `download-image`,
             onPointerDown: (e) => {
-              e.preventDefault(), e.stopPropagation(), i(), E(n, a);
+              e.preventDefault(), e.stopPropagation(), i(), downloadImage(n, a);
             },
             children: `Download`,
           }),
           o &&
-            (0, f.jsx)(`button`, {
+            jsx(`button`, {
               type: `button`,
               "data-testid": `share-image`,
               onPointerDown: (e) => {
-                e.preventDefault(), e.stopPropagation(), i(), D(n, a);
+                e.preventDefault(), e.stopPropagation(), i(), shareImage(n, a);
               },
               children: `Share`,
             }),
@@ -258,18 +291,21 @@ function oe({ x: e, y: t, src: n, name: r, onClose: i }) {
     ],
   });
 }
-function se({ src: e, name: t, alt: n, className: r }) {
-  let { open: i } = ie(),
-    [a, o] = (0, l.useState)(null),
-    s = (0, l.useRef)(0),
-    c = (0, l.useRef)(!1),
-    u = (0, l.useRef)({ x: 0, y: 0 });
+function ViewableImage({ src: e, name: t, alt: n, className: r }) {
+  let { open: i } = useImageViewer(),
+    [a, o] = useState(null),
+    s = useRef(0),
+    c = useRef(!1),
+    u = useRef({
+      x: 0,
+      y: 0,
+    });
   function d() {
     window.clearTimeout(s.current);
   }
-  return (0, f.jsxs)(f.Fragment, {
+  return jsxs(Fragment, {
     children: [
-      (0, f.jsx)(`img`, {
+      jsx(`img`, {
         src: e,
         alt: n,
         className: r,
@@ -277,17 +313,27 @@ function se({ src: e, name: t, alt: n, className: r }) {
         onContextMenu: (e) => {
           e.preventDefault(),
             e.stopPropagation(),
-            o({ x: e.clientX, y: e.clientY });
+            o({
+              x: e.clientX,
+              y: e.clientY,
+            });
         },
         onTouchStart: (e) => e.stopPropagation(),
         onPointerDown: (e) => {
           e.button === 0 &&
             (e.stopPropagation(),
             (c.current = !1),
-            (u.current = { x: e.clientX, y: e.clientY }),
+            (u.current = {
+              x: e.clientX,
+              y: e.clientY,
+            }),
             d(),
             (s.current = window.setTimeout(() => {
-              (c.current = !0), o({ x: u.current.x, y: u.current.y });
+              (c.current = !0),
+                o({
+                  x: u.current.x,
+                  y: u.current.y,
+                });
             }, 520)));
         },
         onPointerMove: (e) => {
@@ -297,12 +343,17 @@ function se({ src: e, name: t, alt: n, className: r }) {
         onPointerUp: (n) => {
           n.stopPropagation(), d();
           let r = Math.hypot(n.clientX - u.current.x, n.clientY - u.current.y);
-          !c.current && r < 14 && i({ src: e, name: t });
+          !c.current &&
+            r < 14 &&
+            i({
+              src: e,
+              name: t,
+            });
         },
         onPointerCancel: d,
       }),
       a &&
-        (0, f.jsx)(oe, {
+        jsx(ImageMenu, {
           x: a.x,
           y: a.y,
           src: e,
@@ -312,23 +363,27 @@ function se({ src: e, name: t, alt: n, className: r }) {
     ],
   });
 }
-function ce({ shot: e, onClose: t }) {
-  let [n, r] = (0, l.useState)({ scale: 1, x: 0, y: 0 }),
-    [i, a] = (0, l.useState)(null),
-    o = (0, l.useRef)(n);
+function ImageViewer({ shot: e, onClose: t }) {
+  let [n, r] = useState({
+      scale: 1,
+      x: 0,
+      y: 0,
+    }),
+    [i, a] = useState(null),
+    o = useRef(n);
   o.current = n;
-  let s = (0, l.useRef)(new Map()),
-    c = (0, l.useRef)(null),
-    u = (0, l.useRef)(null),
-    d = (0, l.useRef)(0),
-    p = (0, l.useRef)(0),
-    h = (0, l.useRef)(0),
-    g = (0, l.useRef)(0),
-    _ = (0, l.useRef)(!1);
+  let s = useRef(new Map()),
+    c = useRef(null),
+    u = useRef(null),
+    d = useRef(0),
+    p = useRef(0),
+    h = useRef(0),
+    g = useRef(0),
+    _ = useRef(!1);
   function v(e) {
     (o.current = e), r(e);
   }
-  (0, l.useEffect)(() => {
+  useEffect(() => {
     let e = (e) => {
       e.key === `Escape` && t();
     };
@@ -343,7 +398,10 @@ function ce({ shot: e, onClose: t }) {
   function y(e) {
     if (e.target.closest(`.image-menu, .viewer-bar`)) return;
     e.currentTarget.setPointerCapture(e.pointerId),
-      s.current.set(e.pointerId, { x: e.clientX, y: e.clientY }),
+      s.current.set(e.pointerId, {
+        x: e.clientX,
+        y: e.clientY,
+      }),
       (d.current = 0),
       window.clearTimeout(h.current);
     let t = o.current;
@@ -358,15 +416,27 @@ function ce({ shot: e, onClose: t }) {
       }),
         (u.current = null);
     } else
-      (u.current = { x: e.clientX, y: e.clientY, ox: t.x, oy: t.y }),
+      (u.current = {
+        x: e.clientX,
+        y: e.clientY,
+        ox: t.x,
+        oy: t.y,
+      }),
         (h.current = window.setTimeout(() => {
-          (_.current = !0), a({ x: e.clientX, y: e.clientY });
+          (_.current = !0),
+            a({
+              x: e.clientX,
+              y: e.clientY,
+            });
         }, 520));
   }
   function b(e) {
     if (!s.current.has(e.pointerId)) return;
     if (
-      (s.current.set(e.pointerId, { x: e.clientX, y: e.clientY }),
+      (s.current.set(e.pointerId, {
+        x: e.clientX,
+        y: e.clientY,
+      }),
       s.current.size >= 2 && c.current)
     ) {
       let [e, t] = [...s.current.values()],
@@ -375,7 +445,10 @@ function ce({ shot: e, onClose: t }) {
           Math.hypot((e?.x ?? 0) - (t?.x ?? 0), (e?.y ?? 0) - (t?.y ?? 0)),
         ),
         r = Math.min(4, Math.max(1, c.current.scale * (n / c.current.dist)));
-      v({ ...o.current, scale: r }),
+      v({
+        ...o.current,
+        scale: r,
+      }),
         (d.current = 24),
         window.clearTimeout(h.current);
       return;
@@ -391,7 +464,11 @@ function ce({ shot: e, onClose: t }) {
             x: u.current.ox + t,
             y: u.current.oy + n,
           })
-        : v({ scale: 1, x: 0, y: n });
+        : v({
+            scale: 1,
+            x: 0,
+            y: n,
+          });
   }
   function x(e) {
     s.current.delete(e.pointerId),
@@ -400,7 +477,12 @@ function ce({ shot: e, onClose: t }) {
     let n = o.current;
     if (s.current.size === 0) {
       if (n.scale <= 1 && n.y > 90 && d.current > 70) t();
-      else if (n.scale <= 1 && d.current > 12) v({ scale: 1, x: 0, y: 0 });
+      else if (n.scale <= 1 && d.current > 12)
+        v({
+          scale: 1,
+          x: 0,
+          y: 0,
+        });
       else if (
         !_.current &&
         d.current < 12 &&
@@ -412,8 +494,16 @@ function ce({ shot: e, onClose: t }) {
             window.clearTimeout(g.current),
             v(
               o.current.scale > 1
-                ? { scale: 1, x: 0, y: 0 }
-                : { scale: 2.2, x: 0, y: 0 },
+                ? {
+                    scale: 1,
+                    x: 0,
+                    y: 0,
+                  }
+                : {
+                    scale: 2.2,
+                    x: 0,
+                    y: 0,
+                  },
             ))
           : ((p.current = e),
             window.clearTimeout(g.current),
@@ -423,7 +513,7 @@ function ce({ shot: e, onClose: t }) {
       (u.current = null), (_.current = !1);
     }
   }
-  return (0, f.jsxs)(`div`, {
+  return jsxs(`div`, {
     className: `viewer`,
     "data-testid": `image-viewer`,
     onPointerDown: y,
@@ -431,9 +521,9 @@ function ce({ shot: e, onClose: t }) {
     onPointerUp: x,
     onPointerCancel: x,
     children: [
-      (0, f.jsx)(`div`, {
+      jsx(`div`, {
         className: `viewer-bar`,
-        children: (0, f.jsx)(`button`, {
+        children: jsx(`button`, {
           type: `button`,
           className: `icon-btn`,
           "aria-label": `Back`,
@@ -441,21 +531,27 @@ function ce({ shot: e, onClose: t }) {
           onPointerDown: (e) => {
             e.preventDefault(), e.stopPropagation(), t();
           },
-          children: (0, f.jsx)(m, {}),
+          children: jsx(IconBack, {}),
         }),
       }),
-      (0, f.jsx)(`img`, {
+      jsx(`img`, {
         src: e.src,
         alt: e.name,
         "data-testid": `viewer-image`,
         draggable: !1,
-        style: { transform: `translate(${n.x}px, ${n.y}px) scale(${n.scale})` },
+        style: {
+          transform: `translate(${n.x}px, ${n.y}px) scale(${n.scale})`,
+        },
         onContextMenu: (e) => {
-          e.preventDefault(), a({ x: e.clientX, y: e.clientY });
+          e.preventDefault(),
+            a({
+              x: e.clientX,
+              y: e.clientY,
+            });
         },
       }),
       i &&
-        (0, f.jsx)(oe, {
+        jsx(ImageMenu, {
           x: i.x,
           y: i.y,
           src: e.src,
@@ -565,7 +661,11 @@ function O(e) {
   return Object.is(t, e) || (he.set(e, t), ge.set(t, e)), t;
 }
 var k = (e) => ge.get(e);
-function Ce(e, t, { blocked: n, upgrade: r, blocking: i, terminated: a } = {}) {
+function openDB(
+  e,
+  t,
+  { blocked: n, upgrade: r, blocking: i, terminated: a } = {},
+) {
   let o = indexedDB.open(e, t),
     s = O(o);
   return (
@@ -653,7 +753,7 @@ be((e) => ({
     return Me(t, n) || e.has(t, n);
   },
 }));
-function Ne(e) {
+function slugify(e) {
   return (
     e
       .toLowerCase()
@@ -661,46 +761,66 @@ function Ne(e) {
       .replace(/^-|-$/g, ``) || `contact`
   );
 }
-function Pe(e = `id`) {
+function makeId(e = `id`) {
   return `${e}-${Math.random().toString(36).slice(2, 10)}${Date.now().toString(36).slice(-4)}`;
 }
-function Fe(e, t = Date.now()) {
+function formatListDate(e, t = Date.now()) {
   let n = new Date(e),
     r = new Date(t);
-  if (Le(n, r))
-    return n.toLocaleTimeString([], { hour: `numeric`, minute: `2-digit` });
+  if (sameDay(n, r))
+    return n.toLocaleTimeString([], {
+      hour: `numeric`,
+      minute: `2-digit`,
+    });
   let i = new Date(r);
   return (
     i.setDate(r.getDate() - 1),
-    Le(n, i)
+    sameDay(n, i)
       ? `Yesterday`
       : r.getTime() - e < 6048e5
-        ? n.toLocaleDateString([], { weekday: `short` })
-        : n.toLocaleDateString([], { month: `short`, day: `numeric` })
+        ? n.toLocaleDateString([], {
+            weekday: `short`,
+          })
+        : n.toLocaleDateString([], {
+            month: `short`,
+            day: `numeric`,
+          })
   );
 }
-function Ie(e) {
+function formatDayStamp(e) {
   let t = new Date(e);
-  return `${t.toLocaleDateString([], { weekday: `long`, month: `short`, day: `numeric` })} · ${t.toLocaleTimeString([], { hour: `numeric`, minute: `2-digit` })}`;
+  return `${t.toLocaleDateString([], {
+    weekday: `long`,
+    month: `short`,
+    day: `numeric`,
+  })} · ${t.toLocaleTimeString([], {
+    hour: `numeric`,
+    minute: `2-digit`,
+  })}`;
 }
-function Le(e, t) {
+function sameDay(e, t) {
   return (
     e.getFullYear() === t.getFullYear() &&
     e.getMonth() === t.getMonth() &&
     e.getDate() === t.getDate()
   );
 }
-function Re(e) {
+function groupByLetter(e) {
   let t = [...e].sort((e, t) => e.name.localeCompare(t.name)),
     n = [];
   for (let e of t) {
     let t = e.name[0]?.toUpperCase() ?? `#`,
       r = n[n.length - 1];
-    !r || r.letter !== t ? n.push({ letter: t, items: [e] }) : r.items.push(e);
+    !r || r.letter !== t
+      ? n.push({
+          letter: t,
+          items: [e],
+        })
+      : r.items.push(e);
   }
   return n;
 }
-function ze(e, t) {
+function conversationTitle(e, t) {
   return e.trim()
     ? e.trim()
     : t.length === 0
@@ -1023,7 +1143,7 @@ Hector Salas|male|original|none|curly||a mariachi trumpet who plays weddings and
 Naomi Bergstrom|female|original|none|ponytail||a field biologist who likes moss and dislikes being rushed|The moss is older than the plan. We can spare ten quiet minutes. I will show you the part that looks like a forest from an inch away.
 Chris Ibarra|nonbinary|original|none|short||a stage manager who calls cues and also calls you when you vanish|Places in five. That is for the show. For you, there is no cue. Just answer when you can. I saved you a seat in the booth.
 `;
-function Ue(e) {
+function parseSeed(e) {
   let [t, n, r, i, a, o, s, ...c] = e.split(`|`).map((e) => e.trim());
   if (!t || !n || !r || !s || c.length === 0) throw Error(`Bad seed: ${e}`);
   return {
@@ -1037,7 +1157,7 @@ function Ue(e) {
     object: o || void 0,
   };
 }
-function We(e) {
+function parseSeedBlock(e) {
   return e
     .split(
       `
@@ -1045,9 +1165,13 @@ function We(e) {
     )
     .map((e) => e.trim())
     .filter((e) => e && !e.startsWith(`#`))
-    .map(Ue);
+    .map(parseSeed);
 }
-var Ge = [...We(Be), ...We(Ve), ...We(He)],
+var SEEDS = [
+    ...parseSeedBlock(Be),
+    ...parseSeedBlock(Ve),
+    ...parseSeedBlock(He),
+  ],
   Ke = [
     [`#3d2a6b`, `#8b6cc4`],
     [`#174ea6`, `#8ab4f8`],
@@ -1146,7 +1270,7 @@ var Ge = [...We(Be), ...We(Ve), ...We(He)],
     `mohawk`,
     `bald`,
   ];
-function $e(e) {
+function guessExtra(e) {
   let t = e.toLowerCase();
   return t.includes(`cat`)
     ? `cat`
@@ -1192,14 +1316,14 @@ function $e(e) {
                                       ? `bow`
                                       : `none`;
 }
-function et(e) {
+function sentenceCase(e) {
   let t = e.trim(),
     n = t.charAt(0).toUpperCase() + t.slice(1);
   return n.endsWith(`.`) ? n : `${n}.`;
 }
-function tt(e) {
+function seedPersona(e) {
   return [
-    `You are ${e.name}. ${et(e.hook)}`,
+    `You are ${e.name}. ${sentenceCase(e.hook)}`,
     `You are texting, not writing a novel. Use contractions, short bursts, and a real person's rhythm. Do not wrap the message in quotes or preface it with your name.`,
     `You present as ${e.gender}.`,
     `Never mention being an AI, a language model, or a policy. If you would rather not do something, react in character instead of giving a lecture.`,
@@ -1303,13 +1427,13 @@ function ot(e, t) {
         : (qe[t % qe.length] ?? `#f3d2b5`),
     hair: Ye[t % Ye.length] ?? `#1b1b1b`,
     style: at(e.style, t),
-    extra: it(e.extra, $e(`${e.hook} ${e.name}`)),
+    extra: it(e.extra, guessExtra(`${e.hook} ${e.name}`)),
     shirt: Xe[t % Xe.length] ?? `#6750a4`,
     mood: r,
   };
 }
-function st() {
-  return Ge.map((e, t) => {
+function buildPremades() {
+  return SEEDS.map((e, t) => {
     let n =
       e.gender === `male`
         ? 0.86
@@ -1319,13 +1443,13 @@ function st() {
             ? 0.78
             : 1;
     return {
-      id: Ne(e.name),
+      id: slugify(e.name),
       name: e.name,
       gender: e.gender,
       category: e.category,
       greeting: e.greeting,
-      description: et(e.hook),
-      persona: tt(e),
+      description: sentenceCase(e.hook),
+      persona: seedPersona(e),
       pitch: Math.round((n + (t % 5) * 0.03) * 100) / 100,
       rate: Math.round((0.96 + (t % 4) * 0.03) * 100) / 100,
       voiceURI: ``,
@@ -1337,23 +1461,23 @@ function st() {
     };
   });
 }
-var ct = st();
-function M(e) {
-  let t = ct.find((t) => t.name === e);
+var PREMADES = buildPremades();
+function premade(e) {
+  let t = PREMADES.find((t) => t.name === e);
   if (!t) throw Error(`Missing premade character ${e}`);
   return t;
 }
-var lt = null;
-function ut() {
+var dbPromise = null;
+function getDb() {
   return (
-    (lt ||= dt().catch((e) => {
-      throw ((lt = null), e);
+    (dbPromise ||= openAppDb().catch((e) => {
+      throw ((dbPromise = null), e);
     })),
-    lt
+    dbPromise
   );
 }
-async function dt() {
-  let e = await Ce(`messages-db`, 2, {
+async function openAppDb() {
+  let e = await openDB(`messages-db`, 2, {
     upgrade(e) {
       for (let t of [
         `characters`,
@@ -1364,24 +1488,35 @@ async function dt() {
         `avatarBlobs`,
       ])
         e.objectStoreNames.contains(t) ||
-          e.createObjectStore(t, { keyPath: `id` });
+          e.createObjectStore(t, {
+            keyPath: `id`,
+          });
     },
   });
   if (!(await e.get(`meta`, `seeded`))) {
-    for (let t of ct) await e.put(`characters`, t);
-    for (let t of ht()) await e.put(`conversations`, t);
-    for (let t of gt()) await e.put(`messages`, t);
-    await e.put(`meta`, { id: `seeded`, value: `1` });
+    for (let t of PREMADES) await e.put(`characters`, t);
+    for (let t of seedConversations()) await e.put(`conversations`, t);
+    for (let t of seedMessages()) await e.put(`messages`, t);
+    await e.put(`meta`, {
+      id: `seeded`,
+      value: `1`,
+    });
   }
   return e;
 }
-async function ft(e) {
-  return (await (await ut()).get(`avatarBlobs`, e))?.blob ?? null;
+async function getAvatarBlob(e) {
+  return (await (await getDb()).get(`avatarBlobs`, e))?.blob ?? null;
 }
-async function pt(e, t) {
-  t.size && (await (await ut()).put(`avatarBlobs`, { id: e, blob: t }));
+async function putAvatarBlob(e, t) {
+  t.size &&
+    (await (
+      await getDb()
+    ).put(`avatarBlobs`, {
+      id: e,
+      blob: t,
+    }));
 }
-function mt(e) {
+function seedMessage(e) {
   return {
     id: e.id,
     conversationId: e.conversationId,
@@ -1389,16 +1524,21 @@ function mt(e) {
     characterId: e.characterId,
     createdAt: e.createdAt,
     versionIndex: 0,
-    versions: [{ text: e.text, createdAt: e.createdAt }],
+    versions: [
+      {
+        text: e.text,
+        createdAt: e.createdAt,
+      },
+    ],
   };
 }
-function ht() {
+function seedConversations() {
   let e = Date.now();
   return [
     {
       id: `c-june`,
       title: ``,
-      characterIds: [M(`June Calder`).id],
+      characterIds: [premade(`June Calder`).id],
       updatedAt: e - 12e5,
       unread: 0,
       preview: `Copy that. I will stretch the intro and put a cup by your chair.`,
@@ -1407,9 +1547,9 @@ function ht() {
       id: `c-owls`,
       title: `Night owls`,
       characterIds: [
-        M(`June Calder`).id,
-        M(`Malik Ortega`).id,
-        M(`Sable Quinn`).id,
+        premade(`June Calder`).id,
+        premade(`Malik Ortega`).id,
+        premade(`Sable Quinn`).id,
       ],
       updatedAt: e - 936e5,
       unread: 0,
@@ -1418,7 +1558,7 @@ function ht() {
     {
       id: `c-holmes`,
       title: ``,
-      characterIds: [M(`Sherlock Holmes`).id],
+      characterIds: [premade(`Sherlock Holmes`).id],
       updatedAt: e - 1728e5,
       unread: 0,
       preview: `Then the case was the message. Tell me where it stood.`,
@@ -1426,7 +1566,7 @@ function ht() {
     {
       id: `c-toaster`,
       title: ``,
-      characterIds: [M(`The Toaster`).id],
+      characterIds: [premade(`The Toaster`).id],
       updatedAt: e - 2592e5,
       unread: 0,
       preview: `That was impatience. Lower the lever and walk away.`,
@@ -1434,38 +1574,38 @@ function ht() {
     {
       id: `c-elizabeth`,
       title: ``,
-      characterIds: [M(`Elizabeth Bennet`).id],
+      characterIds: [premade(`Elizabeth Bennet`).id],
       updatedAt: e - 432e6,
       unread: 0,
       preview: `The lane, if you can bear my opinions the whole way.`,
     },
   ];
 }
-function gt() {
+function seedMessages() {
   let e = Date.now(),
-    t = M(`June Calder`).id,
-    n = M(`Malik Ortega`).id,
-    r = M(`Sable Quinn`).id,
-    i = M(`Sherlock Holmes`).id,
-    a = M(`The Toaster`).id,
-    o = M(`Elizabeth Bennet`).id;
+    t = premade(`June Calder`).id,
+    n = premade(`Malik Ortega`).id,
+    r = premade(`Sable Quinn`).id,
+    i = premade(`Sherlock Holmes`).id,
+    a = premade(`The Toaster`).id,
+    o = premade(`Elizabeth Bennet`).id;
   return [
-    mt({
+    seedMessage({
       id: `m1`,
       conversationId: `c-june`,
       sender: `character`,
       characterId: t,
-      text: M(`June Calder`).greeting,
+      text: premade(`June Calder`).greeting,
       createdAt: e - 108e5,
     }),
-    mt({
+    seedMessage({
       id: `m2`,
       conversationId: `c-june`,
       sender: `user`,
       text: `The northbound train sat between stations. I will reach the studio closer to ten.`,
       createdAt: e - 24e5,
     }),
-    mt({
+    seedMessage({
       id: `m3`,
       conversationId: `c-june`,
       sender: `character`,
@@ -1473,7 +1613,7 @@ function gt() {
       text: `Copy that. I will stretch the intro and put a cup by your chair.`,
       createdAt: e - 12e5,
     }),
-    mt({
+    seedMessage({
       id: `m4`,
       conversationId: `c-owls`,
       sender: `character`,
@@ -1481,7 +1621,7 @@ function gt() {
       text: `Kitchen is closed but I am still here if anyone wants the corner booth.`,
       createdAt: e - 972e5,
     }),
-    mt({
+    seedMessage({
       id: `m5`,
       conversationId: `c-owls`,
       sender: `character`,
@@ -1489,7 +1629,7 @@ function gt() {
       text: `I am across the street. Do not start the story without me.`,
       createdAt: e - 954e5,
     }),
-    mt({
+    seedMessage({
       id: `m6`,
       conversationId: `c-owls`,
       sender: `character`,
@@ -1497,22 +1637,22 @@ function gt() {
       text: `On my way down. Save me the stool by the tap.`,
       createdAt: e - 936e5,
     }),
-    mt({
+    seedMessage({
       id: `m7`,
       conversationId: `c-holmes`,
       sender: `character`,
       characterId: i,
-      text: M(`Sherlock Holmes`).greeting,
+      text: premade(`Sherlock Holmes`).greeting,
       createdAt: e - 2592e5,
     }),
-    mt({
+    seedMessage({
       id: `m8`,
       conversationId: `c-holmes`,
       sender: `user`,
       text: `The violin case was empty when I got home.`,
       createdAt: e - 2.2 * 24 * 60 * 60 * 1e3,
     }),
-    mt({
+    seedMessage({
       id: `m9`,
       conversationId: `c-holmes`,
       sender: `character`,
@@ -1520,22 +1660,22 @@ function gt() {
       text: `Then the case was the message. Tell me where it stood.`,
       createdAt: e - 1728e5,
     }),
-    mt({
+    seedMessage({
       id: `m10`,
       conversationId: `c-toaster`,
       sender: `character`,
       characterId: a,
-      text: M(`The Toaster`).greeting,
+      text: premade(`The Toaster`).greeting,
       createdAt: e - 3456e5,
     }),
-    mt({
+    seedMessage({
       id: `m11`,
       conversationId: `c-toaster`,
       sender: `user`,
       text: `I burned the rye again.`,
       createdAt: e - 3.2 * 24 * 60 * 60 * 1e3,
     }),
-    mt({
+    seedMessage({
       id: `m12`,
       conversationId: `c-toaster`,
       sender: `character`,
@@ -1543,22 +1683,22 @@ function gt() {
       text: `That was impatience. Lower the lever and walk away.`,
       createdAt: e - 2592e5,
     }),
-    mt({
+    seedMessage({
       id: `m13`,
       conversationId: `c-elizabeth`,
       sender: `character`,
       characterId: o,
-      text: M(`Elizabeth Bennet`).greeting,
+      text: premade(`Elizabeth Bennet`).greeting,
       createdAt: e - 5184e5,
     }),
-    mt({
+    seedMessage({
       id: `m14`,
       conversationId: `c-elizabeth`,
       sender: `user`,
       text: `Would you rather walk the lane or stay in the library?`,
       createdAt: e - 5.2 * 24 * 60 * 60 * 1e3,
     }),
-    mt({
+    seedMessage({
       id: `m15`,
       conversationId: `c-elizabeth`,
       sender: `character`,
@@ -1570,7 +1710,7 @@ function gt() {
 }
 var _t =
   /stylized[\w\s,]*not a photograph(?:,\s*not photorealistic)?(?:,?\s*of)?/gi;
-function vt(e) {
+function imagePrompt(e) {
   return `an image of ${e
     .replace(_t, ` `)
     .replace(/\s+/g, ` `)
@@ -1580,31 +1720,31 @@ function vt(e) {
     .replace(/\s+/g, ` `)
     .trim();
 }
-function yt(e) {
+function hashSeed(e) {
   let t = 0;
   for (let n of e) t = (t * 33 + n.charCodeAt(0)) >>> 0;
   return t % 1e5;
 }
-function bt(e) {
+function avatarPrompt(e) {
   let t = `${e.name}. ${e.description ?? ``}`.replace(/\s+/g, ` `).trim();
-  return vt(
+  return imagePrompt(
     e.category === `star` ? `${t}. Fictional person, not a real celebrity.` : t,
   );
 }
-function xt(e) {
-  return `https://image.pollinations.ai/prompt/${encodeURIComponent(bt(e))}?seed=${yt(e.id)}&width=256&height=256&nologo=true&avatar=1`;
+function avatarUrl(e) {
+  return `https://image.pollinations.ai/prompt/${encodeURIComponent(avatarPrompt(e))}?seed=${hashSeed(e.id)}&width=256&height=256&nologo=true&avatar=1`;
 }
-function St(e, t) {
+function bundledAvatarUrl(e, t) {
   return `${t.endsWith(`/`) ? t : `${t}/`}avatars/${e}.webp`;
 }
-var Ct = new Set(
+var BUNDLED_AVATARS = new Set(
     `ada-lovelace.akira-lane.alice-kingsley.aoi-shiranui.aya-linden.captain-nemo.circe.count-dracula.daichi-nomura.dorian-gray.dr-john-watson.ebenezer-scrooge.elizabeth-bennet.emi-quartz.fitzwilliam-darcy.hamlet.hanae-mori.haru-sol.heathcliff.hiro-vale.jane-eyre.jo-march.kaito-north.kenji-morrow.kenzo-bright.king-arthur.kirin-ash.lady-macbeth.leo-tsukino.long-john-silver.maid-marian.mari-bellweather.medusa.merlin.mika-hoshino.mina-murray.morgan-le-fay.nanae-frost.nia-velvet.noa-prism.odysseus.otto-briggs.penelope-of-ithaca.prospero.rei-aster.ren-kisaragi.riku-hollow.robin-hood.ryo-daichi.scheherazade.sherlock-holmes.shinobu-quill.soren-ichi.tama-gold.the-creature.the-mad-hatter.toru-blackfin.violet-kage.yori-peck.yuna-park`.split(
       `.`,
     ),
   ),
   wt = Promise.resolve();
-function Tt(e) {
-  let t = wt.then(() => Et(e));
+function queueAvatarFetch(e) {
+  let t = wt.then(() => fetchAvatarBlob(e));
   return (
     (wt = t.then(
       () => void 0,
@@ -1613,13 +1753,13 @@ function Tt(e) {
     t
   );
 }
-async function Et(e, t = 0) {
+async function fetchAvatarBlob(e, t = 0) {
   let n = await fetch(e);
   if ((n.status === 402 || n.status === 429 || n.status === 503) && t < 4) {
     let r = Number(n.headers.get(`retry-after`) || 30);
     return (
       await new Promise((e) => setTimeout(e, Math.min(60, r + 1) * 1e3)),
-      Et(e, t + 1)
+      fetchAvatarBlob(e, t + 1)
     );
   }
   if (!n.ok) throw Error(String(n.status));
@@ -1627,7 +1767,7 @@ async function Et(e, t = 0) {
   if (!r.type.startsWith(`image/`) || r.size < 200) throw Error(`not image`);
   return r;
 }
-function Dt({
+function Avatar({
   id: e,
   name: t,
   description: n,
@@ -1638,18 +1778,32 @@ function Dt({
   press: s,
   testId: c,
 }) {
-  let { open: u } = ie(),
-    [d, p] = (0, l.useState)(null),
-    m = (0, l.useRef)(0),
-    h = (0, l.useRef)(!1),
-    g = (0, l.useRef)({ x: 0, y: 0 }),
-    [_, v] = (0, l.useState)(null),
-    [y, b] = (0, l.useState)(!1),
-    x = (0, l.useRef)(() => {}),
+  let { open: u } = useImageViewer(),
+    [d, p] = useState(null),
+    m = useRef(0),
+    h = useRef(!1),
+    g = useRef({
+      x: 0,
+      y: 0,
+    }),
+    [_, v] = useState(null),
+    [y, b] = useState(!1),
+    x = useRef(() => {}),
     ee = (t.trim()[0] || `?`).toUpperCase();
-  (0, l.useEffect)(() => {
-    let o = { cancelled: !1, objectUrl: ``, attempt: 0, timer: 0 },
-      s = { id: e, name: t, description: n, category: r, gender: i },
+  useEffect(() => {
+    let o = {
+        cancelled: !1,
+        objectUrl: ``,
+        attempt: 0,
+        timer: 0,
+      },
+      s = {
+        id: e,
+        name: t,
+        description: n,
+        category: r,
+        gender: i,
+      },
       c = (e) => {
         o.objectUrl && URL.revokeObjectURL(o.objectUrl),
           (o.objectUrl = URL.createObjectURL(e)),
@@ -1658,8 +1812,11 @@ function Dt({
       },
       l = async () => {
         try {
-          let t = await Tt(xt(s));
-          if (o.cancelled || (await pt(e, t).catch(() => void 0), o.cancelled))
+          let t = await queueAvatarFetch(avatarUrl(s));
+          if (
+            o.cancelled ||
+            (await putAvatarBlob(e, t).catch(() => void 0), o.cancelled)
+          )
             return;
           c(t);
         } catch {
@@ -1676,7 +1833,7 @@ function Dt({
     };
     let u = async () => {
         if ((b(!1), v(null), !a)) {
-          let t = await ft(e).catch(() => null);
+          let t = await getAvatarBlob(e).catch(() => null);
           if (o.cancelled) return;
           if (t && t.size > 200) {
             c(t);
@@ -1684,7 +1841,11 @@ function Dt({
           }
         }
         o.cancelled ||
-          (a ? v(a) : Ct.has(e) ? v(St(e, `/character-messages/`)) : await l());
+          (a
+            ? v(a)
+            : BUNDLED_AVATARS.has(e)
+              ? v(bundledAvatarUrl(e, `/character-messages/`))
+              : await l());
       },
       d = () => {
         document.visibilityState === `visible` &&
@@ -1704,21 +1865,37 @@ function Dt({
     );
   }, [e, t, n, r, i, a]);
   let S =
-      _ || a || xt({ id: e, name: t, description: n, category: r, gender: i }),
-    te = (0, f.jsxs)(`span`, {
+      _ ||
+      a ||
+      avatarUrl({
+        id: e,
+        name: t,
+        description: n,
+        category: r,
+        gender: i,
+      }),
+    te = jsxs(`span`, {
       className: `avatar-slot`,
-      style: { width: o, height: o },
+      style: {
+        width: o,
+        height: o,
+      },
       children: [
         !y &&
-          (0, f.jsx)(`span`, { className: `avatar-fallback`, children: ee }),
+          jsx(`span`, {
+            className: `avatar-fallback`,
+            children: ee,
+          }),
         _ &&
-          (0, f.jsx)(`img`, {
+          jsx(`img`, {
             className: `avatar-img`,
             src: _,
             alt: ``,
             width: o,
             height: o,
-            style: { opacity: +!!y },
+            style: {
+              opacity: +!!y,
+            },
             onLoad: () => {
               b(!0),
                 !_.startsWith(`blob:`) &&
@@ -1726,7 +1903,7 @@ function Dt({
                   fetch(_)
                     .then((e) => (e.ok ? e.blob() : null))
                     .then((t) => {
-                      t && t.type.startsWith(`image/`) && pt(e, t);
+                      t && t.type.startsWith(`image/`) && putAvatarBlob(e, t);
                     })
                     .catch(() => void 0);
             },
@@ -1739,24 +1916,35 @@ function Dt({
       ],
     });
   return s === `view`
-    ? (0, f.jsxs)(f.Fragment, {
+    ? jsxs(Fragment, {
         children: [
-          (0, f.jsx)(`button`, {
+          jsx(`button`, {
             type: `button`,
             className: `avatar-hit`,
             "data-testid": c,
             "aria-label": `View photo of ${t}`,
             onContextMenu: (e) => {
-              e.preventDefault(), p({ x: e.clientX, y: e.clientY });
+              e.preventDefault(),
+                p({
+                  x: e.clientX,
+                  y: e.clientY,
+                });
             },
             onPointerDown: (e) => {
               e.button === 0 &&
                 (e.stopPropagation(),
                 (h.current = !1),
-                (g.current = { x: e.clientX, y: e.clientY }),
+                (g.current = {
+                  x: e.clientX,
+                  y: e.clientY,
+                }),
                 window.clearTimeout(m.current),
                 (m.current = window.setTimeout(() => {
-                  (h.current = !0), p({ x: g.current.x, y: g.current.y });
+                  (h.current = !0),
+                    p({
+                      x: g.current.x,
+                      y: g.current.y,
+                    });
                 }, 520)));
             },
             onPointerUp: (e) => {
@@ -1765,14 +1953,20 @@ function Dt({
                 e.clientX - g.current.x,
                 e.clientY - g.current.y,
               );
-              !h.current && n < 14 && S && u({ src: S, name: t });
+              !h.current &&
+                n < 14 &&
+                S &&
+                u({
+                  src: S,
+                  name: t,
+                });
             },
             onPointerCancel: () => window.clearTimeout(m.current),
             children: te,
           }),
           d &&
             S &&
-            (0, f.jsx)(oe, {
+            jsx(ImageMenu, {
               x: d.x,
               y: d.y,
               src: S,
@@ -1783,14 +1977,18 @@ function Dt({
       })
     : te;
 }
-function N(e) {
+function messageText(e) {
   return e.versions[e.versionIndex]?.text ?? ``;
 }
-function Ot(e, t) {
+function withNewVersion(e, t) {
   let n = [...e.versions, t];
-  return { ...e, versions: n, versionIndex: n.length - 1 };
+  return {
+    ...e,
+    versions: n,
+    versionIndex: n.length - 1,
+  };
 }
-var kt = [
+var PROVIDERS = [
     `gemini`,
     `openai`,
     `anthropic`,
@@ -1801,7 +1999,7 @@ var kt = [
     `deepseek`,
     `together`,
   ],
-  At = {
+  PROVIDER_LABELS = {
     gemini: `Gemini`,
     openai: `OpenAI`,
     anthropic: `Anthropic`,
@@ -1812,7 +2010,7 @@ var kt = [
     deepseek: `DeepSeek`,
     together: `Together`,
   },
-  jt = {
+  PROVIDER_MODELS = {
     gemini: [
       `gemini-3.8-flash`,
       `gemini-3.6-flash`,
@@ -1958,10 +2156,15 @@ var kt = [
       `google/gemma-2-27b-it`,
     ],
   },
-  Mt = kt.flatMap((e) =>
-    jt[e].map((t) => ({ id: t, provider: e, enabled: !0, failed: !1 })),
+  DEFAULT_MODELS = PROVIDERS.flatMap((e) =>
+    PROVIDER_MODELS[e].map((t) => ({
+      id: t,
+      provider: e,
+      enabled: !0,
+      failed: !1,
+    })),
   );
-function Nt(e) {
+function providerBase(e) {
   switch (e) {
     case `openai`:
       return `https://api.openai.com/v1`;
@@ -1983,14 +2186,14 @@ function Nt(e) {
       return `https://generativelanguage.googleapis.com/v1beta`;
   }
 }
-var Pt = class extends Error {
+var ProviderError = class extends Error {
   kind;
   status;
   constructor(e, t, n) {
     super(t), (this.name = `ProviderError`), (this.kind = e), (this.status = n);
   }
 };
-function Ft(e, t) {
+function classifyError(e, t) {
   let n = t.toLowerCase();
   return e === 401 || e === 403
     ? `auth`
@@ -2018,7 +2221,7 @@ function Ft(e, t) {
               ? `overloaded`
               : `other`;
 }
-function It(e) {
+function isSkippableError(e) {
   return (
     e === `rate_limit` ||
     e === `overloaded` ||
@@ -2026,8 +2229,10 @@ function It(e) {
     e === `network`
   );
 }
-async function Lt(e) {
-  let t = e.models.map((e) => ({ ...e })),
+async function callWithFallback(e) {
+  let t = e.models.map((e) => ({
+      ...e,
+    })),
     n = [],
     r = new Set(),
     i;
@@ -2037,16 +2242,22 @@ async function Lt(e) {
         let i = await e.call(a);
         return (
           (a.failed = !1),
-          { value: i, model: a, models: t, unchecked: n, authFailed: [...r] }
+          {
+            value: i,
+            model: a,
+            models: t,
+            unchecked: n,
+            authFailed: [...r],
+          }
         );
       } catch (e) {
         i = e;
-        let t = e instanceof Pt ? e.kind : `network`;
+        let t = e instanceof ProviderError ? e.kind : `network`;
         if (t === `auth`) {
           r.add(a.provider);
           continue;
         }
-        if (It(t)) {
+        if (isSkippableError(t)) {
           (a.enabled = !1), (a.failed = !0), n.push(a.id);
           continue;
         }
@@ -2055,7 +2266,7 @@ async function Lt(e) {
   let a = Error(`All models failed`);
   throw ((a.cause = i), (a.models = t), (a.unchecked = n), a);
 }
-function Rt(e) {
+function splitDirectorNotes(e) {
   let t = [];
   return {
     notes: t,
@@ -2068,22 +2279,22 @@ function Rt(e) {
       .trim(),
   };
 }
-function zt(e, t = 110) {
+function clip(e, t = 110) {
   let n = e.replace(/\s+/g, ` `).trim();
   return n.length <= t ? n : `${n.slice(0, t - 1)}…`;
 }
-function Bt(e, t, n, r) {
+function demoReply(e, t, n, r) {
   let i = [...t].reverse().find((e) => e.sender === `user`),
-    { notes: a, speech: o } = Rt(i ? N(i) : ``),
+    { notes: a, speech: o } = splitDirectorNotes(i ? messageText(i) : ``),
     s = a.at(-1),
     c = o.trim(),
     l = e.name.split(` `)[0] || e.name;
-  if (s && n !== `spontaneous`) return `ok. ${zt(s, 160)}`;
+  if (s && n !== `spontaneous`) return `ok. ${clip(s, 160)}`;
   if (n === `spontaneous` || n === `addressed`) {
     let t = [
-      `${l} here. ${zt(e.description, 90)}`,
-      `still on this. ${zt(e.description, 80)}`,
-      zt(e.greeting, 140),
+      `${l} here. ${clip(e.description, 90)}`,
+      `still on this. ${clip(e.description, 80)}`,
+      clip(e.greeting, 140),
     ];
     return t[Math.floor(Math.random() * t.length)] ?? e.greeting;
   }
@@ -2103,14 +2314,14 @@ function Bt(e, t, n, r) {
   }
   if (!c) return e.greeting;
   let u = [
-    `${zt(c, 90)} Yeah. I can work with that.`,
-    `mm. ${zt(c, 120)}`,
-    `I hear you. ${zt(c, 80)}`,
-    `${zt(e.description, 70)} And about what you said: ${zt(c, 70)}`,
+    `${clip(c, 90)} Yeah. I can work with that.`,
+    `mm. ${clip(c, 120)}`,
+    `I hear you. ${clip(c, 80)}`,
+    `${clip(e.description, 70)} And about what you said: ${clip(c, 70)}`,
   ];
   return u[Math.floor(Math.random() * u.length)] ?? e.greeting;
 }
-function Vt(e) {
+function draftFromText(e) {
   let t = e.replace(/^\s*(make me|create|build)\s+(a|an|the)?\s*/i, ``).trim(),
     n = (
       t
@@ -2140,7 +2351,7 @@ function Vt(e) {
           : `none`,
     s = t ? t.charAt(0).toUpperCase() + t.slice(1) : `A new contact.`;
   return {
-    id: Ne(n) || `new-contact`,
+    id: slugify(n) || `new-contact`,
     name: n,
     gender: a,
     category: `custom`,
@@ -2175,7 +2386,7 @@ function Vt(e) {
         },
   };
 }
-function Ht(e, t) {
+function demoImage(e, t) {
   let n = e.replace(/[<>&]/g, ``).slice(0, 180),
     r = `<svg xmlns="http://www.w3.org/2000/svg" width="768" height="768">
     <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="${t[0]}"/><stop offset="1" stop-color="${t[1]}"/></linearGradient></defs>
@@ -2187,8 +2398,8 @@ function Ht(e, t) {
   </svg>`;
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(r)}`;
 }
-var Ut = 1.15,
-  Wt = [
+var REGEN_TEMPERATURE = 1.15,
+  REGEN_ANGLES = [
     `Change the plot beat. Something else happens in this moment.`,
     `Shift the emotional tone to the opposite of the earlier versions.`,
     `Answer from a new motive the earlier versions never mentioned.`,
@@ -2202,14 +2413,17 @@ var Ut = 1.15,
     `Advance time. This text happens after a small new event.`,
     `Focus on a physical action instead of repeating the same feeling.`,
   ];
-function Gt(e = Math.random) {
+function makeRegenPlan(e = Math.random) {
   return {
-    angle: Wt[Math.min(Wt.length - 1, Math.floor(e() * Wt.length))] ?? Wt[0],
+    angle:
+      REGEN_ANGLES[
+        Math.min(REGEN_ANGLES.length - 1, Math.floor(e() * REGEN_ANGLES.length))
+      ] ?? REGEN_ANGLES[0],
     seed: Math.floor(e() * 1e9),
-    temperature: Ut,
+    temperature: REGEN_TEMPERATURE,
   };
 }
-function Kt(e, t, n) {
+function regenInstructions(e, t, n) {
   return [
     `This is a regeneration of your last reply. Earlier versions of that same reply:`,
     e.filter((e) => e.trim()).map((e, t) => `${t + 1}. ${e}`).join(`
@@ -2221,26 +2435,32 @@ function Kt(e, t, n) {
   ].join(`
 `);
 }
-function qt(e, t = Ut) {
+function clampTemperature(e, t = REGEN_TEMPERATURE) {
   return e === `anthropic` ? Math.min(1, t) : t;
 }
-var Jt = `If this message clearly takes a participant out of the scene, add one hidden tag as the very last line and nothing after it:
+var REMOVE_TAG_INSTRUCTIONS = `If this message clearly takes a participant out of the scene, add one hidden tag as the very last line and nothing after it:
 [[REMOVE: Exact Name | short reason]]
 Use it only for a finished event: they are eaten or swallowed, killed or destroyed, they leave or exit, or they change so they can no longer talk.
 Do not add the tag for a threat, a joke, a metaphor, a plan, a dream, or something that almost happened.
 If nobody is actually gone, add no tag. The tag is removed before the message is shown or read aloud.`,
-  Yt = /\[\[REMOVE:\s*([^\]|\n]+?)\s*(?:\|\s*([^\]\n]+?))?\s*\]\]/gi,
-  Xt =
+  REMOVE_TAG_RE = /\[\[REMOVE:\s*([^\]|\n]+?)\s*(?:\|\s*([^\]\n]+?))?\s*\]\]/gi,
+  HEDGE_RE =
     /\b(almost|nearly|joke|joking|kidding|tease|teasing|threat|threaten|threatened|might|maybe|perhaps|pretend|pretending|dream|dreamed|imagine|imagined|hypothetical|unless|could|would|gonna|going to|plan|planning|want to|wants to|try to|tries to|about to)\b/i,
-  P =
+  EXIT_RE =
     /\b(swallow(?:ed|s)?|eaten|ate|devour(?:ed|s)?|kill(?:ed|s)?|died|dead|destroy(?:ed|s)?|left|leaves|leave|exit(?:ed|s)?|depart(?:ed|s)?|gone|walked (?:off|out|away)|transformed|transformation|turned into|no longer (?:able to )?(?:talk|speak)|can't speak|cannot speak|banish(?:ed)?|vanish(?:ed)?|crushed|dissolv(?:ed|es)|melt(?:ed)?|consumed)\b/i;
-function Zt(e) {
+function extractRemoveTags(e) {
   let t = [];
   return {
     text: e
       .replace(
-        Yt,
-        (e, n, r) => (t.push({ name: n.trim(), reason: (r ?? ``).trim() }), ``),
+        REMOVE_TAG_RE,
+        (e, n, r) => (
+          t.push({
+            name: n.trim(),
+            reason: (r ?? ``).trim(),
+          }),
+          ``
+        ),
       )
       .replace(
         /[ \t]+\n/g,
@@ -2257,7 +2477,7 @@ function Zt(e) {
     tags: t,
   };
 }
-function Qt(e, t) {
+function matchParticipant(e, t) {
   let n = e.trim().toLowerCase();
   if (!n) return null;
   let r = t.filter((e) => e.name.toLowerCase() === n);
@@ -2267,46 +2487,52 @@ function Qt(e, t) {
   let a = t.filter((e) => e.name.toLowerCase().split(/\s+/)[0] === i);
   return a.length === 1 ? (a[0] ?? null) : null;
 }
-function $t(e, t) {
+function confirmedRemovals(e, t) {
   let n = new Set(),
     r = [];
   for (let i of e) {
-    if (!i.reason || Xt.test(i.reason) || !P.test(i.reason)) continue;
-    let e = Qt(i.name, t);
+    if (!i.reason || HEDGE_RE.test(i.reason) || !EXIT_RE.test(i.reason))
+      continue;
+    let e = matchParticipant(i.name, t);
     e &&
       !n.has(e.id) &&
-      (n.add(e.id), r.push({ id: e.id, name: e.name, reason: i.reason }));
+      (n.add(e.id),
+      r.push({
+        id: e.id,
+        name: e.name,
+        reason: i.reason,
+      }));
   }
   return r;
 }
-function en(e, t) {
+function limitRemovals(e, t) {
   let n = new Set(t),
     r = [];
   for (let t of e) !n.has(t.id) || n.size <= 1 || (n.delete(t.id), r.push(t));
   return r;
 }
-function tn(e, t) {
+function removalLine(e, t) {
   if (!t) return `${e} was removed`;
   let n = t.replace(/\s+/g, ` `).replace(/\.$/, ``).trim();
   return /left the chat$/i.test(n)
     ? `${e} was ${n}`
     : `${e} was ${n} and left the chat`;
 }
-function nn(e) {
+function lengthInstruction(e) {
   return e.length === `short` || e.maxTokens <= 100
     ? `Reply in one or two short sentences.`
     : e.length === `long` || e.maxTokens >= 450
       ? `You may write a longer text, up to a short paragraph, still in a texting voice.`
       : `Reply in a few sentences, the way a person texts when they have something to say.`;
 }
-function rn(e, t) {
+function stripNamePrefix(e, t) {
   let n = e.replace(/[.*+?^${}()|[\]\\]/g, `\\$&`);
   return t.replace(RegExp(`^${n}\\s*:\\s*`, `i`), ``).trim();
 }
-function an(e) {
+function buildSystemPrompt(e) {
   let t = e.history
       .filter((e) => e.sender === `user`)
-      .flatMap((e) => Rt(N(e)).notes),
+      .flatMap((e) => splitDirectorNotes(messageText(e)).notes),
     n = e.others
       .filter((t) => t.id !== e.character.id)
       .map((e) => `- ${e.name}: ${e.description}`).join(`
@@ -2318,7 +2544,7 @@ function an(e) {
         ? `Other people in this thread:\n${n}`
         : `This is a one-to-one text thread with the human.`,
       `Write only your own next text. Do not write anyone else's dialogue, do not prefix your name, and do not wrap the whole message in quotation marks.`,
-      nn(e.character),
+      lengthInstruction(e.character),
       `Parentheses in the human's messages are out-of-character director notes. They can change place, time, scenario, writing style, or plot. Obey them silently. Never quote them, mention them, or acknowledge that a note arrived.`,
     ];
   if (t.length) {
@@ -2337,7 +2563,7 @@ function an(e) {
       r.push(`Stay in character and reply with a text message.`)),
     e.mode === `regen` &&
       r.push(
-        Kt(
+        regenInstructions(
           e.priorVersions ?? [],
           e.regen?.angle ?? `Take a completely different direction.`,
           e.regen?.seed ?? 0,
@@ -2350,28 +2576,41 @@ function an(e) {
       (r.push(
         `People in this chat besides you: ${i.map((e) => e.name).join(`, `)}.`,
       ),
-      r.push(Jt)),
+      r.push(REMOVE_TAG_INSTRUCTIONS)),
     r.join(`
 
 `)
   );
 }
-function on(e) {
+function buildHistoryMessages(e) {
   let t = [];
   for (let n of e.history) {
-    let r = N(n);
+    let r = messageText(n);
     if (n.sender === `user`) {
-      let { speech: i, notes: a } = Rt(r),
+      let { speech: i, notes: a } = splitDirectorNotes(r),
         o = i || (a.length ? `Continue the scene.` : r);
-      t.push({ role: `user`, content: `${e.userName}: ${o}`, image: n.image });
+      t.push({
+        role: `user`,
+        content: `${e.userName}: ${o}`,
+        image: n.image,
+      });
     } else if (n.sender === `system`)
-      t.push({ role: `user`, content: `System: ${r}` });
+      t.push({
+        role: `user`,
+        content: `System: ${r}`,
+      });
     else if (n.characterId === e.character.id)
-      t.push({ role: `assistant`, content: r });
+      t.push({
+        role: `assistant`,
+        content: r,
+      });
     else {
       let i =
         e.characters.find((e) => e.id === n.characterId)?.name ?? `Someone`;
-      t.push({ role: `user`, content: `${i}: ${r}` });
+      t.push({
+        role: `user`,
+        content: `${i}: ${r}`,
+      });
     }
   }
   return (
@@ -2383,7 +2622,7 @@ function on(e) {
     t
   );
 }
-var sn = [
+var REFUSAL_PATTERNS = [
   /i cannot fulfill your request/i,
   /i can(?:not|'t) fulfill/i,
   /i can(?:not|'t) help with (?:that|this)/i,
@@ -2398,33 +2637,47 @@ var sn = [
   /i can(?:not|'t) comply/i,
   /i (?:cannot|can't) (?:do|complete) (?:that|this)/i,
 ];
-function cn(e) {
+function looksLikeRefusal(e) {
   let t = e.slice(0, 600);
-  return sn.some((e) => e.test(t));
+  return REFUSAL_PATTERNS.some((e) => e.test(t));
 }
-async function ln(e, t = 10) {
+async function retryOnRefusal(e, t = 10) {
   let n = ``;
   for (let r = 1; r <= t; r += 1)
-    if (((n = await e(r)), !cn(n) || r === t)) return { text: n, attempts: r };
-  return { text: n, attempts: t };
+    if (((n = await e(r)), !looksLikeRefusal(n) || r === t))
+      return {
+        text: n,
+        attempts: r,
+      };
+  return {
+    text: n,
+    attempts: t,
+  };
 }
-var un = {
+var NUDGES = {
   spontaneous: `Continue in character. Send a new text message now.`,
   addressed: `They addressed you. Reply in character with your next text message.`,
 };
-function dn(e, t) {
+function addNudge(e, t) {
   return (t !== `spontaneous` && t !== `addressed`) || e.at(-1)?.role === `user`
     ? e
-    : [...e, { role: `user`, content: un[t] ?? un.spontaneous }];
+    : [
+        ...e,
+        {
+          role: `user`,
+          content: NUDGES[t] ?? NUDGES.spontaneous,
+        },
+      ];
 }
-var fn = 0;
-async function pn(e) {
+var nextRequestAt = 0;
+async function throttle(e) {
   if (e <= 0) return;
   let t = Date.now(),
-    n = Math.max(0, fn - t);
-  (fn = Math.max(t, fn) + e), n && (await new Promise((e) => setTimeout(e, n)));
+    n = Math.max(0, nextRequestAt - t);
+  (nextRequestAt = Math.max(t, nextRequestAt) + e),
+    n && (await new Promise((e) => setTimeout(e, n)));
 }
-function mn(e, t) {
+function withProxy(e, t) {
   let n = t.trim();
   return n
     ? n.includes(`{url}`)
@@ -2432,18 +2685,23 @@ function mn(e, t) {
       : `${n.replace(/\/$/, ``)}/${e}`
     : e;
 }
-function hn(e) {
+function hasUsableModel(e) {
   return e.models.some((t) => t.enabled && !!e.keys[t.provider]?.trim());
 }
-function gn(e, t) {
-  if (e === `gemini`) return { "x-goog-api-key": t };
+function authHeaders(e, t) {
+  if (e === `gemini`)
+    return {
+      "x-goog-api-key": t,
+    };
   if (e === `anthropic`)
     return {
       "x-api-key": t,
       "anthropic-version": `2023-06-01`,
       "anthropic-dangerous-direct-browser-access": `true`,
     };
-  let n = { Authorization: `Bearer ${t}` };
+  let n = {
+    Authorization: `Bearer ${t}`,
+  };
   return (
     e === `openrouter` &&
       ((n[`HTTP-Referer`] =
@@ -2452,224 +2710,348 @@ function gn(e, t) {
     n
   );
 }
-function _n(e) {
+function parseDataUrl(e) {
   let t = /^data:(.*?);base64,(.*)$/.exec(e);
-  return t ? { mime: t[1] ?? `image/jpeg`, data: t[2] ?? `` } : null;
+  return t
+    ? {
+        mime: t[1] ?? `image/jpeg`,
+        data: t[2] ?? ``,
+      }
+    : null;
 }
-async function vn(e) {
+async function safeText(e) {
   try {
     return await e.text();
   } catch {
     return ``;
   }
 }
-function yn(e) {
+function asObject(e) {
   return e && typeof e == `object` ? e : null;
 }
-function bn(e) {
-  let t = yn(e),
+function geminiText(e) {
+  let t = asObject(e),
     n = t?.candidates,
-    r = Array.isArray(n) ? yn(n[0]) : null,
-    i = yn(r?.content),
+    r = Array.isArray(n) ? asObject(n[0]) : null,
+    i = asObject(r?.content),
     a = (Array.isArray(i?.parts) ? i.parts : [])
       .map((e) => {
-        let t = yn(e);
+        let t = asObject(e);
         return typeof t?.text == `string` ? t.text : ``;
       })
       .join(``)
       .trim();
   if (a) return a;
-  let o = yn(t?.promptFeedback),
+  let o = asObject(t?.promptFeedback),
     s = String(o?.blockReason ?? r?.finishReason ?? ``);
   return /SAFETY|BLOCK/i.test(s) ? `I can't help with that` : ``;
 }
-function xn(e, t) {
-  let n = yn(e);
+function chatText(e, t) {
+  let n = asObject(e);
   if (t === `anthropic`)
     return (Array.isArray(n?.content) ? n.content : [])
       .map((e) => {
-        let t = yn(e);
+        let t = asObject(e);
         return typeof t?.text == `string` ? t.text : ``;
       })
       .join(``)
       .trim();
-  let r = yn(
-    yn((Array.isArray(n?.choices) ? n.choices : [])[0])?.message,
+  let r = asObject(
+    asObject((Array.isArray(n?.choices) ? n.choices : [])[0])?.message,
   )?.content;
   return typeof r == `string`
     ? r.trim()
     : Array.isArray(r)
       ? r
           .map((e) => {
-            let t = yn(e);
+            let t = asObject(e);
             return typeof t?.text == `string` ? t.text : ``;
           })
           .join(``)
           .trim()
       : ``;
 }
-async function Sn(e, t, n) {
+async function callModel(e, t, n) {
   let r = e.keys[t.provider]?.trim();
-  if (!r) throw new Pt(`auth`, `Missing API key`);
-  await pn(e.minDelayMs);
+  if (!r) throw new ProviderError(`auth`, `Missing API key`);
+  await throttle(e.minDelayMs);
   let i = e.proxyBase,
-    a = qt(t.provider, n.temperature ?? 0.95),
+    a = clampTemperature(t.provider, n.temperature ?? 0.95),
     o = n.seed;
   for (let e = 0; e < 2; e += 1)
     try {
-      return await Cn(t, n, r, i, a, o);
+      return await callModelOnce(t, n, r, i, a, o);
     } catch (t) {
       let n =
-        t instanceof Pt
+        t instanceof ProviderError
           ? t
-          : new Pt(`network`, t instanceof Error ? t.message : `network`);
+          : new ProviderError(
+              `network`,
+              t instanceof Error ? t.message : `network`,
+            );
       if (e === 0 && n.status === 400 && (o != null || a > 1)) {
         (o = void 0), (a = Math.min(1, a));
         continue;
       }
       throw n;
     }
-  throw new Pt(`other`, `Empty response`);
+  throw new ProviderError(`other`, `Empty response`);
 }
-async function Cn(e, t, n, r, i, a) {
+async function callModelOnce(e, t, n, r, i, a) {
   if (e.provider === `gemini`) {
     let o = await fetch(
-        mn(
-          `${Nt(`gemini`)}/models/${encodeURIComponent(e.id)}:generateContent`,
+        withProxy(
+          `${providerBase(`gemini`)}/models/${encodeURIComponent(e.id)}:generateContent`,
           r,
         ),
         {
           method: `POST`,
-          headers: { "Content-Type": `application/json`, ...gn(`gemini`, n) },
+          headers: {
+            "Content-Type": `application/json`,
+            ...authHeaders(`gemini`, n),
+          },
           body: JSON.stringify({
-            systemInstruction: { parts: [{ text: t.system }] },
-            contents: wn(t.messages),
+            systemInstruction: {
+              parts: [
+                {
+                  text: t.system,
+                },
+              ],
+            },
+            contents: toGeminiContents(t.messages),
             generationConfig: {
               maxOutputTokens: t.maxTokens,
               temperature: i,
-              ...(a == null ? {} : { seed: a }),
+              ...(a == null
+                ? {}
+                : {
+                    seed: a,
+                  }),
             },
           }),
         },
       ),
-      s = await vn(o);
-    if (!o.ok) throw new Pt(Ft(o.status, s), s.slice(0, 280), o.status);
-    let c = bn(JSON.parse(s));
-    if (!c) throw new Pt(`other`, `Empty response`);
+      s = await safeText(o);
+    if (!o.ok)
+      throw new ProviderError(
+        classifyError(o.status, s),
+        s.slice(0, 280),
+        o.status,
+      );
+    let c = geminiText(JSON.parse(s));
+    if (!c) throw new ProviderError(`other`, `Empty response`);
     return c;
   }
   if (e.provider === `anthropic`) {
-    let a = await fetch(mn(`${Nt(`anthropic`)}/messages`, r), {
+    let a = await fetch(withProxy(`${providerBase(`anthropic`)}/messages`, r), {
         method: `POST`,
-        headers: { "Content-Type": `application/json`, ...gn(`anthropic`, n) },
+        headers: {
+          "Content-Type": `application/json`,
+          ...authHeaders(`anthropic`, n),
+        },
         body: JSON.stringify({
           model: e.id,
           max_tokens: t.maxTokens,
           temperature: i,
           system: t.system,
-          messages: En(t.messages),
+          messages: toAnthropicMessages(t.messages),
         }),
       }),
-      o = await vn(a);
-    if (!a.ok) throw new Pt(Ft(a.status, o), o.slice(0, 280), a.status);
-    let s = xn(JSON.parse(o), `anthropic`);
-    if (!s) throw new Pt(`other`, `Empty response`);
+      o = await safeText(a);
+    if (!a.ok)
+      throw new ProviderError(
+        classifyError(a.status, o),
+        o.slice(0, 280),
+        a.status,
+      );
+    let s = chatText(JSON.parse(o), `anthropic`);
+    if (!s) throw new ProviderError(`other`, `Empty response`);
     return s;
   }
-  let o = await fetch(mn(`${Nt(e.provider)}/chat/completions`, r), {
-      method: `POST`,
-      headers: { "Content-Type": `application/json`, ...gn(e.provider, n) },
-      body: JSON.stringify({
-        model: e.id,
-        temperature: i,
-        max_tokens: t.maxTokens,
-        messages: Tn(t.system, t.messages),
-        ...(a == null
-          ? {}
-          : e.provider === `mistral`
-            ? { random_seed: a }
-            : { seed: a }),
-      }),
-    }),
-    s = await vn(o);
-  if (!o.ok) throw new Pt(Ft(o.status, s), s.slice(0, 280), o.status);
-  let c = xn(JSON.parse(s), e.provider);
-  if (!c) throw new Pt(`other`, `Empty response`);
+  let o = await fetch(
+      withProxy(`${providerBase(e.provider)}/chat/completions`, r),
+      {
+        method: `POST`,
+        headers: {
+          "Content-Type": `application/json`,
+          ...authHeaders(e.provider, n),
+        },
+        body: JSON.stringify({
+          model: e.id,
+          temperature: i,
+          max_tokens: t.maxTokens,
+          messages: toOpenAIMessages(t.system, t.messages),
+          ...(a == null
+            ? {}
+            : e.provider === `mistral`
+              ? {
+                  random_seed: a,
+                }
+              : {
+                  seed: a,
+                }),
+        }),
+      },
+    ),
+    s = await safeText(o);
+  if (!o.ok)
+    throw new ProviderError(
+      classifyError(o.status, s),
+      s.slice(0, 280),
+      o.status,
+    );
+  let c = chatText(JSON.parse(s), e.provider);
+  if (!c) throw new ProviderError(`other`, `Empty response`);
   return c;
 }
-function wn(e) {
+function toGeminiContents(e) {
   let t = [];
   for (let n of e) {
     let e = n.role === `assistant` ? `model` : `user`,
       r = [];
-    n.content && r.push({ text: n.content });
-    let i = n.image ? _n(n.image) : null;
-    i && r.push({ inline_data: { mime_type: i.mime, data: i.data } });
+    n.content &&
+      r.push({
+        text: n.content,
+      });
+    let i = n.image ? parseDataUrl(n.image) : null;
+    i &&
+      r.push({
+        inline_data: {
+          mime_type: i.mime,
+          data: i.data,
+        },
+      });
     let a = t[t.length - 1];
-    a && a.role === e ? a.parts.push(...r) : t.push({ role: e, parts: r });
+    a && a.role === e
+      ? a.parts.push(...r)
+      : t.push({
+          role: e,
+          parts: r,
+        });
   }
   return (
     t[0]?.role === `model` &&
-      t.unshift({ role: `user`, parts: [{ text: `Begin.` }] }),
-    t.length || t.push({ role: `user`, parts: [{ text: `Hello.` }] }),
+      t.unshift({
+        role: `user`,
+        parts: [
+          {
+            text: `Begin.`,
+          },
+        ],
+      }),
+    t.length ||
+      t.push({
+        role: `user`,
+        parts: [
+          {
+            text: `Hello.`,
+          },
+        ],
+      }),
     t
   );
 }
-function Tn(e, t) {
-  let n = [{ role: `system`, content: e }];
+function toOpenAIMessages(e, t) {
+  let n = [
+    {
+      role: `system`,
+      content: e,
+    },
+  ];
   for (let e of t)
     if (e.image) {
       let t = [];
-      e.content && t.push({ type: `text`, text: e.content }),
-        t.push({ type: `image_url`, image_url: { url: e.image } }),
-        n.push({ role: e.role, content: t });
+      e.content &&
+        t.push({
+          type: `text`,
+          text: e.content,
+        }),
+        t.push({
+          type: `image_url`,
+          image_url: {
+            url: e.image,
+          },
+        }),
+        n.push({
+          role: e.role,
+          content: t,
+        });
     } else {
       let t = n[n.length - 1];
       t && t.role === e.role && typeof t.content == `string`
         ? (t.content += `\n${e.content}`)
-        : n.push({ role: e.role, content: e.content });
+        : n.push({
+            role: e.role,
+            content: e.content,
+          });
     }
   return n;
 }
-function En(e) {
+function toAnthropicMessages(e) {
   let t = [];
   for (let n of e) {
     let e = n.role === `assistant` ? `assistant` : `user`,
       r = n.content,
-      i = n.image ? _n(n.image) : null;
+      i = n.image ? parseDataUrl(n.image) : null;
     i &&
       (r = [
-        ...(n.content ? [{ type: `text`, text: n.content }] : []),
+        ...(n.content
+          ? [
+              {
+                type: `text`,
+                text: n.content,
+              },
+            ]
+          : []),
         {
           type: `image`,
-          source: { type: `base64`, media_type: i.mime, data: i.data },
+          source: {
+            type: `base64`,
+            media_type: i.mime,
+            data: i.data,
+          },
         },
       ]);
     let a = t[t.length - 1];
     a && a.role === e && typeof a.content == `string` && typeof r == `string`
       ? (a.content += `\n${r}`)
-      : t.push({ role: e, content: r });
+      : t.push({
+          role: e,
+          content: r,
+        });
   }
   return (
     t[0]?.role === `assistant` &&
-      t.unshift({ role: `user`, content: `Begin.` }),
-    t.length || t.push({ role: `user`, content: `Hello.` }),
+      t.unshift({
+        role: `user`,
+        content: `Begin.`,
+      }),
+    t.length ||
+      t.push({
+        role: `user`,
+        content: `Hello.`,
+      }),
     t
   );
 }
-async function Dn(e) {
-  if (!hn(e.settings))
+async function generateReply(e) {
+  if (!hasUsableModel(e.settings))
     return {
-      text: rn(e.character.name, Bt(e.character, e.history, e.mode, e.regen)),
+      text: stripNamePrefix(
+        e.character.name,
+        demoReply(e.character, e.history, e.mode, e.regen),
+      ),
       attempts: 1,
       demo: !0,
     };
   let t = ``,
-    n = e.settings.models.map((e) => ({ ...e }));
+    n = e.settings.models.map((e) => ({
+      ...e,
+    }));
   return {
-    ...(await ln(async (r) => {
+    ...(await retryOnRefusal(async (r) => {
       let i = [
-          an({
+          buildSystemPrompt({
             character: e.character,
             others: e.characters,
             userName: e.userName,
@@ -2685,8 +3067,8 @@ async function Dn(e) {
         ].filter(Boolean).join(`
 
 `),
-        a = dn(
-          on({
+        a = addNudge(
+          buildHistoryMessages({
             character: e.character,
             characters: e.characters,
             userName: e.userName,
@@ -2694,11 +3076,11 @@ async function Dn(e) {
           }),
           e.mode,
         ),
-        o = await Lt({
+        o = await callWithFallback({
           models: n,
           hasKey: (t) => !!e.settings.keys[t]?.trim(),
           call: (t) =>
-            Sn(e.settings, t, {
+            callModel(e.settings, t, {
               system: i,
               messages: a,
               maxTokens: e.character.maxTokens,
@@ -2710,33 +3092,42 @@ async function Dn(e) {
         (n = o.models),
         (t = o.model.id),
         e.onModels?.(o.models, o.authFailed),
-        rn(e.character.name, o.value)
+        stripNamePrefix(e.character.name, o.value)
       );
     })),
     modelId: t,
     demo: !1,
   };
 }
-async function On(e, t, n, r) {
+async function completeOnce(e, t, n, r) {
   return (
-    await Lt({
+    await callWithFallback({
       models: e.models,
       hasKey: (t) => !!e.keys[t]?.trim(),
       call: (i) =>
-        Sn(e, i, {
+        callModel(e, i, {
           system: t,
-          messages: [{ role: `user`, content: n }],
+          messages: [
+            {
+              role: `user`,
+              content: n,
+            },
+          ],
           maxTokens: r,
         }),
     })
   ).value;
 }
-async function kn(e, t, n) {
+async function checkKey(e, t, n) {
   if (!t.trim()) return `unknown`;
   let r =
-    e === `gemini` ? `${Nt(`gemini`)}/models?pageSize=1` : `${Nt(e)}/models`;
+    e === `gemini`
+      ? `${providerBase(`gemini`)}/models?pageSize=1`
+      : `${providerBase(e)}/models`;
   try {
-    let i = await fetch(mn(r, n), { headers: gn(e, t.trim()) });
+    let i = await fetch(withProxy(r, n), {
+      headers: authHeaders(e, t.trim()),
+    });
     return i.status === 401 || i.status === 403
       ? `invalid`
       : i.ok
@@ -2746,38 +3137,64 @@ async function kn(e, t, n) {
     return `cors`;
   }
 }
-async function An(e) {
-  let t = e.models.map((e) => ({ ...e })),
+async function runConnectionTest(e) {
+  let t = e.models.map((e) => ({
+      ...e,
+    })),
     n = t.findIndex((t) => t.enabled && e.keys[t.provider]?.trim());
   if (n < 0)
-    return { message: `Add a key and enable a model first.`, models: t };
+    return {
+      message: `Add a key and enable a model first.`,
+      models: t,
+    };
   let r = t[n];
-  if (!r) return { message: `Add a key and enable a model first.`, models: t };
+  if (!r)
+    return {
+      message: `Add a key and enable a model first.`,
+      models: t,
+    };
   try {
-    let i = await Sn(e, r, {
+    let i = await callModel(e, r, {
       system: `Reply with the single word OK.`,
-      messages: [{ role: `user`, content: `Say OK` }],
+      messages: [
+        {
+          role: `user`,
+          content: `Say OK`,
+        },
+      ],
       maxTokens: 32,
     });
     return (
-      (t[n] = { ...r, failed: !1 }),
+      (t[n] = {
+        ...r,
+        failed: !1,
+      }),
       {
-        message: `Connected · ${At[r.provider]} · ${r.id}. Reply: ${i.slice(0, 120)}`,
+        message: `Connected · ${PROVIDER_LABELS[r.provider]} · ${r.id}. Reply: ${i.slice(0, 120)}`,
         models: t,
       }
     );
   } catch (e) {
-    let i = e instanceof Pt ? e.kind : `network`;
-    It(i) && (t[n] = { ...r, failed: !0, enabled: !1 }),
-      i === `auth` && (t[n] = { ...r, failed: !0 });
+    let i = e instanceof ProviderError ? e.kind : `network`;
+    isSkippableError(i) &&
+      (t[n] = {
+        ...r,
+        failed: !0,
+        enabled: !1,
+      }),
+      i === `auth` &&
+        (t[n] = {
+          ...r,
+          failed: !0,
+        });
     let a = e instanceof Error ? e.message : `failed`;
     return {
-      message: `Failed · ${At[r.provider]} · ${r.id}. ${a.slice(0, 180)}`,
+      message: `Failed · ${PROVIDER_LABELS[r.provider]} · ${r.id}. ${a.slice(0, 180)}`,
       models: t,
     };
   }
 }
-async function jn(e) {
+async function fileToDataUrl(e) {
   let t = await createImageBitmap(e),
     n = Math.min(1, 768 / Math.max(t.width, t.height)),
     r = document.createElement(`canvas`);
@@ -2788,52 +3205,138 @@ async function jn(e) {
     ? (i.drawImage(t, 0, 0, r.width, r.height), r.toDataURL(`image/jpeg`, 0.85))
     : ``;
 }
-var Mn = [
-  { id: `pollinations`, label: `Pollinations`, needsKey: !1 },
-  { id: `gemini`, label: `Gemini / Imagen`, needsKey: !0 },
-  { id: `openai`, label: `OpenAI`, needsKey: !0 },
-  { id: `stability`, label: `Stability`, needsKey: !0 },
-  { id: `together`, label: `Together`, needsKey: !0 },
-  { id: `fal`, label: `fal`, needsKey: !0 },
-  { id: `replicate`, label: `Replicate`, needsKey: !0 },
-  { id: `huggingface`, label: `Hugging Face`, needsKey: !0 },
-  { id: `deepinfra`, label: `DeepInfra`, needsKey: !0 },
-  { id: `fireworks`, label: `Fireworks`, needsKey: !0 },
-  { id: `segmind`, label: `Segmind`, needsKey: !0 },
-  { id: `leonardo`, label: `Leonardo`, needsKey: !0 },
-  { id: `ideogram`, label: `Ideogram`, needsKey: !0 },
-  { id: `recraft`, label: `Recraft`, needsKey: !0 },
-  { id: `runware`, label: `Runware`, needsKey: !0 },
-  { id: `getimg`, label: `getimg`, needsKey: !0 },
-  { id: `novita`, label: `Novita`, needsKey: !0 },
-  { id: `xai`, label: `xAI`, needsKey: !0 },
-  { id: `horde`, label: `AI Horde`, needsKey: !1 },
-  { id: `craiyon`, label: `Craiyon`, needsKey: !1 },
+var IMAGE_PROVIDERS = [
+  {
+    id: `pollinations`,
+    label: `Pollinations`,
+    needsKey: !1,
+  },
+  {
+    id: `gemini`,
+    label: `Gemini / Imagen`,
+    needsKey: !0,
+  },
+  {
+    id: `openai`,
+    label: `OpenAI`,
+    needsKey: !0,
+  },
+  {
+    id: `stability`,
+    label: `Stability`,
+    needsKey: !0,
+  },
+  {
+    id: `together`,
+    label: `Together`,
+    needsKey: !0,
+  },
+  {
+    id: `fal`,
+    label: `fal`,
+    needsKey: !0,
+  },
+  {
+    id: `replicate`,
+    label: `Replicate`,
+    needsKey: !0,
+  },
+  {
+    id: `huggingface`,
+    label: `Hugging Face`,
+    needsKey: !0,
+  },
+  {
+    id: `deepinfra`,
+    label: `DeepInfra`,
+    needsKey: !0,
+  },
+  {
+    id: `fireworks`,
+    label: `Fireworks`,
+    needsKey: !0,
+  },
+  {
+    id: `segmind`,
+    label: `Segmind`,
+    needsKey: !0,
+  },
+  {
+    id: `leonardo`,
+    label: `Leonardo`,
+    needsKey: !0,
+  },
+  {
+    id: `ideogram`,
+    label: `Ideogram`,
+    needsKey: !0,
+  },
+  {
+    id: `recraft`,
+    label: `Recraft`,
+    needsKey: !0,
+  },
+  {
+    id: `runware`,
+    label: `Runware`,
+    needsKey: !0,
+  },
+  {
+    id: `getimg`,
+    label: `getimg`,
+    needsKey: !0,
+  },
+  {
+    id: `novita`,
+    label: `Novita`,
+    needsKey: !0,
+  },
+  {
+    id: `xai`,
+    label: `xAI`,
+    needsKey: !0,
+  },
+  {
+    id: `horde`,
+    label: `AI Horde`,
+    needsKey: !1,
+  },
+  {
+    id: `craiyon`,
+    label: `Craiyon`,
+    needsKey: !1,
+  },
 ];
-function Nn() {
-  return Mn.map((e) => ({
+function defaultImageProviders() {
+  return IMAGE_PROVIDERS.map((e) => ({
     id: e.id,
     enabled: e.id === `pollinations` || e.id === `horde` || !e.needsKey,
   }));
 }
-function Pn(e) {
-  let t = Nn();
+function mergeImageProviders(e) {
+  let t = defaultImageProviders();
   if (!e?.length) return t;
   let n = new Map(e.map((e) => [e.id, e.enabled])),
     r = e.filter((e) => t.some((t) => t.id === e.id)),
     i = t.filter((e) => !n.has(e.id));
-  return [...r.map((e) => ({ id: e.id, enabled: e.enabled })), ...i];
+  return [
+    ...r.map((e) => ({
+      id: e.id,
+      enabled: e.enabled,
+    })),
+    ...i,
+  ];
 }
-function Fn(e) {
-  return (e.imageProviders?.length ? e.imageProviders : Nn())
+function enabledImageProviders(e) {
+  return (e.imageProviders?.length ? e.imageProviders : defaultImageProviders())
     .filter((e) => e.enabled)
-    .map((e) => Mn.find((t) => t.id === e.id))
+    .map((e) => IMAGE_PROVIDERS.find((t) => t.id === e.id))
     .filter((e) => !!e);
 }
-function In(e, t) {
+function imageKey(e, t) {
   return e.imageKeys?.[t]?.trim() || (e.keys?.[t]?.trim() ?? ``);
 }
-function Ln(e) {
+function blobToDataUrl(e) {
   return new Promise((t, n) => {
     let r = new FileReader();
     (r.onload = () => t(String(r.result))),
@@ -2841,7 +3344,7 @@ function Ln(e) {
       r.readAsDataURL(e);
   });
 }
-async function Rn(e) {
+async function readImageResponse(e) {
   if (!e.ok) throw Error(String(e.status));
   if ((e.headers.get(`content-type`) ?? ``).includes(`json`)) {
     let t = await e.json(),
@@ -2853,12 +3356,12 @@ async function Rn(e) {
   }
   let t = await e.blob();
   if (!t.type.startsWith(`image/`) && t.size < 800) throw Error(`not image`);
-  return Ln(t);
+  return blobToDataUrl(t);
 }
-function zn() {
+function randomSeed() {
   return Math.floor(Math.random() * 1e9);
 }
-function Bn(e, t, n) {
+function pollinationsUrl(e, t, n) {
   let r = new URLSearchParams({
     seed: String(t),
     width: `768`,
@@ -2869,23 +3372,36 @@ function Bn(e, t, n) {
   });
   return `https://image.pollinations.ai/prompt/${encodeURIComponent(e)}?${r}`;
 }
-async function Vn(e, t, n) {
-  return Rn(
-    await fetch(Bn(e, t, n), {
+async function pollinationsImage(e, t, n) {
+  return readImageResponse(
+    await fetch(pollinationsUrl(e, t, n), {
       cache: `no-store`,
       signal: AbortSignal.timeout(45e3),
     }),
   );
 }
-async function Hn(e, t) {
+async function geminiImage(e, t) {
   let n = await fetch(
     `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-image:generateContent`,
     {
       method: `POST`,
-      headers: { "Content-Type": `application/json`, "x-goog-api-key": t },
+      headers: {
+        "Content-Type": `application/json`,
+        "x-goog-api-key": t,
+      },
       body: JSON.stringify({
-        contents: [{ parts: [{ text: e }] }],
-        generationConfig: { responseModalities: [`IMAGE`] },
+        contents: [
+          {
+            parts: [
+              {
+                text: e,
+              },
+            ],
+          },
+        ],
+        generationConfig: {
+          responseModalities: [`IMAGE`],
+        },
       }),
       signal: AbortSignal.timeout(45e3),
     },
@@ -2905,8 +3421,8 @@ async function Hn(e, t) {
   if (!a) throw Error(`no image`);
   return `data:${o};base64,${a}`;
 }
-async function Un(e, t, n) {
-  return Rn(
+async function postJsonImage(e, t, n) {
+  return readImageResponse(
     await fetch(e, {
       method: `POST`,
       headers: {
@@ -2918,14 +3434,14 @@ async function Un(e, t, n) {
     }),
   );
 }
-async function Wn(e, t, n, r, i) {
-  if (e === `pollinations`) return Vn(t, n, r);
-  if (e === `horde`) return Gn(t);
-  if (e === `craiyon`) return Kn(t);
+async function generateWith(e, t, n, r, i) {
+  if (e === `pollinations`) return pollinationsImage(t, n, r);
+  if (e === `horde`) return hordeImage(t);
+  if (e === `craiyon`) return craiyonImage(t);
   if (!i) throw Error(`no key`);
-  if (e === `gemini`) return Hn(t, i);
+  if (e === `gemini`) return geminiImage(t, i);
   if (e === `openai`)
-    return Un(`https://api.openai.com/v1/images/generations`, i, {
+    return postJsonImage(`https://api.openai.com/v1/images/generations`, i, {
       model: `dall-e-3`,
       prompt: t,
       size: `1024x1024`,
@@ -2936,12 +3452,15 @@ async function Wn(e, t, n, r, i) {
     return (
       e.set(`prompt`, t),
       e.set(`output_format`, `png`),
-      Rn(
+      readImageResponse(
         await fetch(
           `https://api.stability.ai/v2beta/stable-image/generate/core`,
           {
             method: `POST`,
-            headers: { Authorization: `Bearer ${i}`, Accept: `image/*` },
+            headers: {
+              Authorization: `Bearer ${i}`,
+              Accept: `image/*`,
+            },
             body: e,
             signal: AbortSignal.timeout(45e3),
           },
@@ -2950,7 +3469,7 @@ async function Wn(e, t, n, r, i) {
     );
   }
   if (e === `together`)
-    return Un(`https://api.together.xyz/v1/images/generations`, i, {
+    return postJsonImage(`https://api.together.xyz/v1/images/generations`, i, {
       model: `black-forest-labs/FLUX.1-schnell`,
       prompt: t,
       width: 768,
@@ -2959,25 +3478,34 @@ async function Wn(e, t, n, r, i) {
       seed: n,
     });
   if (e === `fal`)
-    return Rn(
+    return readImageResponse(
       await fetch(`https://fal.run/fal-ai/flux/schnell`, {
         method: `POST`,
         headers: {
           "Content-Type": `application/json`,
           Authorization: `Key ${i}`,
         },
-        body: JSON.stringify({ prompt: t, seed: n, image_size: `square_hd` }),
+        body: JSON.stringify({
+          prompt: t,
+          seed: n,
+          image_size: `square_hd`,
+        }),
         signal: AbortSignal.timeout(45e3),
       }),
     );
   if (e === `replicate`)
-    return Un(
+    return postJsonImage(
       `https://api.replicate.com/v1/models/black-forest-labs/flux-schnell/predictions`,
       i,
-      { input: { prompt: t, seed: n } },
+      {
+        input: {
+          prompt: t,
+          seed: n,
+        },
+      },
     );
   if (e === `huggingface`)
-    return Rn(
+    return readImageResponse(
       await fetch(
         `https://router.huggingface.co/hf-inference/models/black-forest-labs/FLUX.1-schnell`,
         {
@@ -2986,57 +3514,87 @@ async function Wn(e, t, n, r, i) {
             Authorization: `Bearer ${i}`,
             "Content-Type": `application/json`,
           },
-          body: JSON.stringify({ inputs: t }),
+          body: JSON.stringify({
+            inputs: t,
+          }),
           signal: AbortSignal.timeout(45e3),
         },
       ),
     );
   if (e === `deepinfra`)
-    return Un(
+    return postJsonImage(
       `https://api.deepinfra.com/v1/inference/black-forest-labs/FLUX-1-schnell`,
       i,
-      { prompt: t, seed: n },
+      {
+        prompt: t,
+        seed: n,
+      },
     );
   if (e === `fireworks`)
-    return Un(
+    return postJsonImage(
       `https://api.fireworks.ai/inference/v1/image_generation/accounts/fireworks/models/flux-1-schnell-fp8`,
       i,
-      { prompt: t, seed: n },
+      {
+        prompt: t,
+        seed: n,
+      },
     );
   if (e === `segmind`)
-    return Rn(
+    return readImageResponse(
       await fetch(`https://api.segmind.com/v1/fast-flux-schnell`, {
         method: `POST`,
-        headers: { "x-api-key": i, "Content-Type": `application/json` },
-        body: JSON.stringify({ prompt: t, seed: n }),
+        headers: {
+          "x-api-key": i,
+          "Content-Type": `application/json`,
+        },
+        body: JSON.stringify({
+          prompt: t,
+          seed: n,
+        }),
         signal: AbortSignal.timeout(45e3),
       }),
     );
   if (e === `leonardo`)
-    return Un(`https://cloud.leonardo.ai/api/rest/v1/generations`, i, {
-      prompt: t,
-      width: 768,
-      height: 768,
-      num_images: 1,
-      alchemy: !1,
-    });
+    return postJsonImage(
+      `https://cloud.leonardo.ai/api/rest/v1/generations`,
+      i,
+      {
+        prompt: t,
+        width: 768,
+        height: 768,
+        num_images: 1,
+        alchemy: !1,
+      },
+    );
   if (e === `ideogram`)
-    return Rn(
+    return readImageResponse(
       await fetch(`https://api.ideogram.ai/generate`, {
         method: `POST`,
-        headers: { "Api-Key": i, "Content-Type": `application/json` },
-        body: JSON.stringify({ image_request: { prompt: t, seed: n } }),
+        headers: {
+          "Api-Key": i,
+          "Content-Type": `application/json`,
+        },
+        body: JSON.stringify({
+          image_request: {
+            prompt: t,
+            seed: n,
+          },
+        }),
         signal: AbortSignal.timeout(45e3),
       }),
     );
   if (e === `recraft`)
-    return Un(`https://external.api.recraft.ai/v1/images/generations`, i, {
-      prompt: t,
-      style: `realistic_image`,
-      size: `1024x1024`,
-    });
+    return postJsonImage(
+      `https://external.api.recraft.ai/v1/images/generations`,
+      i,
+      {
+        prompt: t,
+        style: `realistic_image`,
+        size: `1024x1024`,
+      },
+    );
   if (e === `runware`)
-    return Un(`https://api.runware.ai/v1`, i, [
+    return postJsonImage(`https://api.runware.ai/v1`, i, [
       {
         taskType: `imageInference`,
         taskUUID: crypto.randomUUID(),
@@ -3048,34 +3606,46 @@ async function Wn(e, t, n, r, i) {
       },
     ]);
   if (e === `getimg`)
-    return Un(`https://api.getimg.ai/v1/flux-schnell/text-to-image`, i, {
-      prompt: t,
-      width: 768,
-      height: 768,
-      seed: n,
-    });
+    return postJsonImage(
+      `https://api.getimg.ai/v1/flux-schnell/text-to-image`,
+      i,
+      {
+        prompt: t,
+        width: 768,
+        height: 768,
+        seed: n,
+      },
+    );
   if (e === `novita`)
-    return Un(`https://api.novita.ai/v3/flux-1-schnell`, i, {
+    return postJsonImage(`https://api.novita.ai/v3/flux-1-schnell`, i, {
       prompt: t,
       width: 768,
       height: 768,
       seed: n,
     });
   if (e === `xai`)
-    return Un(`https://api.x.ai/v1/images/generations`, i, {
+    return postJsonImage(`https://api.x.ai/v1/images/generations`, i, {
       model: `grok-imagine-image`,
       prompt: t,
       n: 1,
     });
   throw Error(`unknown provider`);
 }
-async function Gn(e) {
+async function hordeImage(e) {
   let t = await fetch(`https://stablehorde.net/api/v2/generate/async`, {
     method: `POST`,
-    headers: { "Content-Type": `application/json`, apikey: `0000000000` },
+    headers: {
+      "Content-Type": `application/json`,
+      apikey: `0000000000`,
+    },
     body: JSON.stringify({
       prompt: e,
-      params: { width: 512, height: 512, steps: 8, n: 1 },
+      params: {
+        width: 512,
+        height: 512,
+        steps: 8,
+        n: 1,
+      },
       nsfw: !1,
       censor_nsfw: !0,
       r2: !0,
@@ -3089,7 +3659,9 @@ async function Gn(e) {
     await new Promise((e) => setTimeout(e, 4e3));
     let e = await fetch(
       `https://stablehorde.net/api/v2/generate/status/${n.id}`,
-      { signal: AbortSignal.timeout(15e3) },
+      {
+        signal: AbortSignal.timeout(15e3),
+      },
     );
     if (!e.ok) continue;
     let t = await e.json(),
@@ -3098,11 +3670,16 @@ async function Gn(e) {
   }
   throw Error(`horde timeout`);
 }
-async function Kn(e) {
+async function craiyonImage(e) {
   let t = await fetch(`https://api.craiyon.com/v3`, {
     method: `POST`,
-    headers: { "Content-Type": `application/json` },
-    body: JSON.stringify({ prompt: e, token: null }),
+    headers: {
+      "Content-Type": `application/json`,
+    },
+    body: JSON.stringify({
+      prompt: e,
+      token: null,
+    }),
     signal: AbortSignal.timeout(4e4),
   });
   if (!t.ok) throw Error(String(t.status));
@@ -3110,31 +3687,40 @@ async function Kn(e) {
   if (!n) throw Error(`no image`);
   return n.startsWith(`data:`) ? n : `data:image/jpeg;base64,${n}`;
 }
-async function qn(e, t, n) {
-  let r = vt(t),
-    i = Fn(e),
-    a = i.length ? i : Mn.filter((e) => e.id === `pollinations`);
+async function generateImage(e, t, n) {
+  let r = imagePrompt(t),
+    i = enabledImageProviders(e),
+    a = i.length ? i : IMAGE_PROVIDERS.filter((e) => e.id === `pollinations`);
   for (let t = 0; t < a.length; t += 1) {
     let i = a[(n + t) % a.length];
     if (i)
       try {
-        let t = zn(),
+        let t = randomSeed(),
           a = `${Date.now().toString(36)}-${n}-${t}`,
-          o = await Wn(i.id, r, t, a, In(e, i.id));
-        if (o) return { url: o, demo: !1, provider: i.id };
+          o = await generateWith(i.id, r, t, a, imageKey(e, i.id));
+        if (o)
+          return {
+            url: o,
+            demo: !1,
+            provider: i.id,
+          };
       } catch {
         continue;
       }
   }
-  return { url: Ht(r, [`#3d2a6b`, `#d7b0ff`]), demo: !0, provider: `demo` };
+  return {
+    url: demoImage(r, [`#3d2a6b`, `#d7b0ff`]),
+    demo: !0,
+    provider: `demo`,
+  };
 }
-function Jn(e) {
+function banterDelay(e) {
   return 8e3 + e() * 7e3;
 }
-function Yn(e) {
+function replyDelay(e) {
   return 4e3 + e() * 3e3;
 }
-function Xn(e, t) {
+function mentions(e, t) {
   let n = t.replace(/[.*+?^${}()|[\]\\]/g, `\\$&`);
   if (RegExp(`\\b${n}\\b`, `i`).test(e)) return !0;
   let r = t.split(/\s+/)[0];
@@ -3142,25 +3728,38 @@ function Xn(e, t) {
   let i = r.replace(/[.*+?^${}()|[\]\\]/g, `\\$&`);
   return RegExp(`\\b${i}\\b`, `i`).test(e);
 }
-function Zn(e) {
-  if (!e.autoBanter) return { type: `none`, reason: `off` };
-  if (e.aiCharacterIds.length < 2) return { type: `none`, reason: `needs-two` };
+function planBanter(e) {
+  if (!e.autoBanter)
+    return {
+      type: `none`,
+      reason: `off`,
+    };
+  if (e.aiCharacterIds.length < 2)
+    return {
+      type: `none`,
+      reason: `needs-two`,
+    };
   if (e.lastSpeakerId && e.lastSpeakerId !== `user`) {
     let t = e.characterNames.find(
-      (t) => t.id !== e.lastSpeakerId && Xn(e.lastText, t.name),
+      (t) => t.id !== e.lastSpeakerId && mentions(e.lastText, t.name),
     );
-    if (t) return { type: `reply`, delayMs: Yn(e.random), speakerId: t.id };
+    if (t)
+      return {
+        type: `reply`,
+        delayMs: replyDelay(e.random),
+        speakerId: t.id,
+      };
   }
   let t = e.aiCharacterIds.filter((t) => t !== e.lastSpeakerId),
     n = t.length ? t : e.aiCharacterIds,
     r = Math.min(n.length - 1, Math.floor(e.random() * n.length));
   return {
     type: `spontaneous`,
-    delayMs: Jn(e.random),
+    delayMs: banterDelay(e.random),
     speakerId: n[r] ?? n[0],
   };
 }
-function Qn(e) {
+function makeTimer(e) {
   let t = null;
   return {
     schedule(n, r) {
@@ -3174,7 +3773,7 @@ function Qn(e) {
     },
   };
 }
-function $n(e) {
+function parseRoute(e) {
   let t = ((e.replace(/^#/, ``) || `/list`).split(`?`)[0] ?? `/list`)
     .split(`/`)
     .filter(Boolean);
@@ -3185,16 +3784,27 @@ function $n(e) {
         tab: t[2] === `story` ? `story` : `chat`,
       }
     : t[0] === `new`
-      ? { name: `new` }
+      ? {
+          name: `new`,
+        }
       : t[0] === `contacts`
-        ? { name: `contacts` }
+        ? {
+            name: `contacts`,
+          }
         : t[0] === `settings`
-          ? { name: `settings` }
+          ? {
+              name: `settings`,
+            }
           : t[0] === `edit`
-            ? { name: `edit`, id: t[1] ? decodeURIComponent(t[1]) : void 0 }
-            : { name: `list` };
+            ? {
+                name: `edit`,
+                id: t[1] ? decodeURIComponent(t[1]) : void 0,
+              }
+            : {
+                name: `list`,
+              };
 }
-function er(e) {
+function routeHash(e) {
   switch (e.name) {
     case `list`:
       return `#/list`;
@@ -3210,12 +3820,14 @@ function er(e) {
       return e.id ? `#/edit/${encodeURIComponent(e.id)}` : `#/edit`;
   }
 }
-var tr = `messages-settings-v1`;
-function nr() {
+var SETTINGS_KEY = `messages-settings-v1`;
+function defaultSettings() {
   return {
     keys: {},
     keyStatus: {},
-    models: Mt.map((e) => ({ ...e })),
+    models: DEFAULT_MODELS.map((e) => ({
+      ...e,
+    })),
     minDelayMs: 500,
     sttEnabled: !1,
     sttMode: `tap`,
@@ -3225,51 +3837,70 @@ function nr() {
     displayName: `You`,
     proxyBase: ``,
     imagesPerRequest: 1,
-    imageProviders: Pn(void 0),
+    imageProviders: mergeImageProviders(void 0),
     imageKeys: {},
   };
 }
-function rr(e) {
-  if (!e?.length) return Mt.map((e) => ({ ...e }));
-  let t = new Set(e.map((e) => `${e.provider}::${e.id}`)),
-    n = Mt.filter((e) => !t.has(`${e.provider}::${e.id}`)).map((e) => ({
+function mergeModels(e) {
+  if (!e?.length)
+    return DEFAULT_MODELS.map((e) => ({
       ...e,
     }));
-  return [...e.map((e) => ({ ...e })), ...n];
+  let t = new Set(e.map((e) => `${e.provider}::${e.id}`)),
+    n = DEFAULT_MODELS.filter((e) => !t.has(`${e.provider}::${e.id}`)).map(
+      (e) => ({
+        ...e,
+      }),
+    );
+  return [
+    ...e.map((e) => ({
+      ...e,
+    })),
+    ...n,
+  ];
 }
-function ir() {
-  let e = nr();
+function loadSettings() {
+  let e = defaultSettings();
   try {
-    let t = localStorage.getItem(tr);
+    let t = localStorage.getItem(SETTINGS_KEY);
     if (!t) return e;
     let n = JSON.parse(t);
     return {
       ...e,
       ...n,
-      keys: { ...e.keys, ...n.keys },
-      keyStatus: { ...e.keyStatus, ...n.keyStatus },
-      models: rr(n.models),
+      keys: {
+        ...e.keys,
+        ...n.keys,
+      },
+      keyStatus: {
+        ...e.keyStatus,
+        ...n.keyStatus,
+      },
+      models: mergeModels(n.models),
       displayName: n.displayName?.trim() || `You`,
       autoRemoveCharacters: n.autoRemoveCharacters !== !1,
       imagesPerRequest: Math.min(
         12,
         Math.max(1, Number(n.imagesPerRequest) || 1),
       ),
-      imageProviders: Pn(n.imageProviders),
-      imageKeys: { ...e.imageKeys, ...n.imageKeys },
+      imageProviders: mergeImageProviders(n.imageProviders),
+      imageKeys: {
+        ...e.imageKeys,
+        ...n.imageKeys,
+      },
     };
   } catch {
     return e;
   }
 }
-function ar(e) {
-  localStorage.setItem(tr, JSON.stringify(e));
+function saveSettings(e) {
+  localStorage.setItem(SETTINGS_KEY, JSON.stringify(e));
 }
-function or() {
+function hasSpeechRecognition() {
   let e = window;
   return !!(e.SpeechRecognition || e.webkitSpeechRecognition);
 }
-function sr(e) {
+function startListening(e) {
   let t = window,
     n = t.SpeechRecognition ?? t.webkitSpeechRecognition;
   if (!n) return e.onEnd?.(), () => {};
@@ -3312,33 +3943,36 @@ function sr(e) {
     } catch {}
   };
 }
-var cr = !1;
-function lr() {
-  if (cr || typeof speechSynthesis > `u`) return;
-  cr = !0;
+var speechUnlocked = !1;
+function unlockSpeech() {
+  if (speechUnlocked || typeof speechSynthesis > `u`) return;
+  speechUnlocked = !0;
   let e = new SpeechSynthesisUtterance(` `);
   (e.volume = 0), (e.onend = () => {}), speechSynthesis.speak(e);
 }
-function ur() {
+function loadVoices() {
   if (typeof speechSynthesis > `u`) return Promise.resolve([]);
   let e = speechSynthesis.getVoices();
   return e.length
     ? Promise.resolve(e)
     : new Promise((e) => {
         let t = () => e(speechSynthesis.getVoices());
-        speechSynthesis.addEventListener(`voiceschanged`, t, { once: !0 }),
+        speechSynthesis.addEventListener(`voiceschanged`, t, {
+          once: !0,
+        }),
           window.setTimeout(t, 1200);
       });
 }
-function dr(e, t) {
+function speakBrowser(e, t) {
   return typeof speechSynthesis > `u` || !e.trim()
     ? Promise.resolve()
-    : ur().then(
+    : loadVoices().then(
         (n) =>
           new Promise((r) => {
             let i = new SpeechSynthesisUtterance(e);
             (i.pitch = t.pitch), (i.rate = t.rate);
-            let a = n.find((e) => e.voiceURI === t.voiceURI) ?? mr(n, t.pitch);
+            let a =
+              n.find((e) => e.voiceURI === t.voiceURI) ?? pickVoice(n, t.pitch);
             a && (i.voice = a);
             let o = !1,
               s = () => {
@@ -3357,13 +3991,13 @@ function dr(e, t) {
           }),
       );
 }
-function fr() {
+function stopSpeaking() {
   typeof speechSynthesis < `u` && speechSynthesis.cancel();
 }
-function pr() {
+function listVoices() {
   return typeof speechSynthesis > `u` ? [] : speechSynthesis.getVoices();
 }
-function mr(e, t) {
+function pickVoice(e, t) {
   let n = e.filter((e) => e.lang.toLowerCase().startsWith(`en`)),
     r = n.length ? n : e;
   return t >= 1.05
@@ -3372,115 +4006,128 @@ function mr(e, t) {
       ? (r.find((e) => /male|daniel|david|alex/i.test(e.name)) ?? r[0])
       : r[0];
 }
-var hr = (0, l.createContext)(null);
-function gr() {
-  let e = (0, l.useContext)(hr);
+var AppContext = createContext(null);
+function useApp() {
+  let e = useContext(AppContext);
   if (!e) throw Error(`useApp outside provider`);
   return e;
 }
-function _r({ children: e }) {
-  let [t, n] = (0, l.useState)([]),
-    [r, i] = (0, l.useState)([]),
-    [a, o] = (0, l.useState)([]),
-    [s, c] = (0, l.useState)([]),
-    [u, d] = (0, l.useState)(() => ir()),
-    [p, m] = (0, l.useState)(!1),
-    [h, g] = (0, l.useState)(null),
-    [_, v] = (0, l.useState)(null),
-    [y, b] = (0, l.useState)(!1),
-    [x, ee] = (0, l.useState)(!1),
-    [S, te] = (0, l.useState)(null),
-    [C, ne] = (0, l.useState)(() => $n(window.location.hash)),
-    w = (0, l.useRef)(u),
-    T = (0, l.useRef)(t),
-    E = (0, l.useRef)(r),
-    D = (0, l.useRef)(a),
-    re = (0, l.useRef)(C),
-    ie = (0, l.useRef)(0),
-    ae = (0, l.useRef)(0),
-    oe = (0, l.useRef)(async () => {}),
-    se = (0, l.useRef)(null),
-    ce = (0, l.useRef)(
-      Qn({
+function AppProvider({ children: e }) {
+  let [characters, setCharactersState] = useState([]),
+    [conversations, setConversationsState] = useState([]),
+    [messages, setMessagesState] = useState([]),
+    [images, setImages] = useState([]),
+    [settings, setSettingsState] = useState(() => loadSettings()),
+    [ready, setReady] = useState(!1),
+    [banner, setBanner] = useState(null),
+    [typing, setTyping] = useState(null),
+    [listening, setListening] = useState(!1),
+    [voiceSession, setVoiceSession] = useState(!1),
+    [notice, setNotice] = useState(null),
+    [route, setRoute] = useState(() => parseRoute(window.location.hash)),
+    settingsRef = useRef(settings),
+    charactersRef = useRef(characters),
+    conversationsRef = useRef(conversations),
+    messagesRef = useRef(messages),
+    routeRef = useRef(route),
+    tokenRef = useRef(0),
+    typingTimerRef = useRef(0),
+    textMeRef = useRef(async () => {}),
+    stopListenRef = useRef(null),
+    banterTimer = useRef(
+      makeTimer({
         set: (e, t) => window.setTimeout(e, t),
         clear: (e) => window.clearTimeout(e),
       }),
     );
-  (w.current = u),
-    (T.current = t),
-    (E.current = r),
-    (D.current = a),
-    (re.current = C);
-  function le(e) {
-    (w.current = e), d(e), ar(e);
+  (settingsRef.current = settings),
+    (charactersRef.current = characters),
+    (conversationsRef.current = conversations),
+    (messagesRef.current = messages),
+    (routeRef.current = route);
+  function commitSettings(e) {
+    (settingsRef.current = e), setSettingsState(e), saveSettings(e);
   }
-  function ue(e) {
-    (E.current = e), i(e);
+  function setConversations(e) {
+    (conversationsRef.current = e), setConversationsState(e);
   }
-  function de(e) {
-    (D.current = e), o(e);
+  function setMessages(e) {
+    (messagesRef.current = e), setMessagesState(e);
   }
-  function fe() {
-    return re.current.name === `chat` ? re.current.id : null;
+  function currentChatId() {
+    return routeRef.current.name === `chat` ? routeRef.current.id : null;
   }
-  function pe(e) {
-    let t = er(e);
+  function go(e) {
+    let t = routeHash(e);
     window.location.hash !== t && (window.location.hash = t);
   }
-  function me() {
-    window.history.length > 1 ? window.history.back() : pe({ name: `list` });
+  function back() {
+    window.history.length > 1
+      ? window.history.back()
+      : go({
+          name: `list`,
+        });
   }
-  function he() {
-    (ie.current += 1),
-      ce.current.cancel(),
-      window.clearTimeout(ae.current),
-      fr();
+  function interrupt() {
+    (tokenRef.current += 1),
+      banterTimer.current.cancel(),
+      window.clearTimeout(typingTimerRef.current),
+      stopSpeaking();
   }
-  async function ge(e) {
-    await (await ut()).put(`characters`, e);
-    let t = T.current.some((t) => t.id === e.id)
-      ? T.current.map((t) => (t.id === e.id ? e : t))
-      : [...T.current, e];
-    (T.current = t), n(t);
+  async function putCharacter(e) {
+    await (await getDb()).put(`characters`, e);
+    let t = charactersRef.current.some((t) => t.id === e.id)
+      ? charactersRef.current.map((t) => (t.id === e.id ? e : t))
+      : [...charactersRef.current, e];
+    (charactersRef.current = t), setCharactersState(t);
   }
-  async function _e(e) {
-    await (await ut()).put(`conversations`, e);
-    let t = [e, ...E.current.filter((t) => t.id !== e.id)];
-    t.sort((e, t) => t.updatedAt - e.updatedAt), ue(t);
+  async function putConversation(e) {
+    await (await getDb()).put(`conversations`, e);
+    let t = [e, ...conversationsRef.current.filter((t) => t.id !== e.id)];
+    t.sort((e, t) => t.updatedAt - e.updatedAt), setConversations(t);
   }
-  async function ve(e, t = !0) {
+  async function putMessage(e, t = !0) {
     if (
-      (await (await ut()).put(`messages`, e),
-      de(
-        D.current.some((t) => t.id === e.id)
-          ? D.current.map((t) => (t.id === e.id ? e : t))
-          : [...D.current, e],
+      (await (await getDb()).put(`messages`, e),
+      setMessages(
+        messagesRef.current.some((t) => t.id === e.id)
+          ? messagesRef.current.map((t) => (t.id === e.id ? e : t))
+          : [...messagesRef.current, e],
       ),
       !t)
     )
       return;
-    let n = E.current.find((t) => t.id === e.conversationId);
+    let n = conversationsRef.current.find((t) => t.id === e.conversationId);
     if (!n) return;
-    let r = fe() === n.id ? 0 : n.unread + +(e.sender === `character`);
-    await _e({ ...n, preview: N(e), updatedAt: e.createdAt, unread: r });
+    let r =
+      currentChatId() === n.id ? 0 : n.unread + +(e.sender === `character`);
+    await putConversation({
+      ...n,
+      preview: messageText(e),
+      updatedAt: e.createdAt,
+      unread: r,
+    });
   }
-  function ye(e, t) {
-    return D.current
+  function recentHistory(e, t) {
+    return messagesRef.current
       .filter((n) => n.conversationId === e && (t == null || n.createdAt < t))
       .sort((e, t) => e.createdAt - t.createdAt)
       .slice(-40);
   }
-  function be(e) {
-    ce.current.cancel();
-    let t = w.current,
-      n = E.current.find((t) => t.id === e);
-    if (!n || fe() !== e) return;
+  function scheduleBanter(e) {
+    banterTimer.current.cancel();
+    let t = settingsRef.current,
+      n = conversationsRef.current.find((t) => t.id === e);
+    if (!n || currentChatId() !== e) return;
     let r = n.characterIds
-        .map((e) => T.current.find((t) => t.id === e))
+        .map((e) => charactersRef.current.find((t) => t.id === e))
         .filter((e) => !!e)
-        .map((e) => ({ id: e.id, name: e.name })),
-      i = [...ye(e)].reverse().find((e) => e.sender !== `system`),
-      a = Zn({
+        .map((e) => ({
+          id: e.id,
+          name: e.name,
+        })),
+      i = [...recentHistory(e)].reverse().find((e) => e.sender !== `system`),
+      a = planBanter({
         autoBanter: t.autoBanter,
         aiCharacterIds: n.characterIds,
         characterNames: r,
@@ -3489,46 +4136,62 @@ function _r({ children: e }) {
             ? `user`
             : (i.characterId ?? null)
           : null,
-        lastText: i ? N(i) : ``,
+        lastText: i ? messageText(i) : ``,
         random: Math.random,
       });
     if (a.type === `none`) return;
     let o = a.speakerId,
       s = a.type;
-    ce.current.schedule(a.delayMs, () => {
-      xe(e, o, { mode: s === `reply` ? `addressed` : `spontaneous` });
+    banterTimer.current.schedule(a.delayMs, () => {
+      generateFor(e, o, {
+        mode: s === `reply` ? `addressed` : `spontaneous`,
+      });
     });
   }
-  async function xe(e, t, n) {
-    let r = n.token ?? ie.current,
-      i = T.current.find((e) => e.id === t),
-      a = E.current.find((t) => t.id === e);
+  async function generateFor(e, t, n) {
+    let r = n.token ?? tokenRef.current,
+      i = charactersRef.current.find((e) => e.id === t),
+      a = conversationsRef.current.find((t) => t.id === e);
     if (i && a?.characterIds.includes(t)) {
-      v({ convId: e, name: i.name, attempt: 1 });
+      setTyping({
+        convId: e,
+        name: i.name,
+        attempt: 1,
+      });
       try {
-        let a = ye(e),
+        let a = recentHistory(e),
           o;
         try {
-          o = await Dn({
-            settings: w.current,
+          o = await generateReply({
+            settings: settingsRef.current,
             character: i,
-            characters: T.current,
-            userName: w.current.displayName || `You`,
+            characters: charactersRef.current,
+            userName: settingsRef.current.displayName || `You`,
             history: a,
             mode: n.mode,
-            ...A(e),
+            ...removalContext(e),
             onModels: (e, t) => {
-              let n = { ...w.current.keyStatus };
+              let n = {
+                ...settingsRef.current.keyStatus,
+              };
               for (let e of t) n[e] = `invalid`;
-              le({ ...w.current, models: e, keyStatus: n });
+              commitSettings({
+                ...settingsRef.current,
+                models: e,
+                keyStatus: n,
+              });
             },
           });
         } catch {
-          (o = { text: Bt(i, a, n.mode), attempts: 1, demo: !0 }),
-            te(`Every model failed, so this reply is a demo.`);
+          (o = {
+            text: demoReply(i, a, n.mode),
+            attempts: 1,
+            demo: !0,
+          }),
+            setNotice(`Every model failed, so this reply is a demo.`);
         }
-        if (r !== ie.current) return;
-        let s = await De(e, o.text);
+        if (r !== tokenRef.current) return;
+        let s = await applyRemoveTags(e, o.text);
         if (!s) return;
         let c = Date.now(),
           l = {
@@ -3539,8 +4202,8 @@ function _r({ children: e }) {
             modelId: o.modelId,
           };
         if (
-          (await ve({
-            id: Pe(`m`),
+          (await putMessage({
+            id: makeId(`m`),
             conversationId: e,
             sender: `character`,
             characterId: t,
@@ -3548,92 +4211,117 @@ function _r({ children: e }) {
             versionIndex: 0,
             createdAt: c,
           }),
-          r !== ie.current)
+          r !== tokenRef.current)
         )
           return;
-        w.current.ttsEnabled &&
-          Ee(e).includes(t) &&
-          (await dr(s, { pitch: i.pitch, rate: i.rate, voiceURI: i.voiceURI }));
+        settingsRef.current.ttsEnabled &&
+          memberIds(e).includes(t) &&
+          (await speakBrowser(s, {
+            pitch: i.pitch,
+            rate: i.rate,
+            voiceURI: i.voiceURI,
+          }));
       } finally {
-        v((t) => (t?.convId === e ? null : t)), r === ie.current && be(e);
+        setTyping((t) => (t?.convId === e ? null : t)),
+          r === tokenRef.current && scheduleBanter(e);
       }
     }
   }
-  async function Se(e, t, n) {
+  async function send(e, t, n) {
     let r = t.trim();
     if (!r && !n) return;
-    he();
-    let i = ie.current,
+    interrupt();
+    let i = tokenRef.current,
       a = Date.now();
-    await ve({
-      id: Pe(`m`),
+    await putMessage({
+      id: makeId(`m`),
       conversationId: e,
       sender: `user`,
-      versions: [{ text: r || `Sent a photo.`, createdAt: a }],
+      versions: [
+        {
+          text: r || `Sent a photo.`,
+          createdAt: a,
+        },
+      ],
       versionIndex: 0,
       createdAt: a,
       image: n,
     });
-    let o = E.current.find((t) => t.id === e);
+    let o = conversationsRef.current.find((t) => t.id === e);
     if (!o) return;
     let s = o.characterIds
-      .map((e) => T.current.find((t) => t.id === e))
+      .map((e) => charactersRef.current.find((t) => t.id === e))
       .filter((e) => !!e)
-      .filter((e) => Xn(r, e.name))
+      .filter((e) => mentions(r, e.name))
       .slice(0, 3)
       .map((e) => e.id);
     if (!s.length) {
       if (o.characterIds.length === 1) s = [...o.characterIds];
       else {
-        let t = [...ye(e)].reverse().find((e) => e.sender === `character`),
+        let t = [...recentHistory(e)]
+            .reverse()
+            .find((e) => e.sender === `character`),
           n = o.characterIds.filter((e) => e !== t?.characterId),
           r = n[Math.floor(Math.random() * n.length)] ?? o.characterIds[0];
         r && (s = [r]);
       }
     }
     for (let t of s) {
-      if (i !== ie.current) return;
-      await xe(e, t, { mode: `reply`, token: i });
+      if (i !== tokenRef.current) return;
+      await generateFor(e, t, {
+        mode: `reply`,
+        token: i,
+      });
     }
   }
-  async function O(e) {
-    let t = D.current.find((t) => t.id === e);
+  async function regenerate(e) {
+    let t = messagesRef.current.find((t) => t.id === e);
     if (!t || t.sender !== `character` || !t.characterId) return;
-    let n = T.current.find((e) => e.id === t.characterId);
+    let n = charactersRef.current.find((e) => e.id === t.characterId);
     if (!n) return;
-    he();
-    let r = ie.current;
-    v({ convId: t.conversationId, name: n.name, attempt: 1 });
+    interrupt();
+    let r = tokenRef.current;
+    setTyping({
+      convId: t.conversationId,
+      name: n.name,
+      attempt: 1,
+    });
     try {
-      let e = ye(t.conversationId, t.createdAt),
-        i = Gt(),
+      let e = recentHistory(t.conversationId, t.createdAt),
+        i = makeRegenPlan(),
         a = t.versions.map((e) => e.text),
-        o = await Dn({
-          settings: w.current,
+        o = await generateReply({
+          settings: settingsRef.current,
           character: n,
-          characters: T.current,
-          userName: w.current.displayName || `You`,
+          characters: charactersRef.current,
+          userName: settingsRef.current.displayName || `You`,
           history: e,
           mode: `regen`,
           priorVersions: a,
           regen: i,
-          ...A(t.conversationId),
+          ...removalContext(t.conversationId),
           onModels: (e, t) => {
-            let n = { ...w.current.keyStatus };
+            let n = {
+              ...settingsRef.current.keyStatus,
+            };
             for (let e of t) n[e] = `invalid`;
-            le({ ...w.current, models: e, keyStatus: n });
+            commitSettings({
+              ...settingsRef.current,
+              models: e,
+              keyStatus: n,
+            });
           },
         }).catch(() => ({
-          text: Bt(n, e, `regen`, i),
+          text: demoReply(n, e, `regen`, i),
           attempts: 1,
           demo: !0,
           modelId: void 0,
         }));
-      if (r !== ie.current) return;
-      let s = await De(t.conversationId, o.text);
+      if (r !== tokenRef.current) return;
+      let s = await applyRemoveTags(t.conversationId, o.text);
       if (!s) return;
-      await ve(
-        Ot(t, {
+      await putMessage(
+        withNewVersion(t, {
           text: s,
           createdAt: Date.now(),
           attempt: o.attempts,
@@ -3641,54 +4329,74 @@ function _r({ children: e }) {
           modelId: o.modelId,
         }),
       ),
-        r === ie.current &&
-          w.current.ttsEnabled &&
-          Ee(t.conversationId).includes(n.id) &&
-          (await dr(s, { pitch: n.pitch, rate: n.rate, voiceURI: n.voiceURI })),
-        r === ie.current && be(t.conversationId);
+        r === tokenRef.current &&
+          settingsRef.current.ttsEnabled &&
+          memberIds(t.conversationId).includes(n.id) &&
+          (await speakBrowser(s, {
+            pitch: n.pitch,
+            rate: n.rate,
+            voiceURI: n.voiceURI,
+          })),
+        r === tokenRef.current && scheduleBanter(t.conversationId);
     } finally {
-      v(null);
+      setTyping(null);
     }
   }
-  async function k(e, t) {
-    let n = D.current.find((t) => t.id === e);
+  async function editMessage(e, t) {
+    let n = messagesRef.current.find((t) => t.id === e);
     if (!n) return;
     let r = n.versions.map((e, r) =>
-      r === n.versionIndex ? { ...e, text: t, edited: !0 } : e,
+      r === n.versionIndex
+        ? {
+            ...e,
+            text: t,
+            edited: !0,
+          }
+        : e,
     );
-    await ve({ ...n, versions: r });
+    await putMessage({
+      ...n,
+      versions: r,
+    });
   }
-  async function Ce(e, t) {
-    let n = D.current.find((t) => t.id === e);
+  async function redirect(e, t) {
+    let n = messagesRef.current.find((t) => t.id === e);
     if (!n?.characterId) return;
-    let r = T.current.find((e) => e.id === n.characterId);
+    let r = charactersRef.current.find((e) => e.id === n.characterId);
     if (!r) return;
-    he();
-    let i = ie.current;
-    v({ convId: n.conversationId, name: r.name });
+    interrupt();
+    let i = tokenRef.current;
+    setTyping({
+      convId: n.conversationId,
+      name: r.name,
+    });
     try {
-      let e = ye(n.conversationId, n.createdAt),
-        a = await Dn({
-          settings: w.current,
+      let e = recentHistory(n.conversationId, n.createdAt),
+        a = await generateReply({
+          settings: settingsRef.current,
           character: r,
-          characters: T.current,
-          userName: w.current.displayName || `You`,
+          characters: charactersRef.current,
+          userName: settingsRef.current.displayName || `You`,
           history: e,
           mode: `redirect`,
           redirectNote: t,
-          ...A(n.conversationId),
-          onModels: (e) => le({ ...w.current, models: e }),
+          ...removalContext(n.conversationId),
+          onModels: (e) =>
+            commitSettings({
+              ...settingsRef.current,
+              models: e,
+            }),
         }).catch(() => ({
-          text: Bt(r, e, `redirect`),
+          text: demoReply(r, e, `redirect`),
           attempts: 1,
           demo: !0,
           modelId: void 0,
         }));
-      if (i !== ie.current) return;
-      let o = await De(n.conversationId, a.text);
+      if (i !== tokenRef.current) return;
+      let o = await applyRemoveTags(n.conversationId, a.text);
       if (!o) return;
-      await ve(
-        Ot(n, {
+      await putMessage(
+        withNewVersion(n, {
           text: o,
           createdAt: Date.now(),
           attempt: a.attempts,
@@ -3697,135 +4405,172 @@ function _r({ children: e }) {
           modelId: a.modelId,
         }),
       ),
-        w.current.ttsEnabled &&
-          Ee(n.conversationId).includes(r.id) &&
-          (await dr(o, { pitch: r.pitch, rate: r.rate, voiceURI: r.voiceURI }));
+        settingsRef.current.ttsEnabled &&
+          memberIds(n.conversationId).includes(r.id) &&
+          (await speakBrowser(o, {
+            pitch: r.pitch,
+            rate: r.rate,
+            voiceURI: r.voiceURI,
+          }));
     } finally {
-      v(null);
+      setTyping(null);
     }
   }
-  async function we(e) {
-    let t = D.current.find((t) => t.id === e);
+  async function deleteMessage(e) {
+    let t = messagesRef.current.find((t) => t.id === e);
     if (!t) return;
-    await (await ut()).delete(`messages`, e);
-    let n = D.current.filter((t) => t.id !== e);
-    de(n);
-    let r = E.current.find((e) => e.id === t.conversationId);
+    await (await getDb()).delete(`messages`, e);
+    let n = messagesRef.current.filter((t) => t.id !== e);
+    setMessages(n);
+    let r = conversationsRef.current.find((e) => e.id === t.conversationId);
     if (!r) return;
     let i = n
       .filter((e) => e.conversationId === r.id)
       .sort((e, t) => e.createdAt - t.createdAt)
       .at(-1);
-    await _e({
+    await putConversation({
       ...r,
-      preview: i ? N(i) : ``,
+      preview: i ? messageText(i) : ``,
       updatedAt: i?.createdAt ?? r.updatedAt,
     });
   }
-  async function Te(e) {
-    let t = E.current.find((t) => t.id === e);
+  async function clearChat(e) {
+    let t = conversationsRef.current.find((t) => t.id === e);
     if (!t) return;
-    let n = await ut(),
-      r = D.current.filter((t) => t.conversationId === e);
+    let n = await getDb(),
+      r = messagesRef.current.filter((t) => t.conversationId === e);
     for (let e of r) await n.delete(`messages`, e.id);
-    de(D.current.filter((t) => t.conversationId !== e));
+    setMessages(messagesRef.current.filter((t) => t.conversationId !== e));
     let i =
       t.characterIds.length === 1
-        ? T.current.find((e) => e.id === t.characterIds[0])
+        ? charactersRef.current.find((e) => e.id === t.characterIds[0])
         : void 0;
     if (i?.greeting) {
       let t = Date.now();
-      await ve({
-        id: Pe(`m`),
+      await putMessage({
+        id: makeId(`m`),
         conversationId: e,
         sender: `character`,
         characterId: i.id,
-        versions: [{ text: i.greeting, createdAt: t }],
+        versions: [
+          {
+            text: i.greeting,
+            createdAt: t,
+          },
+        ],
         versionIndex: 0,
         createdAt: t,
       });
-    } else await _e({ ...t, preview: ``, updatedAt: Date.now() });
+    } else
+      await putConversation({
+        ...t,
+        preview: ``,
+        updatedAt: Date.now(),
+      });
   }
-  function Ee(e) {
-    return E.current.find((t) => t.id === e)?.characterIds ?? [];
+  function memberIds(e) {
+    return conversationsRef.current.find((t) => t.id === e)?.characterIds ?? [];
   }
-  function A(e) {
-    let t = Ee(e);
+  function removalContext(e) {
+    let t = memberIds(e);
     return {
-      autoRemove: w.current.autoRemoveCharacters !== !1,
+      autoRemove: settingsRef.current.autoRemoveCharacters !== !1,
       participants: t
-        .map((e) => T.current.find((t) => t.id === e))
+        .map((e) => charactersRef.current.find((t) => t.id === e))
         .filter((e) => !!e),
     };
   }
-  async function j(e, t, n) {
-    let r = E.current.find((t) => t.id === e);
+  async function removeMember(e, t, n) {
+    let r = conversationsRef.current.find((t) => t.id === e);
     if (!r || r.characterIds.length <= 1 || !r.characterIds.includes(t)) return;
-    await _e({ ...r, characterIds: r.characterIds.filter((e) => e !== t) });
+    await putConversation({
+      ...r,
+      characterIds: r.characterIds.filter((e) => e !== t),
+    });
     let i = Date.now();
-    await ve({
-      id: Pe(`m`),
+    await putMessage({
+      id: makeId(`m`),
       conversationId: e,
       sender: `system`,
-      versions: [{ text: n, createdAt: i }],
+      versions: [
+        {
+          text: n,
+          createdAt: i,
+        },
+      ],
       versionIndex: 0,
       createdAt: i,
     });
   }
-  async function De(e, t) {
-    let n = Zt(t);
-    if (w.current.autoRemoveCharacters !== !1) {
-      let t = A(e).participants.map((e) => ({ id: e.id, name: e.name })),
-        r = en($t(n.tags, t), Ee(e));
-      for (let t of r) await j(e, t.id, tn(t.name, t.reason));
+  async function applyRemoveTags(e, t) {
+    let n = extractRemoveTags(t);
+    if (settingsRef.current.autoRemoveCharacters !== !1) {
+      let t = removalContext(e).participants.map((e) => ({
+          id: e.id,
+          name: e.name,
+        })),
+        r = limitRemovals(confirmedRemovals(n.tags, t), memberIds(e));
+      for (let t of r)
+        await removeMember(e, t.id, removalLine(t.name, t.reason));
     }
     return n.text;
   }
-  async function Oe(e, t) {
-    let n = T.current.find((e) => e.id === t);
-    n && (await j(e, t, tn(n.name, null)));
+  async function removeParticipant(e, t) {
+    let n = charactersRef.current.find((e) => e.id === t);
+    n && (await removeMember(e, t, removalLine(n.name, null)));
   }
-  async function ke(e) {
-    let t = D.current.find((t) => t.id === e);
+  async function reread(e) {
+    let t = messagesRef.current.find((t) => t.id === e);
     if (
       !t ||
       t.sender === `system` ||
-      (t.characterId && !Ee(t.conversationId).includes(t.characterId))
+      (t.characterId && !memberIds(t.conversationId).includes(t.characterId))
     )
       return;
-    let n = T.current.find((e) => e.id === t.characterId);
-    await dr(N(t), {
+    let n = charactersRef.current.find((e) => e.id === t.characterId);
+    await speakBrowser(messageText(t), {
       pitch: n?.pitch ?? 1,
       rate: n?.rate ?? 1,
       voiceURI: n?.voiceURI ?? ``,
     });
   }
-  function Ae(e, t) {
-    let n = D.current.find((t) => t.id === e);
+  function pageMessage(e, t) {
+    let n = messagesRef.current.find((t) => t.id === e);
     if (!n) return;
     let r = Math.min(n.versions.length - 1, Math.max(0, n.versionIndex + t)),
-      i = { ...n, versionIndex: r };
-    de(D.current.map((t) => (t.id === e ? i : t))),
-      ut().then((e) => e.put(`messages`, i));
+      i = {
+        ...n,
+        versionIndex: r,
+      };
+    setMessages(messagesRef.current.map((t) => (t.id === e ? i : t))),
+      getDb().then((e) => e.put(`messages`, i));
   }
-  async function je(e, t) {
-    let n = E.current.find((t) => t.id === e);
-    n && (await _e({ ...n, title: t }));
+  async function renameConversation(e, t) {
+    let n = conversationsRef.current.find((t) => t.id === e);
+    n &&
+      (await putConversation({
+        ...n,
+        title: t,
+      }));
   }
-  async function Me(e, t = ``) {
+  async function startChat(e, t = ``) {
     if (e.length === 1) {
-      let t = E.current.find(
+      let t = conversationsRef.current.find(
         (t) => t.characterIds.length === 1 && t.characterIds[0] === e[0],
       );
       if (t) {
-        pe({ name: `chat`, id: t.id, tab: `chat` });
+        go({
+          name: `chat`,
+          id: t.id,
+          tab: `chat`,
+        });
         return;
       }
     }
-    let n = Pe(`c`),
+    let n = makeId(`c`),
       r = Date.now();
     if (
-      (await _e({
+      (await putConversation({
         id: n,
         title: t,
         characterIds: e,
@@ -3835,55 +4580,72 @@ function _r({ children: e }) {
       }),
       e.length === 1)
     ) {
-      let t = T.current.find((t) => t.id === e[0]);
+      let t = charactersRef.current.find((t) => t.id === e[0]);
       t &&
-        (await ve({
-          id: Pe(`m`),
+        (await putMessage({
+          id: makeId(`m`),
           conversationId: n,
           sender: `character`,
           characterId: t.id,
-          versions: [{ text: t.greeting, createdAt: r }],
+          versions: [
+            {
+              text: t.greeting,
+              createdAt: r,
+            },
+          ],
           versionIndex: 0,
           createdAt: r,
         }));
     }
-    pe({ name: `chat`, id: n, tab: `chat` });
+    go({
+      name: `chat`,
+      id: n,
+      tab: `chat`,
+    });
   }
-  async function Fe(e, t = !1) {
-    let n = t ? Ie(e.name) : e.id;
-    await ge({ ...e, id: n, premade: !t && e.premade }),
-      pe({ name: `contacts` });
+  async function saveCharacter(e, t = !1) {
+    let n = t ? uniqueCharacterId(e.name) : e.id;
+    await putCharacter({
+      ...e,
+      id: n,
+      premade: !t && e.premade,
+    }),
+      go({
+        name: `contacts`,
+      });
   }
-  function Ie(e) {
-    let t = Ne(e);
+  function uniqueCharacterId(e) {
+    let t = slugify(e);
     return (
-      T.current.some((e) => e.id === t) && (t = `${t}-${Pe(`x`).slice(-4)}`), t
+      charactersRef.current.some((e) => e.id === t) &&
+        (t = `${t}-${makeId(`x`).slice(-4)}`),
+      t
     );
   }
-  async function Le(e) {
-    await (await ut()).delete(`characters`, e);
-    let t = T.current.filter((t) => t.id !== e);
-    (T.current = t), n(t);
+  async function deleteCharacter(e) {
+    await (await getDb()).delete(`characters`, e);
+    let t = charactersRef.current.filter((t) => t.id !== e);
+    (charactersRef.current = t), setCharactersState(t);
   }
-  async function Re(e) {
-    let t = ct.find((t) => t.id === e);
-    t && (await ge(t));
+  async function resetCharacter(e) {
+    let t = PREMADES.find((t) => t.id === e);
+    t && (await putCharacter(t));
   }
-  async function ze() {
-    let e = await ut();
-    for (let t of ct) await e.put(`characters`, t);
-    let t = T.current.filter(
-        (e) => !e.premade && !ct.some((t) => t.id === e.id),
+  async function restorePremades() {
+    let e = await getDb();
+    for (let t of PREMADES) await e.put(`characters`, t);
+    let t = charactersRef.current.filter(
+        (e) => !e.premade && !PREMADES.some((t) => t.id === e.id),
       ),
-      r = [...ct, ...t];
-    (T.current = r), n(r);
+      r = [...PREMADES, ...t];
+    (charactersRef.current = r), setCharactersState(r);
   }
-  async function Be(e) {
-    let t = Vt(e);
-    if (!hn(w.current)) return t;
+  async function draftFromPrompt(e) {
+    let t = draftFromText(e);
+    if (!hasUsableModel(settingsRef.current)) return t;
     try {
-      let n = await On(
-          w.current,
+      let n = await completeOnce(
+          settingsRef.current,
           `Return only JSON with keys name, gender, greeting, description, persona. gender is one of female, male, nonbinary, creature, object.`,
           e,
           500,
@@ -3903,90 +4665,135 @@ function _r({ children: e }) {
       return t;
     }
   }
-  async function Ve(e, t) {
-    let n = E.current.find((t) => t.id === e);
+  async function addCharacters(e, t) {
+    let n = conversationsRef.current.find((t) => t.id === e);
     if (!n) return;
     let r = [...n.characterIds];
     for (let e of t) r.includes(e) || r.push(e);
-    await _e({ ...n, characterIds: r }), be(e);
+    await putConversation({
+      ...n,
+      characterIds: r,
+    }),
+      scheduleBanter(e);
   }
-  async function He(e, t) {
-    let n = Math.min(12, Math.max(1, w.current.imagesPerRequest || 1));
+  async function snapPhotos(e, t) {
+    let n = Math.min(
+      12,
+      Math.max(1, settingsRef.current.imagesPerRequest || 1),
+    );
     await Promise.all(
-      Array.from({ length: n }, async (n, r) => {
-        let i = await qn(w.current, t, r),
-          a = {
-            id: Pe(`img`),
-            conversationId: e,
-            prompt: t,
-            dataUrl: i.url,
-            createdAt: Date.now(),
-            demo: i.demo,
-            provider: i.provider,
-          };
-        await (await ut()).put(`images`, a), c((e) => [...e, a]);
-      }),
+      Array.from(
+        {
+          length: n,
+        },
+        async (n, r) => {
+          let i = await generateImage(settingsRef.current, t, r),
+            a = {
+              id: makeId(`img`),
+              conversationId: e,
+              prompt: t,
+              dataUrl: i.url,
+              createdAt: Date.now(),
+              demo: i.demo,
+              provider: i.provider,
+            };
+          await (await getDb()).put(`images`, a), setImages((e) => [...e, a]);
+        },
+      ),
     );
   }
-  async function Ue(e) {
-    await (await ut()).delete(`images`, e),
-      c((t) => t.filter((t) => t.id !== e));
+  async function deleteImage(e) {
+    await (await getDb()).delete(`images`, e),
+      setImages((t) => t.filter((t) => t.id !== e));
   }
-  async function We(e) {
-    let t = await kn(e, w.current.keys[e] ?? ``, w.current.proxyBase);
-    le({ ...w.current, keyStatus: { ...w.current.keyStatus, [e]: t } });
+  async function validateKey(e) {
+    let t = await checkKey(
+      e,
+      settingsRef.current.keys[e] ?? ``,
+      settingsRef.current.proxyBase,
+    );
+    commitSettings({
+      ...settingsRef.current,
+      keyStatus: {
+        ...settingsRef.current.keyStatus,
+        [e]: t,
+      },
+    });
   }
-  async function Ge() {
-    let e = await An(w.current);
-    return le({ ...w.current, models: e.models }), e.message;
+  async function testConnection() {
+    let e = await runConnectionTest(settingsRef.current);
+    return (
+      commitSettings({
+        ...settingsRef.current,
+        models: e.models,
+      }),
+      e.message
+    );
   }
-  function Ke() {
-    se.current?.(), (se.current = null), b(!1);
+  function stopListen() {
+    stopListenRef.current?.(), (stopListenRef.current = null), setListening(!1);
   }
-  function qe(e) {
-    Ke(),
-      or()
-        ? (se.current = sr({
+  function startListen(e) {
+    stopListen(),
+      hasSpeechRecognition()
+        ? (stopListenRef.current = startListening({
             continuous: e,
-            onStart: () => b(!0),
-            onEnd: () => b(!1),
+            onStart: () => setListening(!0),
+            onEnd: () => setListening(!1),
             onFinal: (e) => {
-              he();
-              let t = fe();
-              t && Se(t, e);
+              interrupt();
+              let t = currentChatId();
+              t && send(t, e);
             },
           }))
-        : te(`This browser does not expose the Web Speech API.`);
+        : setNotice(`This browser does not expose the Web Speech API.`);
   }
-  function Je() {
-    y
-      ? (Ke(), le({ ...w.current, sttEnabled: !1 }))
-      : (le({ ...w.current, sttEnabled: !0 }),
-        qe(w.current.sttMode === `always`));
+  function toggleListen() {
+    listening
+      ? (stopListen(),
+        commitSettings({
+          ...settingsRef.current,
+          sttEnabled: !1,
+        }))
+      : (commitSettings({
+          ...settingsRef.current,
+          sttEnabled: !0,
+        }),
+        startListen(settingsRef.current.sttMode === `always`));
   }
-  function Ye() {
-    x
-      ? (ee(!1), Ke(), fr())
-      : (ee(!0),
-        le({ ...w.current, sttEnabled: !0, sttMode: `always`, ttsEnabled: !0 }),
-        qe(!0));
+  function toggleVoiceSession() {
+    voiceSession
+      ? (setVoiceSession(!1), stopListen(), stopSpeaking())
+      : (setVoiceSession(!0),
+        commitSettings({
+          ...settingsRef.current,
+          sttEnabled: !0,
+          sttMode: `always`,
+          ttsEnabled: !0,
+        }),
+        startListen(!0));
   }
-  function Xe(e) {
-    let t = E.current.find((t) => t.id === e);
-    t && t.unread !== 0 && _e({ ...t, unread: 0 });
+  function markRead(e) {
+    let t = conversationsRef.current.find((t) => t.id === e);
+    t &&
+      t.unread !== 0 &&
+      putConversation({
+        ...t,
+        unread: 0,
+      });
   }
-  (0, l.useEffect)(() => {
-    let e = () => ne($n(window.location.hash));
+  useEffect(() => {
+    let e = () => setRoute(parseRoute(window.location.hash));
     return (
       window.addEventListener(`hashchange`, e),
       window.location.hash || window.location.replace(`#/list`),
       () => window.removeEventListener(`hashchange`, e)
     );
   }, []),
-    (0, l.useEffect)(() => {
+    useEffect(() => {
       let e = !1;
       return (
-        ut().then(async (t) => {
+        getDb().then(async (t) => {
           let [r, i, a, o] = await Promise.all([
             t.getAll(`characters`),
             t.getAll(`conversations`),
@@ -3994,26 +4801,26 @@ function _r({ children: e }) {
             t.getAll(`images`),
           ]);
           e ||
-            ((T.current = r),
-            n(r),
-            ue(i.sort((e, t) => t.updatedAt - e.updatedAt)),
-            de(a),
-            c(o),
-            m(!0));
+            ((charactersRef.current = r),
+            setCharactersState(r),
+            setConversations(i.sort((e, t) => t.updatedAt - e.updatedAt)),
+            setMessages(a),
+            setImages(o),
+            setReady(!0));
         }),
         () => {
           e = !0;
         }
       );
     }, []),
-    (0, l.useEffect)(() => {
-      if (!p) return;
+    useEffect(() => {
+      if (!ready) return;
       let e = !1,
         t = 0,
         n = () => {
           t = window.setTimeout(
             () => {
-              oe.current().finally(() => {
+              textMeRef.current().finally(() => {
                 e || n();
               });
             },
@@ -4026,94 +4833,110 @@ function _r({ children: e }) {
           (e = !0), window.clearTimeout(t);
         }
       );
-    }, [p]),
-    (oe.current = async function () {
-      let e = fe(),
-        t = new Set(E.current.find((t) => t.id === e)?.characterIds ?? []),
-        n = T.current.filter((e) => e.textMe && !t.has(e.id));
+    }, [ready]),
+    (textMeRef.current = async function () {
+      let e = currentChatId(),
+        t = new Set(
+          conversationsRef.current.find((t) => t.id === e)?.characterIds ?? [],
+        ),
+        n = charactersRef.current.filter((e) => e.textMe && !t.has(e.id));
       if (!n.length) return;
       let r = n[Math.floor(Math.random() * n.length)];
       if (!r) return;
-      let i = E.current.find(
+      let i = conversationsRef.current.find(
         (e) => e.characterIds.length === 1 && e.characterIds[0] === r.id,
       );
       if (
         (i ||
           ((i = {
-            id: Pe(`c`),
+            id: makeId(`c`),
             title: ``,
             characterIds: [r.id],
             updatedAt: Date.now(),
             unread: 0,
             preview: ``,
           }),
-          await _e(i)),
-        fe() === i.id)
+          await putConversation(i)),
+        currentChatId() === i.id)
       )
         return;
-      await xe(i.id, r.id, { mode: `spontaneous` });
-      let a = ye(i.id).at(-1);
-      g({ text: `${r.name} texted you`, convId: i.id }),
+      await generateFor(i.id, r.id, {
+        mode: `spontaneous`,
+      });
+      let a = recentHistory(i.id).at(-1);
+      setBanner({
+        text: `${r.name} texted you`,
+        convId: i.id,
+      }),
         typeof Notification < `u` &&
           Notification.permission === `granted` &&
-          new Notification(r.name, { body: a ? N(a) : r.greeting });
+          new Notification(r.name, {
+            body: a ? messageText(a) : r.greeting,
+          });
     });
-  let Ze = {
-    ready: p,
-    route: C,
-    characters: t,
-    conversations: r,
-    messages: a,
-    images: s,
-    settings: u,
-    banner: h,
-    typing: _,
-    listening: y,
-    voiceSession: x,
-    notice: S,
-    go: pe,
-    back: me,
-    dismissBanner: () => g(null),
-    dismissNotice: () => te(null),
-    updateSettings: (e) => le({ ...w.current, ...e }),
-    send: Se,
-    regenerate: O,
-    editMessage: k,
-    redirect: Ce,
-    deleteMessage: we,
-    clearChat: Te,
-    reread: ke,
-    pageMessage: Ae,
-    renameConversation: je,
-    addCharacters: Ve,
-    removeParticipant: Oe,
-    startChat: Me,
-    saveCharacter: Fe,
-    deleteCharacter: Le,
-    resetCharacter: Re,
-    restorePremades: ze,
-    draftFromPrompt: Be,
-    snapPhotos: He,
-    unlockSpeech: lr,
-    deleteImage: Ue,
-    validateKey: We,
-    testConnection: Ge,
-    toggleVoiceSession: Ye,
-    toggleListen: Je,
+  let value = {
+    ready: ready,
+    route: route,
+    characters: characters,
+    conversations: conversations,
+    messages: messages,
+    images: images,
+    settings: settings,
+    banner: banner,
+    typing: typing,
+    listening: listening,
+    voiceSession: voiceSession,
+    notice: notice,
+    go: go,
+    back: back,
+    dismissBanner: () => setBanner(null),
+    dismissNotice: () => setNotice(null),
+    updateSettings: (e) =>
+      commitSettings({
+        ...settingsRef.current,
+        ...e,
+      }),
+    send: send,
+    regenerate: regenerate,
+    editMessage: editMessage,
+    redirect: redirect,
+    deleteMessage: deleteMessage,
+    clearChat: clearChat,
+    reread: reread,
+    pageMessage: pageMessage,
+    renameConversation: renameConversation,
+    addCharacters: addCharacters,
+    removeParticipant: removeParticipant,
+    startChat: startChat,
+    saveCharacter: saveCharacter,
+    deleteCharacter: deleteCharacter,
+    resetCharacter: resetCharacter,
+    restorePremades: restorePremades,
+    draftFromPrompt: draftFromPrompt,
+    snapPhotos: snapPhotos,
+    unlockSpeech: unlockSpeech,
+    deleteImage: deleteImage,
+    validateKey: validateKey,
+    testConnection: testConnection,
+    toggleVoiceSession: toggleVoiceSession,
+    toggleListen: toggleListen,
     noteTyping: () => {
-      ce.current.cancel(),
-        window.clearTimeout(ae.current),
-        (ae.current = window.setTimeout(() => {
-          let e = fe();
-          e && be(e);
+      banterTimer.current.cancel(),
+        window.clearTimeout(typingTimerRef.current),
+        (typingTimerRef.current = window.setTimeout(() => {
+          let e = currentChatId();
+          e && scheduleBanter(e);
         }, 8e3));
     },
-    markRead: Xe,
-    attachImage: jn,
+    markRead: markRead,
+    attachImage: fileToDataUrl,
   };
-  return (0, f.jsx)(hr.Provider, { value: Ze, children: e });
+  return jsx(AppContext.Provider, {
+    value: value,
+    children: e,
+  });
 }
-var vr = [
+var EMOJIS = [
   `😀`,
   `😁`,
   `😂`,
@@ -4139,42 +4962,50 @@ var vr = [
   `📚`,
   `🎧`,
 ];
-function yr({ id: e, tab: t }) {
-  let n = gr(),
+function ChatScreen({ id: e, tab: t }) {
+  let n = useApp(),
     r = n.conversations.find((t) => t.id === e),
     i = (r?.characterIds ?? [])
       .map((e) => n.characters.find((t) => t.id === e))
       .filter((e) => !!e),
     a = i.map((e) => e?.name ?? `Someone`),
-    o = ze(r?.title ?? ``, a),
+    o = conversationTitle(r?.title ?? ``, a),
     s = n.messages
       .filter((t) => t.conversationId === e)
       .sort((e, t) => e.createdAt - t.createdAt),
-    c = (0, l.useRef)(null);
+    c = useRef(null);
   if (
-    ((0, l.useEffect)(() => {
-      n.markRead(e), c.current?.scrollIntoView({ block: `end` });
+    (useEffect(() => {
+      n.markRead(e),
+        c.current?.scrollIntoView({
+          block: `end`,
+        });
     }, [e, s.length, n.typing, t]),
     !r)
   )
-    return (0, f.jsxs)(`div`, {
+    return jsxs(`div`, {
       className: `screen`,
       children: [
-        (0, f.jsxs)(`header`, {
+        jsxs(`header`, {
           className: `topbar`,
           children: [
-            (0, f.jsx)(`button`, {
+            jsx(`button`, {
               className: `icon-btn`,
               "aria-label": `Back`,
               onClick: n.back,
-              children: (0, f.jsx)(m, {}),
+              children: jsx(IconBack, {}),
             }),
-            (0, f.jsx)(`h1`, { className: `title`, children: `Chat` }),
+            jsx(`h1`, {
+              className: `title`,
+              children: `Chat`,
+            }),
           ],
         }),
-        (0, f.jsx)(`div`, {
+        jsx(`div`, {
           className: `empty`,
-          children: (0, f.jsx)(`p`, { children: `This conversation is gone.` }),
+          children: jsx(`p`, {
+            children: `This conversation is gone.`,
+          }),
         }),
       ],
     });
@@ -4182,21 +5013,21 @@ function yr({ id: e, tab: t }) {
     r.characterIds.length > 1
       ? `Texting with ${o} (RCS)`
       : `Texting with ${o} (SMS/MMS)`;
-  return (0, f.jsxs)(`div`, {
+  return jsxs(`div`, {
     className: `screen chat-screen`,
     "data-testid": `chat-screen`,
     children: [
-      (0, f.jsxs)(`header`, {
+      jsxs(`header`, {
         className: `topbar chat-top`,
         children: [
-          (0, f.jsx)(`button`, {
+          jsx(`button`, {
             className: `icon-btn`,
             "aria-label": `Back`,
             onClick: n.back,
-            children: (0, f.jsx)(m, {}),
+            children: jsx(IconBack, {}),
           }),
           i[0] &&
-            (0, f.jsx)(Dt, {
+            jsx(Avatar, {
               press: `view`,
               testId: `chat-avatar`,
               id: i[0].id,
@@ -4207,19 +5038,26 @@ function yr({ id: e, tab: t }) {
               override: i[0].avatarOverride,
               size: 40,
             }),
-          (0, f.jsx)(`button`, {
+          jsx(`button`, {
             className: `who`,
             onClick: () =>
-              i.length === 1 && i[0] && n.go({ name: `edit`, id: i[0].id }),
-            children: (0, f.jsx)(`strong`, { children: o }),
+              i.length === 1 &&
+              i[0] &&
+              n.go({
+                name: `edit`,
+                id: i[0].id,
+              }),
+            children: jsx(`strong`, {
+              children: o,
+            }),
           }),
-          (0, f.jsx)(`button`, {
+          jsx(`button`, {
             className: `icon-btn ${n.voiceSession ? `on` : ``}`,
             "aria-label": `Voice session`,
             onClick: n.toggleVoiceSession,
-            children: (0, f.jsx)(h, {}),
+            children: jsx(IconVoice, {}),
           }),
-          (0, f.jsx)(Cr, {
+          jsx(ChatMenu, {
             conversationId: e,
             title: r.title || o,
             tab: t,
@@ -4227,34 +5065,51 @@ function yr({ id: e, tab: t }) {
           }),
         ],
       }),
-      (0, f.jsxs)(`div`, {
+      jsxs(`div`, {
         className: `tabs`,
         children: [
-          (0, f.jsx)(`button`, {
+          jsx(`button`, {
             className: t === `chat` ? `on` : ``,
-            onClick: () => n.go({ name: `chat`, id: e, tab: `chat` }),
+            onClick: () =>
+              n.go({
+                name: `chat`,
+                id: e,
+                tab: `chat`,
+              }),
             children: `Chat`,
           }),
-          (0, f.jsx)(`button`, {
+          jsx(`button`, {
             className: t === `story` ? `on` : ``,
-            onClick: () => n.go({ name: `chat`, id: e, tab: `story` }),
+            onClick: () =>
+              n.go({
+                name: `chat`,
+                id: e,
+                tab: `story`,
+              }),
             children: `Storybook`,
           }),
         ],
       }),
       t === `story`
-        ? (0, f.jsx)(wr, { id: e, names: a, messages: s })
-        : (0, f.jsxs)(f.Fragment, {
+        ? jsx(Storybook, {
+            id: e,
+            names: a,
+            messages: s,
+          })
+        : jsxs(Fragment, {
             children: [
-              (0, f.jsxs)(`div`, {
+              jsxs(`div`, {
                 className: `sheet`,
                 children: [
                   s[0] &&
-                    (0, f.jsx)(`div`, {
+                    jsx(`div`, {
                       className: `day`,
-                      children: Ie(s[0].createdAt),
+                      children: formatDayStamp(s[0].createdAt),
                     }),
-                  (0, f.jsx)(`div`, { className: `sub`, children: u }),
+                  jsx(`div`, {
+                    className: `sub`,
+                    children: u,
+                  }),
                   s.map((e, t) => {
                     let i = s[t - 1],
                       a =
@@ -4263,39 +5118,39 @@ function yr({ id: e, tab: t }) {
                           new Date(e.createdAt).toDateString(),
                       o = n.characters.find((t) => t.id === e.characterId);
                     return e.sender === `system`
-                      ? (0, f.jsxs)(
+                      ? jsxs(
                           `div`,
                           {
                             children: [
                               a &&
-                                (0, f.jsx)(`div`, {
+                                jsx(`div`, {
                                   className: `day`,
-                                  children: Ie(e.createdAt),
+                                  children: formatDayStamp(e.createdAt),
                                 }),
-                              (0, f.jsx)(`div`, {
+                              jsx(`div`, {
                                 className: `system-line`,
                                 "data-testid": `system-line`,
-                                children: N(e),
+                                children: messageText(e),
                               }),
                             ],
                           },
                           e.id,
                         )
-                      : (0, f.jsxs)(
+                      : jsxs(
                           `div`,
                           {
                             children: [
                               a &&
-                                (0, f.jsx)(`div`, {
+                                jsx(`div`, {
                                   className: `day`,
-                                  children: Ie(e.createdAt),
+                                  children: formatDayStamp(e.createdAt),
                                 }),
-                              (0, f.jsxs)(`div`, {
+                              jsxs(`div`, {
                                 className: `msg-row ${e.sender === `user` ? `mine` : ``}`,
                                 children: [
                                   e.sender === `character` &&
                                     o &&
-                                    (0, f.jsx)(Dt, {
+                                    jsx(Avatar, {
                                       press: `view`,
                                       testId: `thread-avatar`,
                                       id: o.id,
@@ -4306,7 +5161,7 @@ function yr({ id: e, tab: t }) {
                                       override: o.avatarOverride,
                                       size: 28,
                                     }),
-                                  (0, f.jsx)(Sr, {
+                                  jsx(MessageBubble, {
                                     message: e,
                                     mine: e.sender === `user`,
                                     speaker: o?.name,
@@ -4323,35 +5178,44 @@ function yr({ id: e, tab: t }) {
                         );
                   }),
                   n.typing?.convId === e &&
-                    (0, f.jsxs)(`div`, {
+                    jsxs(`div`, {
                       className: `bubble in typing`,
                       children: [
-                        (0, f.jsx)(`i`, {}),
-                        (0, f.jsx)(`i`, {}),
-                        (0, f.jsx)(`i`, {}),
+                        jsx(`i`, {}),
+                        jsx(`i`, {}),
+                        jsx(`i`, {}),
                         n.typing.attempt &&
                           n.typing.attempt > 1 &&
-                          (0, f.jsxs)(`em`, {
+                          jsxs(`em`, {
                             children: [`attempt `, n.typing.attempt],
                           }),
                       ],
                     }),
-                  (0, f.jsx)(`div`, { ref: c }),
+                  jsx(`div`, {
+                    ref: c,
+                  }),
                 ],
               }),
-              (0, f.jsx)(br, {}),
-              (0, f.jsx)(xr, { conversationId: e }),
+              jsx(QuickBar, {}),
+              jsx(Composer, {
+                conversationId: e,
+              }),
             ],
           }),
     ],
   });
 }
-function br() {
-  let { settings: e, updateSettings: t, listening: n, toggleListen: r } = gr();
-  return (0, f.jsxs)(`div`, {
+function QuickBar() {
+  let {
+    settings: e,
+    updateSettings: t,
+    listening: n,
+    toggleListen: r,
+  } = useApp();
+  return jsxs(`div`, {
     className: `quick`,
     children: [
-      (0, f.jsxs)(`button`, {
+      jsxs(`button`, {
         "aria-pressed": e.sttEnabled,
         onClick: r,
         children: [
@@ -4359,15 +5223,18 @@ function br() {
           n ? `· listening` : e.sttMode === `always` ? `· always on` : `· tap`,
         ],
       }),
-      (0, f.jsx)(`button`, {
+      jsx(`button`, {
         "aria-pressed": e.ttsEnabled,
-        onClick: () => t({ ttsEnabled: !e.ttsEnabled }),
+        onClick: () =>
+          t({
+            ttsEnabled: !e.ttsEnabled,
+          }),
         children: `Read aloud`,
       }),
     ],
   });
 }
-function xr({ conversationId: e }) {
+function Composer({ conversationId: e }) {
   let {
       send: t,
       noteTyping: n,
@@ -4376,18 +5243,18 @@ function xr({ conversationId: e }) {
       updateSettings: a,
       listening: o,
       toggleListen: s,
-    } = gr(),
-    [c, u] = (0, l.useState)(``),
-    [d, p] = (0, l.useState)(``),
-    [m, h] = (0, l.useState)(!1),
-    [g, _] = (0, l.useState)(!1),
-    S = (0, l.useRef)(null);
+    } = useApp(),
+    [c, u] = useState(``),
+    [d, p] = useState(``),
+    [m, h] = useState(!1),
+    [g, _] = useState(!1),
+    S = useRef(null);
   async function te() {
     let n = c,
       r = d;
     u(``), p(``), h(!1), await t(e, n, r || void 0);
   }
-  return (0, f.jsxs)(`form`, {
+  return jsxs(`form`, {
     className: `composer`,
     "data-testid": `composer`,
     onSubmit: (e) => {
@@ -4395,11 +5262,14 @@ function xr({ conversationId: e }) {
     },
     children: [
       d &&
-        (0, f.jsxs)(`div`, {
+        jsxs(`div`, {
           className: `pending`,
           children: [
-            (0, f.jsx)(`img`, { src: d, alt: `` }),
-            (0, f.jsx)(`button`, {
+            jsx(`img`, {
+              src: d,
+              alt: ``,
+            }),
+            jsx(`button`, {
               type: `button`,
               onClick: () => p(``),
               children: `Remove`,
@@ -4407,7 +5277,7 @@ function xr({ conversationId: e }) {
           ],
         }),
       (m || g) &&
-        (0, f.jsx)(`button`, {
+        jsx(`button`, {
           type: `button`,
           className: `backdrop`,
           "aria-label": `Close`,
@@ -4416,10 +5286,10 @@ function xr({ conversationId: e }) {
           },
         }),
       m &&
-        (0, f.jsx)(`div`, {
+        jsx(`div`, {
           className: `emoji-grid`,
-          children: vr.map((e) =>
-            (0, f.jsx)(
+          children: EMOJIS.map((e) =>
+            jsx(
               `button`,
               {
                 type: `button`,
@@ -4433,20 +5303,22 @@ function xr({ conversationId: e }) {
           ),
         }),
       g &&
-        (0, f.jsxs)(`div`, {
+        jsxs(`div`, {
           className: `plus-menu`,
           children: [
-            (0, f.jsx)(`button`, {
+            jsx(`button`, {
               type: `button`,
               onClick: () => {
                 S.current?.click(), _(!1);
               },
               children: `Photo`,
             }),
-            (0, f.jsxs)(`button`, {
+            jsxs(`button`, {
               type: `button`,
               onClick: () => {
-                a({ sttMode: i.sttMode === `always` ? `tap` : `always` }),
+                a({
+                  sttMode: i.sttMode === `always` ? `tap` : `always`,
+                }),
                   _(!1);
               },
               children: [
@@ -4456,17 +5328,19 @@ function xr({ conversationId: e }) {
             }),
           ],
         }),
-      (0, f.jsxs)(`div`, {
+      jsxs(`div`, {
         className: `pill`,
         children: [
-          (0, f.jsx)(`button`, {
+          jsx(`button`, {
             type: `button`,
             className: `plus`,
             "aria-label": `More`,
             onClick: () => _((e) => !e),
-            children: (0, f.jsx)(b, { size: 22 }),
+            children: jsx(IconPlus, {
+              size: 22,
+            }),
           }),
-          (0, f.jsx)(`textarea`, {
+          jsx(`textarea`, {
             rows: 1,
             placeholder: `Text message`,
             value: c,
@@ -4478,21 +5352,25 @@ function xr({ conversationId: e }) {
               e.key === `Enter` && !e.shiftKey && (e.preventDefault(), te());
             },
           }),
-          (0, f.jsx)(`button`, {
+          jsx(`button`, {
             type: `button`,
             className: `ghost`,
             "aria-label": `Emoji`,
             onClick: () => h((e) => !e),
-            children: (0, f.jsx)(ee, { size: 22 }),
+            children: jsx(IconEmoji, {
+              size: 22,
+            }),
           }),
-          (0, f.jsx)(`button`, {
+          jsx(`button`, {
             type: `button`,
             className: `ghost`,
             "aria-label": `Image`,
             onClick: () => S.current?.click(),
-            children: (0, f.jsx)(x, { size: 22 }),
+            children: jsx(IconImage, {
+              size: 22,
+            }),
           }),
-          (0, f.jsx)(`input`, {
+          jsx(`input`, {
             ref: S,
             type: `file`,
             accept: `image/*`,
@@ -4505,23 +5383,23 @@ function xr({ conversationId: e }) {
         ],
       }),
       c.trim() || d
-        ? (0, f.jsx)(`button`, {
+        ? jsx(`button`, {
             className: `mic send`,
             type: `submit`,
             "aria-label": `Send`,
-            children: (0, f.jsx)(v, {}),
+            children: jsx(IconSend, {}),
           })
-        : (0, f.jsx)(`button`, {
+        : jsx(`button`, {
             className: `mic ${o ? `live` : ``}`,
             type: `button`,
             "aria-label": `Microphone`,
             onClick: s,
-            children: (0, f.jsx)(y, {}),
+            children: jsx(IconMic, {}),
           }),
     ],
   });
 }
-function Sr({ message: e, mine: t, speaker: n, showSpeaker: r }) {
+function MessageBubble({ message: e, mine: t, speaker: n, showSpeaker: r }) {
   let {
       regenerate: i,
       editMessage: a,
@@ -4529,15 +5407,15 @@ function Sr({ message: e, mine: t, speaker: n, showSpeaker: r }) {
       deleteMessage: s,
       reread: c,
       pageMessage: u,
-    } = gr(),
-    [d, p] = (0, l.useState)(0),
-    [m, h] = (0, l.useState)(!1),
-    [g, _] = (0, l.useState)(!1),
-    [v, y] = (0, l.useState)(!1),
-    [b, x] = (0, l.useState)(``),
-    [ee, S] = (0, l.useState)(!1),
-    te = (0, l.useRef)(null);
-  (0, l.useEffect)(() => {
+    } = useApp(),
+    [d, p] = useState(0),
+    [m, h] = useState(!1),
+    [g, _] = useState(!1),
+    [v, y] = useState(!1),
+    [b, x] = useState(``),
+    [ee, S] = useState(!1),
+    te = useRef(null);
+  useEffect(() => {
     if (!m) {
       _(!1);
       return;
@@ -4549,7 +5427,7 @@ function Sr({ message: e, mine: t, speaker: n, showSpeaker: r }) {
     ne = C?.text ?? ``,
     w = e.versionIndex >= e.versions.length - 1;
   return (
-    (0, l.useEffect)(() => {
+    useEffect(() => {
       let n = te.current;
       if (!n) return;
       let r = 0,
@@ -4591,8 +5469,12 @@ function Sr({ message: e, mine: t, speaker: n, showSpeaker: r }) {
             p(0);
         };
       return (
-        n.addEventListener(`touchstart`, d, { passive: !0 }),
-        n.addEventListener(`touchmove`, f, { passive: !1 }),
+        n.addEventListener(`touchstart`, d, {
+          passive: !0,
+        }),
+        n.addEventListener(`touchmove`, f, {
+          passive: !1,
+        }),
         n.addEventListener(`touchend`, m),
         n.addEventListener(`touchcancel`, m),
         () => {
@@ -4603,32 +5485,42 @@ function Sr({ message: e, mine: t, speaker: n, showSpeaker: r }) {
         }
       );
     }, [e.id, e.versionIndex, e.versions.length, t, w, u, i]),
-    (0, f.jsxs)(`div`, {
+    jsxs(`div`, {
       ref: te,
       className: `bubble-wrap ${t ? `mine` : ``}`,
-      style: { transform: `translateX(${d}px)` },
+      style: {
+        transform: `translateX(${d}px)`,
+      },
       onContextMenu: (e) => {
         e.preventDefault(), h(!0);
       },
       children: [
-        r && n && (0, f.jsx)(`div`, { className: `speaker`, children: n }),
-        (0, f.jsxs)(`div`, {
+        r &&
+          n &&
+          jsx(`div`, {
+            className: `speaker`,
+            children: n,
+          }),
+        jsxs(`div`, {
           className: `bubble ${t ? `out` : `in`}`,
           "data-testid": t ? `bubble-out` : `bubble-in`,
           children: [
             e.image &&
-              (0, f.jsx)(se, {
+              jsx(ViewableImage, {
                 className: `shot`,
                 src: e.image,
                 name: `photo`,
                 alt: ``,
               }),
-            ne && (0, f.jsx)(`p`, { children: ne }),
-            (0, f.jsxs)(`div`, {
+            ne &&
+              jsx(`p`, {
+                children: ne,
+              }),
+            jsxs(`div`, {
               className: `meta`,
               children: [
                 !t &&
-                  (0, f.jsx)(`button`, {
+                  jsx(`button`, {
                     type: `button`,
                     className: `speak`,
                     "aria-label": `Read aloud`,
@@ -4637,26 +5529,29 @@ function Sr({ message: e, mine: t, speaker: n, showSpeaker: r }) {
                     },
                     children: `🗣`,
                   }),
-                (0, f.jsxs)(`span`, {
+                jsxs(`span`, {
                   className: `meta-right`,
                   children: [
-                    (0, f.jsxs)(`span`, {
+                    jsxs(`span`, {
                       children: [
                         (C?.edited || C?.redirected) &&
-                          (0, f.jsx)(`span`, {
+                          jsx(`span`, {
                             title: `Edited`,
                             children: ` ✍️`,
                           }),
                         e.versions.length > 1 &&
-                          (0, f.jsxs)(`span`, {
+                          jsxs(`span`, {
                             children: [` 🔁 `, e.versions.length],
                           }),
-                        C?.demo && (0, f.jsx)(`span`, { children: ` Demo` }),
+                        C?.demo &&
+                          jsx(`span`, {
+                            children: ` Demo`,
+                          }),
                       ],
                     }),
                     C?.attempt &&
                       C.attempt > 1 &&
-                      (0, f.jsxs)(`span`, {
+                      jsxs(`span`, {
                         className: `attempt`,
                         children: [`attempt `, C.attempt],
                       }),
@@ -4668,38 +5563,38 @@ function Sr({ message: e, mine: t, speaker: n, showSpeaker: r }) {
         }),
         !t &&
           e.versions.length > 1 &&
-          (0, f.jsxs)(`div`, {
+          jsxs(`div`, {
             className: `version-pill`,
             "data-testid": `version-indicator`,
             children: [e.versionIndex + 1, `/`, e.versions.length],
           }),
         d < -36 &&
-          (0, f.jsx)(`div`, {
+          jsx(`div`, {
             className: `swipe-hint`,
             children: w ? `Release to rewrite` : `Newer`,
           }),
         m &&
-          (0, f.jsxs)(f.Fragment, {
+          jsxs(Fragment, {
             children: [
               g &&
-                (0, f.jsx)(`button`, {
+                jsx(`button`, {
                   type: `button`,
                   className: `backdrop`,
                   "aria-label": `Close menu`,
                   onClick: () => h(!1),
                 }),
-              (0, f.jsxs)(`div`, {
+              jsxs(`div`, {
                 className: `pop menu-pop`,
                 "data-testid": `message-menu`,
                 role: `menu`,
                 children: [
-                  (0, f.jsx)(`button`, {
+                  jsx(`button`, {
                     onPointerDown: (t) => {
                       t.preventDefault(), t.stopPropagation(), h(!1), s(e.id);
                     },
                     children: `Delete`,
                   }),
-                  (0, f.jsx)(`button`, {
+                  jsx(`button`, {
                     onPointerDown: (e) => {
                       e.preventDefault(),
                         e.stopPropagation(),
@@ -4710,7 +5605,7 @@ function Sr({ message: e, mine: t, speaker: n, showSpeaker: r }) {
                     children: `Edit`,
                   }),
                   !t &&
-                    (0, f.jsx)(`button`, {
+                    jsx(`button`, {
                       onPointerDown: (e) => {
                         e.preventDefault(),
                           e.stopPropagation(),
@@ -4720,7 +5615,7 @@ function Sr({ message: e, mine: t, speaker: n, showSpeaker: r }) {
                       },
                       children: `Redirect`,
                     }),
-                  (0, f.jsx)(`button`, {
+                  jsx(`button`, {
                     onPointerDown: (t) => {
                       t.preventDefault(), t.stopPropagation(), h(!1), c(e.id);
                     },
@@ -4731,39 +5626,45 @@ function Sr({ message: e, mine: t, speaker: n, showSpeaker: r }) {
             ],
           }),
         v &&
-          (0, f.jsxs)(`form`, {
+          jsxs(`form`, {
             className: `inline-edit`,
             onSubmit: (t) => {
               t.preventDefault(), a(e.id, b || ne), y(!1);
             },
             children: [
-              (0, f.jsx)(`textarea`, {
+              jsx(`textarea`, {
                 value: b,
                 onChange: (e) => x(e.target.value),
               }),
-              (0, f.jsx)(`button`, { type: `submit`, children: `Save` }),
+              jsx(`button`, {
+                type: `submit`,
+                children: `Save`,
+              }),
             ],
           }),
         ee &&
-          (0, f.jsxs)(`form`, {
+          jsxs(`form`, {
             className: `inline-edit`,
             onSubmit: (t) => {
               t.preventDefault(), o(e.id, b), S(!1);
             },
             children: [
-              (0, f.jsx)(`textarea`, {
+              jsx(`textarea`, {
                 placeholder: `How should this go?`,
                 value: b,
                 onChange: (e) => x(e.target.value),
               }),
-              (0, f.jsx)(`button`, { type: `submit`, children: `Rewrite` }),
+              jsx(`button`, {
+                type: `submit`,
+                children: `Rewrite`,
+              }),
             ],
           }),
       ],
     })
   );
 }
-function Cr({ conversationId: e, title: t, tab: n, memberIds: r }) {
+function ChatMenu({ conversationId: e, title: t, tab: n, memberIds: r }) {
   let {
       settings: i,
       updateSettings: a,
@@ -4773,17 +5674,17 @@ function Cr({ conversationId: e, title: t, tab: n, memberIds: r }) {
       addCharacters: u,
       clearChat: d,
       removeParticipant: p,
-    } = gr(),
-    [m, h] = (0, l.useState)(!1),
-    [_, v] = (0, l.useState)(t),
-    [y, b] = (0, l.useState)(!1),
-    [x, ee] = (0, l.useState)(!1),
-    [S, te] = (0, l.useState)(!1),
-    [C, ne] = (0, l.useState)(!1),
-    [w, T] = (0, l.useState)(null),
-    [E, D] = (0, l.useState)([]),
-    re = (0, l.useRef)(null);
-  (0, l.useEffect)(() => {
+    } = useApp(),
+    [m, h] = useState(!1),
+    [_, v] = useState(t),
+    [y, b] = useState(!1),
+    [x, ee] = useState(!1),
+    [S, te] = useState(!1),
+    [C, ne] = useState(!1),
+    [w, T] = useState(null),
+    [E, D] = useState([]),
+    re = useRef(null);
+  useEffect(() => {
     if (!m) return;
     let e = (e) => {
       re.current && !re.current.contains(e.target) && h(!1);
@@ -4795,22 +5696,22 @@ function Cr({ conversationId: e, title: t, tab: n, memberIds: r }) {
   }, [m]);
   let ie = c.filter((e) => !r.includes(e.id)),
     ae = r.map((e) => c.find((t) => t.id === e)).filter((e) => !!e);
-  return (0, f.jsxs)(`div`, {
+  return jsxs(`div`, {
     className: `menu-anchor`,
     ref: re,
     children: [
-      (0, f.jsx)(`button`, {
+      jsx(`button`, {
         className: `icon-btn`,
         "aria-label": `More`,
         onClick: () => h((e) => !e),
-        children: (0, f.jsx)(g, {}),
+        children: jsx(IconMore, {}),
       }),
       m &&
-        (0, f.jsxs)(`div`, {
+        jsxs(`div`, {
           className: `pop`,
           "data-testid": `chat-menu`,
           children: [
-            (0, f.jsx)(`button`, {
+            jsx(`button`, {
               onClick: () => {
                 h(!1),
                   s({
@@ -4821,68 +5722,80 @@ function Cr({ conversationId: e, title: t, tab: n, memberIds: r }) {
               },
               children: n === `story` ? `Back to chat` : `Storybook`,
             }),
-            (0, f.jsx)(`button`, {
+            jsx(`button`, {
               "data-testid": `add-people`,
               onClick: () => {
                 h(!1), ee(!0);
               },
               children: `Add people`,
             }),
-            (0, f.jsx)(`button`, {
+            jsx(`button`, {
               "data-testid": `open-people`,
               onPointerDown: (e) => {
                 e.preventDefault(), e.stopPropagation(), h(!1), ne(!0), T(null);
               },
               children: `People`,
             }),
-            (0, f.jsx)(`button`, {
+            jsx(`button`, {
               onPointerDown: (e) => {
                 e.preventDefault(), e.stopPropagation(), h(!1), b(!0);
               },
               children: `Rename`,
             }),
-            (0, f.jsx)(`button`, {
+            jsx(`button`, {
               "data-testid": `clear-chat`,
               onPointerDown: (e) => {
                 e.preventDefault(), e.stopPropagation(), h(!1), te(!0);
               },
               children: `Clear chat`,
             }),
-            (0, f.jsxs)(`button`, {
-              onClick: () => a({ autoBanter: !i.autoBanter }),
+            jsxs(`button`, {
+              onClick: () =>
+                a({
+                  autoBanter: !i.autoBanter,
+                }),
               children: [`Auto banter `, i.autoBanter ? `on` : `off`],
             }),
-            (0, f.jsxs)(`button`, {
-              onClick: () => a({ ttsEnabled: !i.ttsEnabled }),
+            jsxs(`button`, {
+              onClick: () =>
+                a({
+                  ttsEnabled: !i.ttsEnabled,
+                }),
               children: [`Read aloud `, i.ttsEnabled ? `on` : `off`],
             }),
-            (0, f.jsxs)(`button`, {
-              onClick: () => a({ sttEnabled: !i.sttEnabled }),
+            jsxs(`button`, {
+              onClick: () =>
+                a({
+                  sttEnabled: !i.sttEnabled,
+                }),
               children: [`Voice input `, i.sttEnabled ? `on` : `off`],
             }),
           ],
         }),
       y &&
-        (0, f.jsxs)(`form`, {
+        jsxs(`form`, {
           className: `inline-edit`,
           onSubmit: (t) => {
             t.preventDefault(), o(e, _), b(!1);
           },
           children: [
-            (0, f.jsx)(`input`, {
+            jsx(`input`, {
               value: _,
               onChange: (e) => v(e.target.value),
               "aria-label": `Conversation name`,
             }),
-            (0, f.jsx)(`button`, { type: `submit`, children: `Save` }),
+            jsx(`button`, {
+              type: `submit`,
+              children: `Save`,
+            }),
           ],
         }),
       S &&
-        (0, f.jsxs)(`div`, {
+        jsxs(`div`, {
           className: `people-sheet`,
           "data-testid": `clear-chat-confirm`,
           children: [
-            (0, f.jsx)(`button`, {
+            jsx(`button`, {
               type: `button`,
               className: `backdrop`,
               "aria-label": `Cancel clear`,
@@ -4890,15 +5803,17 @@ function Cr({ conversationId: e, title: t, tab: n, memberIds: r }) {
                 e.preventDefault(), te(!1);
               },
             }),
-            (0, f.jsxs)(`div`, {
+            jsxs(`div`, {
               className: `people-card`,
               children: [
-                (0, f.jsx)(`h2`, { children: `Clear this chat?` }),
-                (0, f.jsx)(`p`, {
+                jsx(`h2`, {
+                  children: `Clear this chat?`,
+                }),
+                jsx(`p`, {
                   className: `hint`,
                   children: `Messages will be deleted. The people and the name stay.`,
                 }),
-                (0, f.jsx)(`button`, {
+                jsx(`button`, {
                   className: `primary`,
                   "data-testid": `confirm-clear`,
                   onPointerDown: (t) => {
@@ -4906,7 +5821,7 @@ function Cr({ conversationId: e, title: t, tab: n, memberIds: r }) {
                   },
                   children: `Clear chat`,
                 }),
-                (0, f.jsx)(`button`, {
+                jsx(`button`, {
                   onPointerDown: (e) => {
                     e.preventDefault(), te(!1);
                   },
@@ -4917,11 +5832,11 @@ function Cr({ conversationId: e, title: t, tab: n, memberIds: r }) {
           ],
         }),
       C &&
-        (0, f.jsxs)(`div`, {
+        jsxs(`div`, {
           className: `people-sheet`,
           "data-testid": `people-sheet`,
           children: [
-            (0, f.jsx)(`button`, {
+            jsx(`button`, {
               type: `button`,
               className: `backdrop`,
               "aria-label": `Close people`,
@@ -4929,17 +5844,19 @@ function Cr({ conversationId: e, title: t, tab: n, memberIds: r }) {
                 e.preventDefault(), ne(!1), T(null);
               },
             }),
-            (0, f.jsx)(`div`, {
+            jsx(`div`, {
               className: `people-card`,
               children: w
-                ? (0, f.jsxs)(f.Fragment, {
+                ? jsxs(Fragment, {
                     children: [
-                      (0, f.jsxs)(`h2`, { children: [`Remove `, w.name, `?`] }),
-                      (0, f.jsx)(`p`, {
+                      jsxs(`h2`, {
+                        children: [`Remove `, w.name, `?`],
+                      }),
+                      jsx(`p`, {
                         className: `hint`,
                         children: `They stop replying in this chat. You can add them again.`,
                       }),
-                      (0, f.jsx)(`button`, {
+                      jsx(`button`, {
                         className: `primary`,
                         "data-testid": `confirm-remove`,
                         onPointerDown: (t) => {
@@ -4949,7 +5866,7 @@ function Cr({ conversationId: e, title: t, tab: n, memberIds: r }) {
                         },
                         children: `Remove`,
                       }),
-                      (0, f.jsx)(`button`, {
+                      jsx(`button`, {
                         onPointerDown: (e) => {
                           e.preventDefault(), T(null);
                         },
@@ -4957,18 +5874,20 @@ function Cr({ conversationId: e, title: t, tab: n, memberIds: r }) {
                       }),
                     ],
                   })
-                : (0, f.jsxs)(f.Fragment, {
+                : jsxs(Fragment, {
                     children: [
-                      (0, f.jsx)(`h2`, { children: `People` }),
-                      (0, f.jsx)(`div`, {
+                      jsx(`h2`, {
+                        children: `People`,
+                      }),
+                      jsx(`div`, {
                         className: `people-list`,
                         children: ae.map((e) =>
-                          (0, f.jsxs)(
+                          jsxs(
                             `div`,
                             {
                               className: `people-row`,
                               children: [
-                                (0, f.jsx)(Dt, {
+                                jsx(Avatar, {
                                   id: e.id,
                                   name: e.name,
                                   description: e.description,
@@ -4977,8 +5896,10 @@ function Cr({ conversationId: e, title: t, tab: n, memberIds: r }) {
                                   override: e.avatarOverride,
                                   size: 36,
                                 }),
-                                (0, f.jsx)(`span`, { children: e.name }),
-                                (0, f.jsx)(`button`, {
+                                jsx(`span`, {
+                                  children: e.name,
+                                }),
+                                jsx(`button`, {
                                   type: `button`,
                                   className: `remove`,
                                   "data-testid": `remove-${e.id}`,
@@ -4997,7 +5918,7 @@ function Cr({ conversationId: e, title: t, tab: n, memberIds: r }) {
                         ),
                       }),
                       ae.length < 2 &&
-                        (0, f.jsx)(`p`, {
+                        jsx(`p`, {
                           className: `hint`,
                           children: `At least one character stays in the chat.`,
                         }),
@@ -5007,28 +5928,30 @@ function Cr({ conversationId: e, title: t, tab: n, memberIds: r }) {
           ],
         }),
       x &&
-        (0, f.jsxs)(`div`, {
+        jsxs(`div`, {
           className: `people-sheet`,
           "data-testid": `add-people-sheet`,
           children: [
-            (0, f.jsx)(`button`, {
+            jsx(`button`, {
               type: `button`,
               className: `backdrop`,
               "aria-label": `Close`,
               onClick: () => ee(!1),
             }),
-            (0, f.jsxs)(`div`, {
+            jsxs(`div`, {
               className: `people-card`,
               children: [
-                (0, f.jsx)(`h2`, { children: `Add people` }),
-                (0, f.jsx)(`div`, {
+                jsx(`h2`, {
+                  children: `Add people`,
+                }),
+                jsx(`div`, {
                   className: `people-list`,
                   children: ie.map((e) =>
-                    (0, f.jsxs)(
+                    jsxs(
                       `label`,
                       {
                         children: [
-                          (0, f.jsx)(`input`, {
+                          jsx(`input`, {
                             type: `checkbox`,
                             checked: E.includes(e.id),
                             onChange: () =>
@@ -5038,7 +5961,7 @@ function Cr({ conversationId: e, title: t, tab: n, memberIds: r }) {
                                   : [...t, e.id],
                               ),
                           }),
-                          (0, f.jsx)(Dt, {
+                          jsx(Avatar, {
                             id: e.id,
                             name: e.name,
                             description: e.description,
@@ -5054,7 +5977,7 @@ function Cr({ conversationId: e, title: t, tab: n, memberIds: r }) {
                     ),
                   ),
                 }),
-                (0, f.jsx)(`button`, {
+                jsx(`button`, {
                   className: `primary`,
                   disabled: !E.length,
                   onClick: () => {
@@ -5069,29 +5992,29 @@ function Cr({ conversationId: e, title: t, tab: n, memberIds: r }) {
     ],
   });
 }
-function wr({ id: e, names: t, messages: n }) {
-  let { images: r, snapPhotos: i, deleteImage: a, settings: o } = gr(),
+function Storybook({ id: e, names: t, messages: n }) {
+  let { images: r, snapPhotos: i, deleteImage: a, settings: o } = useApp(),
     s = r.filter((t) => t.conversationId === e),
-    c = (0, l.useMemo)(() => {
+    c = useMemo(() => {
       let e = n
         .slice(-4)
-        .map((e) => N(e))
+        .map((e) => messageText(e))
         .join(` `);
-      return vt(`${t.join(`, `)}. Scene: ${e}`).slice(0, 500);
+      return imagePrompt(`${t.join(`, `)}. Scene: ${e}`).slice(0, 500);
     }, [t, n]),
-    [u, d] = (0, l.useState)(c),
-    [p, m] = (0, l.useState)(!1),
+    [u, d] = useState(c),
+    [p, m] = useState(!1),
     h = o.imagesPerRequest || 1;
-  return (0, f.jsxs)(`div`, {
+  return jsxs(`div`, {
     className: `story`,
     "data-testid": `storybook`,
     children: [
-      (0, f.jsx)(`textarea`, {
+      jsx(`textarea`, {
         value: u,
         onChange: (e) => d(e.target.value),
         "aria-label": `Scene prompt`,
       }),
-      (0, f.jsx)(`button`, {
+      jsx(`button`, {
         className: `primary`,
         "data-testid": `snap-photo`,
         disabled: p || !u.trim(),
@@ -5101,28 +6024,28 @@ function wr({ id: e, names: t, messages: n }) {
         children: p ? `Snapping…` : `Snap Photo (${h})`,
       }),
       s.length === 0 &&
-        (0, f.jsx)(`div`, {
+        jsx(`div`, {
           className: `empty`,
-          children: (0, f.jsx)(`p`, {
+          children: jsx(`p`, {
             children: `No photos yet. Snap Photo asks Pollinations first, then the other image providers.`,
           }),
         }),
-      (0, f.jsx)(`div`, {
+      jsx(`div`, {
         className: `story-grid`,
         children: s.map((e) =>
-          (0, f.jsxs)(
+          jsxs(
             `figure`,
             {
               children: [
-                (0, f.jsx)(se, {
+                jsx(ViewableImage, {
                   src: e.dataUrl,
                   name: e.prompt.slice(0, 48) || `story`,
                   alt: e.prompt,
                 }),
-                (0, f.jsx)(`figcaption`, {
+                jsx(`figcaption`, {
                   children: e.demo ? `Demo image` : e.provider,
                 }),
-                (0, f.jsx)(`button`, {
+                jsx(`button`, {
                   type: `button`,
                   onClick: () => void a(e.id),
                   children: `Delete`,
@@ -5136,34 +6059,41 @@ function wr({ id: e, names: t, messages: n }) {
     ],
   });
 }
-function Tr() {
-  let { characters: e, back: t, go: n, startChat: r } = gr(),
-    [i, a] = (0, l.useState)(``),
-    o = (0, l.useMemo)(() => {
+function ContactsScreen() {
+  let { characters: e, back: t, go: n, startChat: r } = useApp(),
+    [i, a] = useState(``),
+    o = useMemo(() => {
       let t = i.trim().toLowerCase();
-      return Re(e.filter((e) => !t || e.name.toLowerCase().includes(t)));
+      return groupByLetter(
+        e.filter((e) => !t || e.name.toLowerCase().includes(t)),
+      );
     }, [e, i]);
-  return (0, f.jsxs)(`div`, {
+  return jsxs(`div`, {
     className: `screen new-screen`,
     "data-testid": `contacts`,
     children: [
-      (0, f.jsxs)(`header`, {
+      jsxs(`header`, {
         className: `topbar`,
         children: [
-          (0, f.jsx)(`button`, {
+          jsx(`button`, {
             className: `icon-btn`,
             "aria-label": `Back`,
             onClick: t,
-            children: (0, f.jsx)(m, {}),
+            children: jsx(IconBack, {}),
           }),
-          (0, f.jsx)(`h1`, { className: `title`, children: `Contacts` }),
+          jsx(`h1`, {
+            className: `title`,
+            children: `Contacts`,
+          }),
         ],
       }),
-      (0, f.jsxs)(`label`, {
+      jsxs(`label`, {
         className: `to-pill`,
         children: [
-          (0, f.jsx)(`span`, { children: `Find` }),
-          (0, f.jsx)(`input`, {
+          jsx(`span`, {
+            children: `Find`,
+          }),
+          jsx(`input`, {
             value: i,
             onChange: (e) => a(e.target.value),
             placeholder: `Search characters`,
@@ -5171,32 +6101,41 @@ function Tr() {
           }),
         ],
       }),
-      (0, f.jsxs)(`div`, {
+      jsxs(`div`, {
         className: `cards`,
         children: [
           o.length === 0 &&
-            (0, f.jsx)(`div`, {
+            jsx(`div`, {
               className: `empty`,
-              children: (0, f.jsx)(`p`, { children: `No characters match.` }),
+              children: jsx(`p`, {
+                children: `No characters match.`,
+              }),
             }),
           o.map((e) =>
-            (0, f.jsxs)(
+            jsxs(
               `section`,
               {
                 children: [
-                  (0, f.jsx)(`h2`, { className: `alpha`, children: e.letter }),
+                  jsx(`h2`, {
+                    className: `alpha`,
+                    children: e.letter,
+                  }),
                   e.items.map((e) =>
-                    (0, f.jsxs)(
+                    jsxs(
                       `div`,
                       {
                         className: `card static`,
                         children: [
-                          (0, f.jsx)(`button`, {
+                          jsx(`button`, {
                             type: `button`,
                             className: `avatar-hit`,
                             "aria-label": `Edit ${e.name}`,
-                            onClick: () => n({ name: `edit`, id: e.id }),
-                            children: (0, f.jsx)(Dt, {
+                            onClick: () =>
+                              n({
+                                name: `edit`,
+                                id: e.id,
+                              }),
+                            children: jsx(Avatar, {
                               id: e.id,
                               name: e.name,
                               description: e.description,
@@ -5206,18 +6145,18 @@ function Tr() {
                               size: 48,
                             }),
                           }),
-                          (0, f.jsx)(`button`, {
+                          jsx(`button`, {
                             type: `button`,
                             className: `card-main`,
                             onClick: () => void r([e.id]),
-                            children: (0, f.jsxs)(`span`, {
+                            children: jsxs(`span`, {
                               className: `card-copy`,
                               children: [
-                                (0, f.jsx)(`span`, {
+                                jsx(`span`, {
                                   className: `row-name`,
                                   children: e.name,
                                 }),
-                                (0, f.jsx)(`span`, {
+                                jsx(`span`, {
                                   className: `row-preview`,
                                   children: e.description,
                                 }),
@@ -5236,39 +6175,42 @@ function Tr() {
           ),
         ],
       }),
-      (0, f.jsx)(`button`, {
+      jsx(`button`, {
         className: `fab`,
         "aria-label": `Create character`,
-        onClick: () => n({ name: `edit` }),
-        children: (0, f.jsx)(S, {}),
+        onClick: () =>
+          n({
+            name: `edit`,
+          }),
+        children: jsx(IconPencil, {}),
       }),
     ],
   });
 }
-function Er() {
-  let { conversations: e, characters: t, settings: n, go: r } = gr(),
-    [i, a] = (0, l.useState)(``),
-    [o, s] = (0, l.useState)(!1),
-    [c, u] = (0, l.useState)(!1),
-    d = (0, l.useMemo)(() => {
+function ConversationList() {
+  let { conversations: e, characters: t, settings: n, go: r } = useApp(),
+    [i, a] = useState(``),
+    [o, s] = useState(!1),
+    [c, u] = useState(!1),
+    d = useMemo(() => {
       let n = i.trim().toLowerCase();
       return e.filter((e) => {
         let r = e.characterIds.map(
             (e) => t.find((t) => t.id === e)?.name ?? ``,
           ),
-          i = `${ze(e.title, r)} ${e.preview}`.toLowerCase();
+          i = `${conversationTitle(e.title, r)} ${e.preview}`.toLowerCase();
         return !n || i.includes(n);
       });
     }, [e, t, i]);
-  return (0, f.jsxs)(`div`, {
+  return jsxs(`div`, {
     className: `screen list-screen`,
     "data-testid": `conversation-list`,
     children: [
-      (0, f.jsxs)(`header`, {
+      jsxs(`header`, {
         className: `topbar list-top`,
         children: [
           o
-            ? (0, f.jsx)(`input`, {
+            ? jsx(`input`, {
                 className: `search-input`,
                 autoFocus: !0,
                 placeholder: `Search`,
@@ -5276,83 +6218,88 @@ function Er() {
                 onChange: (e) => a(e.target.value),
                 "aria-label": `Search conversations`,
               })
-            : (0, f.jsx)(`h1`, {
+            : jsx(`h1`, {
                 className: `wordmark`,
                 "aria-label": `Messages`,
-                children: `Messages`
-                  .split(``)
-                  .map((e, t) =>
-                    (0, f.jsx)(
-                      `span`,
-                      {
-                        style: {
-                          color: [
-                            `#4285f4`,
-                            `#ea4335`,
-                            `#fbbc05`,
-                            `#4285f4`,
-                            `#34a853`,
-                            `#ea4335`,
-                            `#fbbc05`,
-                            `#4285f4`,
-                          ][t],
-                        },
-                        children: e,
+                children: `Messages`.split(``).map((e, t) =>
+                  jsx(
+                    `span`,
+                    {
+                      style: {
+                        color: [
+                          `#4285f4`,
+                          `#ea4335`,
+                          `#fbbc05`,
+                          `#4285f4`,
+                          `#34a853`,
+                          `#ea4335`,
+                          `#fbbc05`,
+                          `#4285f4`,
+                        ][t],
                       },
-                      `${e}${t}`,
-                    ),
+                      children: e,
+                    },
+                    `${e}${t}`,
                   ),
+                ),
               }),
-          (0, f.jsx)(`button`, {
+          jsx(`button`, {
             className: `icon-btn`,
             "aria-label": `Search`,
             onClick: () => {
               s((e) => !e), a(``);
             },
-            children: (0, f.jsx)(_, {}),
+            children: jsx(IconSearch, {}),
           }),
-          (0, f.jsx)(`button`, {
+          jsx(`button`, {
             className: `icon-btn`,
             "aria-label": `Contacts`,
-            onClick: () => r({ name: `contacts` }),
-            children: (0, f.jsx)(ne, {}),
+            onClick: () =>
+              r({
+                name: `contacts`,
+              }),
+            children: jsx(IconPeople, {}),
           }),
-          (0, f.jsx)(`button`, {
+          jsx(`button`, {
             className: `avatar-btn`,
             "aria-label": `Account menu`,
             onClick: () => u((e) => !e),
-            children: (0, f.jsx)(`span`, {
+            children: jsx(`span`, {
               className: `letter-avatar`,
               children: (n.displayName || `Y`).slice(0, 1).toUpperCase(),
             }),
           }),
           c &&
-            (0, f.jsx)(`button`, {
+            jsx(`button`, {
               type: `button`,
               className: `backdrop`,
               "aria-label": `Close`,
               onClick: () => u(!1),
             }),
           c &&
-            (0, f.jsxs)(`div`, {
+            jsxs(`div`, {
               className: `pop`,
               children: [
-                (0, f.jsx)(`button`, {
+                jsx(`button`, {
                   onPointerDown: (e) => {
                     e.preventDefault(),
                       e.stopPropagation(),
                       u(!1),
-                      r({ name: `contacts` });
+                      r({
+                        name: `contacts`,
+                      });
                   },
                   children: `Contacts`,
                 }),
-                (0, f.jsx)(`button`, {
+                jsx(`button`, {
                   "data-testid": `open-settings`,
                   onPointerDown: (e) => {
                     e.preventDefault(),
                       e.stopPropagation(),
                       u(!1),
-                      r({ name: `settings` });
+                      r({
+                        name: `settings`,
+                      });
                   },
                   children: `Settings`,
                 }),
@@ -5360,17 +6307,22 @@ function Er() {
             }),
         ],
       }),
-      (0, f.jsxs)(`div`, {
+      jsxs(`div`, {
         className: `list`,
         children: [
           d.length === 0 &&
-            (0, f.jsxs)(`div`, {
+            jsxs(`div`, {
               className: `empty`,
               children: [
-                (0, f.jsx)(`p`, { children: `No conversations yet` }),
-                (0, f.jsx)(`button`, {
+                jsx(`p`, {
+                  children: `No conversations yet`,
+                }),
+                jsx(`button`, {
                   className: `text-action`,
-                  onClick: () => r({ name: `new` }),
+                  onClick: () =>
+                    r({
+                      name: `new`,
+                    }),
                   children: `Start a chat`,
                 }),
               ],
@@ -5380,16 +6332,21 @@ function Er() {
                 .map((e) => t.find((t) => t.id === e))
                 .filter((e) => !!e),
               i = n.map((e) => e?.name ?? ``),
-              a = ze(e.title, i),
+              a = conversationTitle(e.title, i),
               o = n[0];
-            return (0, f.jsxs)(
+            return jsxs(
               `button`,
               {
                 className: `row`,
-                onClick: () => r({ name: `chat`, id: e.id, tab: `chat` }),
+                onClick: () =>
+                  r({
+                    name: `chat`,
+                    id: e.id,
+                    tab: `chat`,
+                  }),
                 children: [
                   o
-                    ? (0, f.jsx)(Dt, {
+                    ? jsx(Avatar, {
                         id: o.id,
                         name: o.name,
                         description: o.description,
@@ -5398,32 +6355,32 @@ function Er() {
                         override: o.avatarOverride,
                         size: 48,
                       })
-                    : (0, f.jsx)(`span`, {
+                    : jsx(`span`, {
                         className: `letter-avatar lg`,
                         children: a.slice(0, 1),
                       }),
-                  (0, f.jsxs)(`span`, {
+                  jsxs(`span`, {
                     className: `row-copy`,
                     children: [
-                      (0, f.jsx)(`span`, {
+                      jsx(`span`, {
                         className: `row-name`,
                         children: a,
                       }),
-                      (0, f.jsx)(`span`, {
+                      jsx(`span`, {
                         className: `row-preview`,
                         children: e.preview || `Say hello`,
                       }),
                     ],
                   }),
-                  (0, f.jsxs)(`span`, {
+                  jsxs(`span`, {
                     className: `row-side`,
                     children: [
-                      (0, f.jsx)(`span`, {
+                      jsx(`span`, {
                         className: `row-date`,
-                        children: Fe(e.updatedAt),
+                        children: formatListDate(e.updatedAt),
                       }),
                       e.unread > 0 &&
-                        (0, f.jsx)(`span`, {
+                        jsx(`span`, {
                           className: `badge`,
                           children: e.unread,
                         }),
@@ -5436,16 +6393,19 @@ function Er() {
           }),
         ],
       }),
-      (0, f.jsx)(`button`, {
+      jsx(`button`, {
         className: `fab`,
         "aria-label": `Start chat`,
-        onClick: () => r({ name: `new` }),
-        children: (0, f.jsx)(S, {}),
+        onClick: () =>
+          r({
+            name: `new`,
+          }),
+        children: jsx(IconPencil, {}),
       }),
     ],
   });
 }
-var Dr = {
+var BLANK_CHARACTER = {
   id: ``,
   name: ``,
   gender: `nonbinary`,
@@ -5472,7 +6432,7 @@ var Dr = {
     mood: `smile`,
   },
 };
-function Or({ id: e }) {
+function EditCharacter({ id: e }) {
   let {
       characters: t,
       back: n,
@@ -5481,14 +6441,14 @@ function Or({ id: e }) {
       resetCharacter: a,
       draftFromPrompt: o,
       attachImage: s,
-    } = gr(),
+    } = useApp(),
     c = t.find((t) => t.id === e),
-    [u, d] = (0, l.useState)(c ?? Dr),
-    [p, h] = (0, l.useState)(``),
-    [g, _] = (0, l.useState)(!1),
-    [v, y] = (0, l.useState)([]);
-  (0, l.useEffect)(() => {
-    let e = () => y(pr());
+    [u, d] = useState(c ?? BLANK_CHARACTER),
+    [p, h] = useState(``),
+    [g, _] = useState(!1),
+    [v, y] = useState([]);
+  useEffect(() => {
+    let e = () => y(listVoices());
     if ((e(), typeof speechSynthesis < `u`))
       return (
         speechSynthesis.addEventListener(`voiceschanged`, e),
@@ -5496,42 +6456,45 @@ function Or({ id: e }) {
       );
   }, []);
   function b(e) {
-    d((t) => ({ ...t, ...e }));
+    d((t) => ({
+      ...t,
+      ...e,
+    }));
   }
-  return (0, f.jsxs)(`div`, {
+  return jsxs(`div`, {
     className: `screen settings`,
     children: [
-      (0, f.jsxs)(`header`, {
+      jsxs(`header`, {
         className: `topbar`,
         children: [
-          (0, f.jsx)(`button`, {
+          jsx(`button`, {
             className: `icon-btn`,
             "aria-label": `Back`,
             onClick: n,
-            children: (0, f.jsx)(m, {}),
+            children: jsx(IconBack, {}),
           }),
-          (0, f.jsx)(`h1`, {
+          jsx(`h1`, {
             className: `title`,
             children: c ? `Edit` : `New character`,
           }),
         ],
       }),
-      (0, f.jsxs)(`form`, {
+      jsxs(`form`, {
         className: `settings-body`,
         onSubmit: (e) => {
           e.preventDefault(), u.name.trim() && r(u, !c);
         },
         children: [
           !c &&
-            (0, f.jsxs)(`div`, {
+            jsxs(`div`, {
               className: `prompt-box`,
               children: [
-                (0, f.jsx)(`textarea`, {
+                jsx(`textarea`, {
                   value: p,
                   placeholder: `make me a grumpy pirate cat`,
                   onChange: (e) => h(e.target.value),
                 }),
-                (0, f.jsx)(`button`, {
+                jsx(`button`, {
                   type: `button`,
                   disabled: g || !p.trim(),
                   onClick: () => {
@@ -5544,10 +6507,10 @@ function Or({ id: e }) {
                 }),
               ],
             }),
-          (0, f.jsxs)(`div`, {
+          jsxs(`div`, {
             className: `editor-hero`,
             children: [
-              (0, f.jsx)(Dt, {
+              jsx(Avatar, {
                 press: `view`,
                 testId: `profile-photo`,
                 id: u.id || `draft`,
@@ -5558,25 +6521,32 @@ function Or({ id: e }) {
                 override: u.avatarOverride,
                 size: 96,
               }),
-              (0, f.jsxs)(`label`, {
+              jsxs(`label`, {
                 className: `text-action`,
                 children: [
                   `Upload`,
-                  (0, f.jsx)(`input`, {
+                  jsx(`input`, {
                     type: `file`,
                     accept: `image/*`,
                     hidden: !0,
                     onChange: (e) => {
                       let t = e.target.files?.[0];
-                      t && s(t).then((e) => b({ avatarOverride: e }));
+                      t &&
+                        s(t).then((e) =>
+                          b({
+                            avatarOverride: e,
+                          }),
+                        );
                     },
                   }),
                 ],
               }),
-              (0, f.jsx)(`button`, {
+              jsx(`button`, {
                 type: `button`,
                 onClick: () => {
-                  let e = vt(`${u.name || `a character`}. ${u.description}`),
+                  let e = imagePrompt(
+                      `${u.name || `a character`}. ${u.description}`,
+                    ),
                     t = Math.floor(Math.random() * 1e5);
                   b({
                     avatarOverride: `https://image.pollinations.ai/prompt/${encodeURIComponent(e)}?width=512&height=512&seed=${t}&nologo=true&model=flux`,
@@ -5586,83 +6556,116 @@ function Or({ id: e }) {
               }),
             ],
           }),
-          (0, f.jsxs)(`label`, {
+          jsxs(`label`, {
             className: `field`,
             children: [
               `Name`,
-              (0, f.jsx)(`input`, {
+              jsx(`input`, {
                 required: !0,
                 value: u.name,
-                onChange: (e) => b({ name: e.target.value }),
+                onChange: (e) =>
+                  b({
+                    name: e.target.value,
+                  }),
               }),
             ],
           }),
-          (0, f.jsxs)(`label`, {
+          jsxs(`label`, {
             className: `field`,
             children: [
               `Gender`,
-              (0, f.jsxs)(`select`, {
+              jsxs(`select`, {
                 value: u.gender,
-                onChange: (e) => b({ gender: e.target.value }),
+                onChange: (e) =>
+                  b({
+                    gender: e.target.value,
+                  }),
                 children: [
-                  (0, f.jsx)(`option`, { value: `female`, children: `Female` }),
-                  (0, f.jsx)(`option`, { value: `male`, children: `Male` }),
-                  (0, f.jsx)(`option`, {
+                  jsx(`option`, {
+                    value: `female`,
+                    children: `Female`,
+                  }),
+                  jsx(`option`, {
+                    value: `male`,
+                    children: `Male`,
+                  }),
+                  jsx(`option`, {
                     value: `nonbinary`,
                     children: `Nonbinary`,
                   }),
-                  (0, f.jsx)(`option`, {
+                  jsx(`option`, {
                     value: `creature`,
                     children: `Creature`,
                   }),
-                  (0, f.jsx)(`option`, { value: `object`, children: `Object` }),
+                  jsx(`option`, {
+                    value: `object`,
+                    children: `Object`,
+                  }),
                 ],
               }),
             ],
           }),
-          (0, f.jsxs)(`label`, {
+          jsxs(`label`, {
             className: `field`,
             children: [
               `Greeting`,
-              (0, f.jsx)(`textarea`, {
+              jsx(`textarea`, {
                 value: u.greeting,
-                onChange: (e) => b({ greeting: e.target.value }),
+                onChange: (e) =>
+                  b({
+                    greeting: e.target.value,
+                  }),
               }),
             ],
           }),
-          (0, f.jsxs)(`label`, {
+          jsxs(`label`, {
             className: `field`,
             children: [
               `Description`,
-              (0, f.jsx)(`textarea`, {
+              jsx(`textarea`, {
                 value: u.description,
-                onChange: (e) => b({ description: e.target.value }),
+                onChange: (e) =>
+                  b({
+                    description: e.target.value,
+                  }),
               }),
             ],
           }),
-          (0, f.jsxs)(`label`, {
+          jsxs(`label`, {
             className: `field`,
             children: [
               `Persona`,
-              (0, f.jsx)(`textarea`, {
+              jsx(`textarea`, {
                 value: u.persona,
-                onChange: (e) => b({ persona: e.target.value }),
+                onChange: (e) =>
+                  b({
+                    persona: e.target.value,
+                  }),
               }),
             ],
           }),
-          (0, f.jsxs)(`label`, {
+          jsxs(`label`, {
             className: `field`,
             children: [
               `Voice`,
-              (0, f.jsxs)(`select`, {
+              jsxs(`select`, {
                 value: u.voiceURI,
-                onChange: (e) => b({ voiceURI: e.target.value }),
+                onChange: (e) =>
+                  b({
+                    voiceURI: e.target.value,
+                  }),
                 children: [
-                  (0, f.jsx)(`option`, { value: ``, children: `Match pitch` }),
+                  jsx(`option`, {
+                    value: ``,
+                    children: `Match pitch`,
+                  }),
                   v.map((e) =>
-                    (0, f.jsx)(
+                    jsx(
                       `option`,
-                      { value: e.voiceURI, children: e.name },
+                      {
+                        value: e.voiceURI,
+                        children: e.name,
+                      },
                       e.voiceURI,
                     ),
                   ),
@@ -5670,40 +6673,46 @@ function Or({ id: e }) {
               }),
             ],
           }),
-          (0, f.jsxs)(`label`, {
+          jsxs(`label`, {
             className: `field`,
             children: [
               `Pitch `,
               u.pitch.toFixed(2),
-              (0, f.jsx)(`input`, {
+              jsx(`input`, {
                 type: `range`,
                 min: 0.5,
                 max: 2,
                 step: 0.01,
                 value: u.pitch,
-                onChange: (e) => b({ pitch: Number(e.target.value) }),
+                onChange: (e) =>
+                  b({
+                    pitch: Number(e.target.value),
+                  }),
               }),
             ],
           }),
-          (0, f.jsxs)(`label`, {
+          jsxs(`label`, {
             className: `field`,
             children: [
               `Rate `,
               u.rate.toFixed(2),
-              (0, f.jsx)(`input`, {
+              jsx(`input`, {
                 type: `range`,
                 min: 0.5,
                 max: 1.6,
                 step: 0.01,
                 value: u.rate,
-                onChange: (e) => b({ rate: Number(e.target.value) }),
+                onChange: (e) =>
+                  b({
+                    rate: Number(e.target.value),
+                  }),
               }),
             ],
           }),
-          (0, f.jsx)(`div`, {
+          jsx(`div`, {
             className: `segmented`,
             children: [`short`, `medium`, `long`].map((e) =>
-              (0, f.jsx)(
+              jsx(
                 `button`,
                 {
                   type: `button`,
@@ -5719,29 +6728,34 @@ function Or({ id: e }) {
               ),
             ),
           }),
-          (0, f.jsxs)(`label`, {
+          jsxs(`label`, {
             className: `field`,
             children: [
               `Tokens `,
               u.maxTokens,
-              (0, f.jsx)(`input`, {
+              jsx(`input`, {
                 type: `range`,
                 min: 40,
                 max: 800,
                 step: 10,
                 value: u.maxTokens,
-                onChange: (e) => b({ maxTokens: Number(e.target.value) }),
+                onChange: (e) =>
+                  b({
+                    maxTokens: Number(e.target.value),
+                  }),
               }),
             ],
           }),
-          (0, f.jsxs)(`label`, {
+          jsxs(`label`, {
             className: `checkline`,
             children: [
-              (0, f.jsx)(`input`, {
+              jsx(`input`, {
                 type: `checkbox`,
                 checked: u.textMe,
                 onChange: (e) => {
-                  b({ textMe: e.target.checked }),
+                  b({
+                    textMe: e.target.checked,
+                  }),
                     e.target.checked &&
                       typeof Notification < `u` &&
                       Notification.permission === "default" &&
@@ -5751,14 +6765,14 @@ function Or({ id: e }) {
               `Text me`,
             ],
           }),
-          (0, f.jsx)(`button`, {
+          jsx(`button`, {
             className: `primary`,
             type: `submit`,
             children: `Save`,
           }),
           c &&
             !c.premade &&
-            (0, f.jsx)(`button`, {
+            jsx(`button`, {
               type: `button`,
               onClick: () => {
                 i(c.id), n();
@@ -5766,7 +6780,7 @@ function Or({ id: e }) {
               children: `Delete`,
             }),
           c?.premade &&
-            (0, f.jsx)(`button`, {
+            jsx(`button`, {
               type: `button`,
               onClick: () => void a(c.id).then(() => d(c)),
               children: `Reset premade`,
@@ -5776,14 +6790,14 @@ function Or({ id: e }) {
     ],
   });
 }
-function kr() {
-  let { characters: e, back: t, startChat: n, go: r } = gr(),
-    [i, a] = (0, l.useState)(``),
-    [o, s] = (0, l.useState)(!1),
-    [c, u] = (0, l.useState)([]),
-    [d, p] = (0, l.useState)(``),
-    h = Re(
-      (0, l.useMemo)(() => {
+function NewChat() {
+  let { characters: e, back: t, startChat: n, go: r } = useApp(),
+    [i, a] = useState(``),
+    [o, s] = useState(!1),
+    [c, u] = useState([]),
+    [d, p] = useState(``),
+    h = groupByLetter(
+      useMemo(() => {
         let t = i.trim().toLowerCase();
         return e.filter(
           (e) => !t || `${e.name} ${e.description}`.toLowerCase().includes(t),
@@ -5795,32 +6809,37 @@ function kr() {
       ? u((t) => (t.includes(e) ? t.filter((t) => t !== e) : [...t, e]))
       : n([e]);
   }
-  return (0, f.jsxs)(`div`, {
+  return jsxs(`div`, {
     className: `screen new-screen`,
     "data-testid": `new-chat`,
     children: [
-      (0, f.jsxs)(`header`, {
+      jsxs(`header`, {
         className: `topbar`,
         children: [
-          (0, f.jsx)(`button`, {
+          jsx(`button`, {
             className: `icon-btn`,
             "aria-label": `Back`,
             onClick: t,
-            children: (0, f.jsx)(m, {}),
+            children: jsx(IconBack, {}),
           }),
-          (0, f.jsx)(`h1`, { className: `title`, children: `New chat` }),
-          (0, f.jsx)(`button`, {
+          jsx(`h1`, {
+            className: `title`,
+            children: `New chat`,
+          }),
+          jsx(`button`, {
             className: `text-action`,
             onClick: () => s((e) => !e),
             children: o ? `Single` : `Group`,
           }),
         ],
       }),
-      (0, f.jsxs)(`label`, {
+      jsxs(`label`, {
         className: `to-pill`,
         children: [
-          (0, f.jsx)(`span`, { children: `To:` }),
-          (0, f.jsx)(`input`, {
+          jsx(`span`, {
+            children: `To:`,
+          }),
+          jsx(`input`, {
             value: i,
             onChange: (e) => a(e.target.value),
             placeholder: `Name, phone number, or group`,
@@ -5829,51 +6848,59 @@ function kr() {
         ],
       }),
       o &&
-        (0, f.jsxs)(`div`, {
+        jsxs(`div`, {
           className: `group-bar`,
           children: [
-            (0, f.jsx)(`input`, {
+            jsx(`input`, {
               value: d,
               onChange: (e) => p(e.target.value),
               placeholder: `Group name`,
               "aria-label": `Group name`,
             }),
-            (0, f.jsxs)(`button`, {
+            jsxs(`button`, {
               disabled: c.length < 2,
               onClick: () => void n(c, d),
               children: [`Start `, c.length > 1 ? `(${c.length})` : ``],
             }),
           ],
         }),
-      (0, f.jsxs)(`div`, {
+      jsxs(`div`, {
         className: `cards`,
         children: [
           h.length === 0 &&
-            (0, f.jsxs)(`div`, {
+            jsxs(`div`, {
               className: `empty`,
               children: [
-                (0, f.jsx)(`p`, { children: `No matches` }),
-                (0, f.jsx)(`button`, {
+                jsx(`p`, {
+                  children: `No matches`,
+                }),
+                jsx(`button`, {
                   className: `text-action`,
-                  onClick: () => r({ name: `edit` }),
+                  onClick: () =>
+                    r({
+                      name: `edit`,
+                    }),
                   children: `Create character`,
                 }),
               ],
             }),
           h.map((e) =>
-            (0, f.jsxs)(
+            jsxs(
               `section`,
               {
                 children: [
-                  (0, f.jsx)(`h2`, { className: `alpha`, children: e.letter }),
+                  jsx(`h2`, {
+                    className: `alpha`,
+                    children: e.letter,
+                  }),
                   e.items.map((e) =>
-                    (0, f.jsxs)(
+                    jsxs(
                       `button`,
                       {
                         className: `card ${c.includes(e.id) ? `picked` : ``}`,
                         onClick: () => g(e.id),
                         children: [
-                          (0, f.jsx)(Dt, {
+                          jsx(Avatar, {
                             id: e.id,
                             name: e.name,
                             description: e.description,
@@ -5882,20 +6909,20 @@ function kr() {
                             override: e.avatarOverride,
                             size: 48,
                           }),
-                          (0, f.jsxs)(`span`, {
+                          jsxs(`span`, {
                             className: `card-copy`,
                             children: [
-                              (0, f.jsx)(`span`, {
+                              jsx(`span`, {
                                 className: `row-name`,
                                 children: e.name,
                               }),
-                              (0, f.jsx)(`span`, {
+                              jsx(`span`, {
                                 className: `row-preview`,
                                 children: e.description,
                               }),
                             ],
                           }),
-                          (0, f.jsx)(`span`, {
+                          jsx(`span`, {
                             className: `rcs`,
                             children: e.category,
                           }),
@@ -5914,7 +6941,7 @@ function kr() {
     ],
   });
 }
-function Ar() {
+function SettingsScreen() {
   let {
       settings: e,
       updateSettings: t,
@@ -5922,71 +6949,87 @@ function Ar() {
       validateKey: r,
       testConnection: i,
       restorePremades: a,
-    } = gr(),
-    [o, s] = (0, l.useState)(`gemini`),
-    [c, u] = (0, l.useState)(``),
-    [d, p] = (0, l.useState)(!1),
-    [h, g] = (0, l.useState)(`openai`),
-    [_, v] = (0, l.useState)(``);
+    } = useApp(),
+    [o, s] = useState(`gemini`),
+    [c, u] = useState(``),
+    [d, p] = useState(!1),
+    [h, g] = useState(`openai`),
+    [_, v] = useState(``);
   function y(n, r) {
     let i = [...e.models],
       a = n + r;
     if (a < 0 || a >= i.length) return;
     let [o] = i.splice(n, 1);
-    o && (i.splice(a, 0, o), t({ models: i }));
+    o &&
+      (i.splice(a, 0, o),
+      t({
+        models: i,
+      }));
   }
-  return (0, f.jsxs)(`div`, {
+  return jsxs(`div`, {
     className: `screen settings`,
     "data-testid": `settings-screen`,
     children: [
-      (0, f.jsxs)(`header`, {
+      jsxs(`header`, {
         className: `topbar`,
         children: [
-          (0, f.jsx)(`button`, {
+          jsx(`button`, {
             className: `icon-btn`,
             "aria-label": `Back`,
             onClick: n,
-            children: (0, f.jsx)(m, {}),
+            children: jsx(IconBack, {}),
           }),
-          (0, f.jsx)(`h1`, { className: `title`, children: `Settings` }),
+          jsx(`h1`, {
+            className: `title`,
+            children: `Settings`,
+          }),
         ],
       }),
-      (0, f.jsxs)(`div`, {
+      jsxs(`div`, {
         className: `settings-body`,
         children: [
-          (0, f.jsxs)(`label`, {
+          jsxs(`label`, {
             className: `field`,
             children: [
               `Your name`,
-              (0, f.jsx)(`input`, {
+              jsx(`input`, {
                 value: e.displayName,
-                onChange: (e) => t({ displayName: e.target.value }),
+                onChange: (e) =>
+                  t({
+                    displayName: e.target.value,
+                  }),
               }),
             ],
           }),
-          (0, f.jsx)(`h2`, { children: `API keys` }),
-          (0, f.jsx)(`p`, {
+          jsx(`h2`, {
+            children: `API keys`,
+          }),
+          jsx(`p`, {
             className: `hint`,
             children: `Keys stay in this browser. A green key means the provider accepted it.`,
           }),
-          (0, f.jsx)(`div`, {
+          jsx(`div`, {
             className: `key-grid`,
-            children: kt.map((t) => {
+            children: PROVIDERS.map((t) => {
               let n = e.keyStatus[t];
-              return (0, f.jsxs)(
+              return jsxs(
                 `button`,
                 {
                   className: `key-card ${n === `valid` ? `valid` : ``}`,
                   onClick: () => s(t),
                   children: [
-                    (0, f.jsx)(`span`, {
+                    jsx(`span`, {
                       className: `key-icon ${n === `valid` ? `ok` : ``}`,
                       children:
                         n === `valid`
-                          ? (0, f.jsx)(C, { size: 18 })
-                          : (0, f.jsx)(te, { size: 18 }),
+                          ? jsx(IconCheck, {
+                              size: 18,
+                            })
+                          : jsx(IconKey, {
+                              size: 18,
+                            }),
                     }),
-                    At[t],
+                    PROVIDER_LABELS[t],
                   ],
                 },
                 t,
@@ -5994,61 +7037,71 @@ function Ar() {
             }),
           }),
           o &&
-            (0, f.jsxs)(`div`, {
+            jsxs(`div`, {
               className: `key-panel`,
               children: [
-                (0, f.jsxs)(`label`, {
+                jsxs(`label`, {
                   children: [
-                    At[o],
+                    PROVIDER_LABELS[o],
                     ` key`,
-                    (0, f.jsx)(`input`, {
+                    jsx(`input`, {
                       type: `password`,
                       value: e.keys[o] ?? ``,
                       placeholder: `Paste key`,
                       autoComplete: `off`,
                       onChange: (n) =>
-                        t({ keys: { ...e.keys, [o]: n.target.value } }),
+                        t({
+                          keys: {
+                            ...e.keys,
+                            [o]: n.target.value,
+                          },
+                        }),
                     }),
                   ],
                 }),
-                (0, f.jsx)(`button`, {
+                jsx(`button`, {
                   onClick: () => void r(o),
                   children: `Check key`,
                 }),
                 e.keyStatus[o] === `valid` &&
-                  (0, f.jsx)(`p`, {
+                  jsx(`p`, {
                     className: `ok-text`,
                     children: `Accepted.`,
                   }),
                 e.keyStatus[o] === `invalid` &&
-                  (0, f.jsx)(`p`, {
+                  jsx(`p`, {
                     className: `bad-text`,
                     children: `Rejected. Check the key.`,
                   }),
                 e.keyStatus[o] === `cors` &&
-                  (0, f.jsx)(`p`, {
+                  jsx(`p`, {
                     className: `bad-text`,
                     children: `The browser blocked this provider. Gemini usually works directly from the page.`,
                   }),
               ],
             }),
-          (0, f.jsx)(`h2`, { id: `models`, children: `Models` }),
-          (0, f.jsx)(`p`, {
+          jsx(`h2`, {
+            id: `models`,
+            children: `Models`,
+          }),
+          jsx(`p`, {
             className: `hint`,
             children: `One fallback chain across every provider. If a model is rate-limited, overloaded, missing, or unreachable, it turns red, unchecks, and the next one tries.`,
           }),
-          (0, f.jsx)(`div`, {
+          jsx(`div`, {
             className: `chips`,
-            children: kt.map((t) =>
-              (0, f.jsxs)(
+            children: PROVIDERS.map((t) =>
+              jsxs(
                 `button`,
                 {
                   onClick: () =>
                     document
                       .querySelector(`[data-provider="${t}"]`)
-                      ?.scrollIntoView({ block: `start` }),
+                      ?.scrollIntoView({
+                        block: `start`,
+                      }),
                   children: [
-                    At[t],
+                    PROVIDER_LABELS[t],
                     ` `,
                     e.models.filter((e) => e.provider === t).length,
                   ],
@@ -6057,23 +7110,26 @@ function Ar() {
               ),
             ),
           }),
-          (0, f.jsxs)(`label`, {
+          jsxs(`label`, {
             className: `field`,
             children: [
               `Minimum delay between requests: `,
               e.minDelayMs,
               ` ms`,
-              (0, f.jsx)(`input`, {
+              jsx(`input`, {
                 type: `range`,
                 min: 0,
                 max: 1e4,
                 step: 100,
                 value: e.minDelayMs,
-                onChange: (e) => t({ minDelayMs: Number(e.target.value) }),
+                onChange: (e) =>
+                  t({
+                    minDelayMs: Number(e.target.value),
+                  }),
               }),
             ],
           }),
-          (0, f.jsx)(`button`, {
+          jsx(`button`, {
             className: `primary`,
             disabled: d,
             onClick: () => {
@@ -6084,25 +7140,36 @@ function Ar() {
             },
             children: d ? `Testing…` : `Test connection`,
           }),
-          c && (0, f.jsx)(`p`, { className: `test-result`, children: c }),
-          (0, f.jsxs)(`div`, {
+          c &&
+            jsx(`p`, {
+              className: `test-result`,
+              children: c,
+            }),
+          jsxs(`div`, {
             className: `add-model`,
             children: [
-              (0, f.jsx)(`select`, {
+              jsx(`select`, {
                 value: h,
                 onChange: (e) => g(e.target.value),
                 "aria-label": `Provider`,
-                children: kt.map((e) =>
-                  (0, f.jsx)(`option`, { value: e, children: At[e] }, e),
+                children: PROVIDERS.map((e) =>
+                  jsx(
+                    `option`,
+                    {
+                      value: e,
+                      children: PROVIDER_LABELS[e],
+                    },
+                    e,
+                  ),
                 ),
               }),
-              (0, f.jsx)(`input`, {
+              jsx(`input`, {
                 value: _,
                 placeholder: `Custom model id`,
                 "aria-label": `Custom model id`,
                 onChange: (e) => v(e.target.value),
               }),
-              (0, f.jsx)(`button`, {
+              jsx(`button`, {
                 onClick: () => {
                   let n = _.trim();
                   n &&
@@ -6110,7 +7177,12 @@ function Ar() {
                     (t({
                       models: [
                         ...e.models,
-                        { id: n, provider: h, enabled: !0, failed: !1 },
+                        {
+                          id: n,
+                          provider: h,
+                          enabled: !0,
+                          failed: !1,
+                        },
                       ],
                     }),
                     v(``));
@@ -6119,18 +7191,18 @@ function Ar() {
               }),
             ],
           }),
-          (0, f.jsx)(`ul`, {
+          jsx(`ul`, {
             className: `model-list`,
             children: e.models.map((n, r) =>
-              (0, f.jsxs)(
+              jsxs(
                 `li`,
                 {
                   "data-provider": n.provider,
                   className: n.failed ? `failed` : ``,
                   children: [
-                    (0, f.jsxs)(`label`, {
+                    jsxs(`label`, {
                       children: [
-                        (0, f.jsx)(`input`, {
+                        jsx(`input`, {
                           type: `checkbox`,
                           checked: n.enabled,
                           onChange: (n) => {
@@ -6143,15 +7215,19 @@ function Ar() {
                                   }
                                 : e,
                             );
-                            t({ models: i });
+                            t({
+                              models: i,
+                            });
                           },
                         }),
-                        (0, f.jsxs)(`span`, {
+                        jsxs(`span`, {
                           children: [
-                            (0, f.jsx)(`strong`, { children: n.id }),
-                            (0, f.jsxs)(`small`, {
+                            jsx(`strong`, {
+                              children: n.id,
+                            }),
+                            jsxs(`small`, {
                               children: [
-                                At[n.provider],
+                                PROVIDER_LABELS[n.provider],
                                 e.keys[n.provider]?.trim()
                                   ? ``
                                   : ` · needs key`,
@@ -6162,15 +7238,15 @@ function Ar() {
                         }),
                       ],
                     }),
-                    (0, f.jsxs)(`span`, {
+                    jsxs(`span`, {
                       className: `nudge`,
                       children: [
-                        (0, f.jsx)(`button`, {
+                        jsx(`button`, {
                           "aria-label": `Move up`,
                           onClick: () => y(r, -1),
                           children: `↑`,
                         }),
-                        (0, f.jsx)(`button`, {
+                        jsx(`button`, {
                           "aria-label": `Move down`,
                           onClick: () => y(r, 1),
                           children: `↓`,
@@ -6183,31 +7259,39 @@ function Ar() {
               ),
             ),
           }),
-          (0, f.jsx)(`h2`, { children: `Voice` }),
-          (0, f.jsxs)(`label`, {
+          jsx(`h2`, {
+            children: `Voice`,
+          }),
+          jsxs(`label`, {
             className: `checkline`,
             children: [
-              (0, f.jsx)(`input`, {
+              jsx(`input`, {
                 type: `checkbox`,
                 checked: e.sttEnabled,
-                onChange: (e) => t({ sttEnabled: e.target.checked }),
+                onChange: (e) =>
+                  t({
+                    sttEnabled: e.target.checked,
+                  }),
               }),
               ` Speech to text`,
             ],
           }),
-          (0, f.jsxs)(`label`, {
+          jsxs(`label`, {
             className: `field`,
             children: [
               `STT mode`,
-              (0, f.jsxs)(`select`, {
+              jsxs(`select`, {
                 value: e.sttMode,
-                onChange: (e) => t({ sttMode: e.target.value }),
+                onChange: (e) =>
+                  t({
+                    sttMode: e.target.value,
+                  }),
                 children: [
-                  (0, f.jsx)(`option`, {
+                  jsx(`option`, {
                     value: `tap`,
                     children: `Tap to talk`,
                   }),
-                  (0, f.jsx)(`option`, {
+                  jsx(`option`, {
                     value: `always`,
                     children: `Always on`,
                   }),
@@ -6215,118 +7299,142 @@ function Ar() {
               }),
             ],
           }),
-          (0, f.jsxs)(`label`, {
+          jsxs(`label`, {
             className: `checkline`,
             children: [
-              (0, f.jsx)(`input`, {
+              jsx(`input`, {
                 type: `checkbox`,
                 checked: e.ttsEnabled,
-                onChange: (e) => t({ ttsEnabled: e.target.checked }),
+                onChange: (e) =>
+                  t({
+                    ttsEnabled: e.target.checked,
+                  }),
               }),
               ` Read replies aloud`,
             ],
           }),
-          (0, f.jsx)(`p`, {
+          jsx(`p`, {
             className: `hint`,
             children: `When read-aloud is on, the next line waits until the current one finishes speaking.`,
           }),
-          (0, f.jsx)(`h2`, { children: `Auto banter` }),
-          (0, f.jsxs)(`label`, {
+          jsx(`h2`, {
+            children: `Auto banter`,
+          }),
+          jsxs(`label`, {
             className: `checkline`,
             children: [
-              (0, f.jsx)(`input`, {
+              jsx(`input`, {
                 type: `checkbox`,
                 checked: e.autoBanter,
-                onChange: (e) => t({ autoBanter: e.target.checked }),
+                onChange: (e) =>
+                  t({
+                    autoBanter: e.target.checked,
+                  }),
               }),
               ` Characters keep talking`,
             ],
           }),
-          (0, f.jsx)(`p`, {
+          jsx(`p`, {
             className: `hint`,
             children: `In a chat with two or more characters, someone speaks after a random 8–15 second pause. If they address another character, that one usually answers in 4–7 seconds. Typing or talking cancels the timer.`,
           }),
-          (0, f.jsxs)(`label`, {
+          jsxs(`label`, {
             className: `checkline`,
             children: [
-              (0, f.jsx)(`input`, {
+              jsx(`input`, {
                 "data-testid": `auto-remove`,
                 type: `checkbox`,
                 checked: e.autoRemoveCharacters,
-                onChange: (e) => t({ autoRemoveCharacters: e.target.checked }),
+                onChange: (e) =>
+                  t({
+                    autoRemoveCharacters: e.target.checked,
+                  }),
               }),
               ` Auto-remove characters from story events`,
             ],
           }),
-          (0, f.jsx)(`p`, {
+          jsx(`p`, {
             className: `hint`,
             children: `When a reply clearly takes someone out of the scene, they leave the chat. Threats and jokes do not. The last character always stays.`,
           }),
-          (0, f.jsx)(`h2`, { children: `Text me` }),
-          (0, f.jsx)(`p`, {
+          jsx(`h2`, {
+            children: `Text me`,
+          }),
+          jsx(`p`, {
             className: `hint`,
             children: `Turn Text me on for a character in their profile. While this app is open they may start a chat every minute or two, unless you are already talking with them.`,
           }),
-          (0, f.jsx)(`button`, {
+          jsx(`button`, {
             onClick: () => void Notification.requestPermission(),
             children: `Allow notifications`,
           }),
-          (0, f.jsx)(`button`, {
+          jsx(`button`, {
             onClick: () => void a(),
             children: `Restore premade characters`,
           }),
-          (0, f.jsx)(`h2`, { children: `Images` }),
-          (0, f.jsx)(`p`, {
+          jsx(`h2`, {
+            children: `Images`,
+          }),
+          jsx(`p`, {
             className: `hint`,
             children: `Snap Photo tries Pollinations first, then the providers you leave on, in this order. Chat keys are reused for Gemini, OpenAI, Together, and xAI.`,
           }),
-          (0, f.jsxs)(`label`, {
+          jsxs(`label`, {
             className: `field`,
             children: [
               `Images per request: `,
               e.imagesPerRequest,
-              (0, f.jsx)(`input`, {
+              jsx(`input`, {
                 type: `range`,
                 min: 1,
                 max: 12,
                 step: 1,
                 value: e.imagesPerRequest,
                 onChange: (e) =>
-                  t({ imagesPerRequest: Number(e.target.value) }),
+                  t({
+                    imagesPerRequest: Number(e.target.value),
+                  }),
               }),
             ],
           }),
-          (0, f.jsx)(`ul`, {
+          jsx(`ul`, {
             className: `model-list`,
             children: e.imageProviders.map((n, r) => {
-              let i = Mn.find((e) => e.id === n.id);
+              let i = IMAGE_PROVIDERS.find((e) => e.id === n.id);
               return i
-                ? (0, f.jsxs)(
+                ? jsxs(
                     `li`,
                     {
                       children: [
-                        (0, f.jsxs)(`label`, {
+                        jsxs(`label`, {
                           children: [
-                            (0, f.jsx)(`input`, {
+                            jsx(`input`, {
                               type: `checkbox`,
                               checked: n.enabled,
                               onChange: (n) => {
                                 let i = e.imageProviders.map((e, t) =>
                                   t === r
-                                    ? { ...e, enabled: n.target.checked }
+                                    ? {
+                                        ...e,
+                                        enabled: n.target.checked,
+                                      }
                                     : e,
                                 );
-                                t({ imageProviders: i });
+                                t({
+                                  imageProviders: i,
+                                });
                               },
                             }),
-                            (0, f.jsxs)(`span`, {
+                            jsxs(`span`, {
                               children: [
-                                (0, f.jsx)(`strong`, { children: i.label }),
+                                jsx(`strong`, {
+                                  children: i.label,
+                                }),
                                 i.needsKey
-                                  ? (0, f.jsx)(`small`, {
+                                  ? jsx(`small`, {
                                       children: ` optional key`,
                                     })
-                                  : (0, f.jsx)(`small`, {
+                                  : jsx(`small`, {
                                       children: ` no key`,
                                     }),
                               ],
@@ -6334,7 +7442,7 @@ function Ar() {
                           ],
                         }),
                         i.needsKey &&
-                          (0, f.jsx)(`input`, {
+                          jsx(`input`, {
                             className: `mini-key`,
                             type: `password`,
                             placeholder: `Key`,
@@ -6348,10 +7456,10 @@ function Ar() {
                                 },
                               }),
                           }),
-                        (0, f.jsxs)(`span`, {
+                        jsxs(`span`, {
                           className: `nudge`,
                           children: [
-                            (0, f.jsx)(`button`, {
+                            jsx(`button`, {
                               "aria-label": `Move up`,
                               onClick: () => {
                                 if (r === 0) return;
@@ -6359,18 +7467,22 @@ function Ar() {
                                   [i] = n.splice(r, 1);
                                 i &&
                                   (n.splice(r - 1, 0, i),
-                                  t({ imageProviders: n }));
+                                  t({
+                                    imageProviders: n,
+                                  }));
                               },
                               children: `↑`,
                             }),
-                            (0, f.jsx)(`button`, {
+                            jsx(`button`, {
                               "aria-label": `Move down`,
                               onClick: () => {
                                 let n = [...e.imageProviders],
                                   [i] = n.splice(r, 1);
                                 i &&
                                   (n.splice(r + 1, 0, i),
-                                  t({ imageProviders: n }));
+                                  t({
+                                    imageProviders: n,
+                                  }));
                               },
                               children: `↓`,
                             }),
@@ -6383,15 +7495,20 @@ function Ar() {
                 : null;
             }),
           }),
-          (0, f.jsx)(`h2`, { children: `Advanced` }),
-          (0, f.jsxs)(`label`, {
+          jsx(`h2`, {
+            children: `Advanced`,
+          }),
+          jsxs(`label`, {
             className: `field`,
             children: [
               `Optional proxy prefix`,
-              (0, f.jsx)(`input`, {
+              jsx(`input`, {
                 value: e.proxyBase,
                 placeholder: `Leave blank`,
-                onChange: (e) => t({ proxyBase: e.target.value }),
+                onChange: (e) =>
+                  t({
+                    proxyBase: e.target.value,
+                  }),
               }),
             ],
           }),
@@ -6400,7 +7517,7 @@ function Ar() {
     ],
   });
 }
-function jr() {
+function Router() {
   let {
     route: e,
     ready: t,
@@ -6410,9 +7527,9 @@ function jr() {
     dismissNotice: a,
     go: o,
     unlockSpeech: s,
-  } = gr();
+  } = useApp();
   return (
-    (0, l.useEffect)(() => {
+    useEffect(() => {
       let e = () => s();
       return (
         window.addEventListener(`pointerdown`, e),
@@ -6420,50 +7537,86 @@ function jr() {
       );
     }, [s]),
     t
-      ? (0, f.jsxs)(f.Fragment, {
+      ? jsxs(Fragment, {
           children: [
             n &&
-              (0, f.jsx)(`button`, {
+              jsx(`button`, {
                 className: `banner`,
                 onClick: () => {
-                  i(), o({ name: `chat`, id: n.convId, tab: `chat` });
+                  i(),
+                    o({
+                      name: `chat`,
+                      id: n.convId,
+                      tab: `chat`,
+                    });
                 },
                 children: n.text,
               }),
             r &&
-              (0, f.jsx)(`button`, {
+              jsx(`button`, {
                 className: `notice`,
                 onClick: a,
                 children: r,
               }),
-            e.name === `list` && (0, f.jsx)(Er, {}),
-            e.name === `chat` && (0, f.jsx)(yr, { id: e.id, tab: e.tab }),
-            e.name === `new` && (0, f.jsx)(kr, {}),
-            e.name === `contacts` && (0, f.jsx)(Tr, {}),
-            e.name === `settings` && (0, f.jsx)(Ar, {}),
-            e.name === `edit` && (0, f.jsx)(Or, { id: e.id }),
+            e.name === `list` && jsx(ConversationList, {}),
+            e.name === `chat` &&
+              jsx(ChatScreen, {
+                id: e.id,
+                tab: e.tab,
+              }),
+            e.name === `new` && jsx(NewChat, {}),
+            e.name === `contacts` && jsx(ContactsScreen, {}),
+            e.name === `settings` && jsx(SettingsScreen, {}),
+            e.name === `edit` &&
+              jsx(EditCharacter, {
+                id: e.id,
+              }),
           ],
         })
-      : (0, f.jsx)(`div`, {
+      : jsx(`div`, {
           className: `loading`,
           children: `Opening messages…`,
         })
   );
 }
-function Mr() {
-  return (0, f.jsx)(ae, {
-    children: (0, f.jsx)(`div`, {
+function App() {
+  return jsx(ImageViewerProvider, {
+    children: jsx(`div`, {
       className: `app-frame`,
-      children: (0, f.jsx)(_r, { children: (0, f.jsx)(jr, {}) }),
+      children: jsx(AppProvider, {
+        children: jsx(Router, {}),
+      }),
     }),
   });
 }
-(0, u.createRoot)(document.getElementById(`root`)).render(
-  (0, f.jsx)(l.StrictMode, { children: (0, f.jsx)(Mr, {}) }),
-),
-  `serviceWorker` in navigator &&
-    window.addEventListener(`load`, () => {
-      let e = `/character-messages/`,
-        t = `${e}sw.js?v=5`;
-      navigator.serviceWorker.register(t, { scope: e }).catch(() => {});
-    });
+
+export {
+  useApp,
+  Avatar,
+  ViewableImage,
+  messageText,
+  makeId,
+  slugify,
+  getDb,
+  formatListDate,
+  formatDayStamp,
+  conversationTitle,
+  groupByLetter,
+  callWithFallback,
+  callModel,
+  completeOnce,
+  hasUsableModel,
+  ProviderError,
+  imagePrompt,
+  generateImage,
+  blobToDataUrl,
+  fileToDataUrl,
+  stopSpeaking,
+  speakBrowser,
+  IconBack,
+  IconMore,
+  IconSearch,
+  IconPencil,
+  IconPlus,
+  App,
+};

@@ -2600,12 +2600,20 @@ function limitRemovals(e, t) {
   for (let t of e) !n.has(t.id) || n.size <= 1 || (n.delete(t.id), r.push(t));
   return r;
 }
-function removalLine(e, t) {
-  if (!t) return `${e} was removed`;
-  let n = t.replace(/\s+/g, ` `).replace(/\.$/, ``).trim();
-  return /left the chat$/i.test(n)
-    ? `${e} was ${n}`
-    : `${e} was ${n} and left the chat`;
+function removalLine(name, reason) {
+  if (!reason) return `${name} left the chat`;
+  let r = reason
+    .replace(/\s+/g, ` `)
+    .replace(/\.$/, ``)
+    .trim()
+    .replace(new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, `\\$&`)}\\s+`, `i`), ``);
+  // "fell through the floor" reads on its own; "eaten by a dragon" needs "was".
+  let ownVerb =
+    /^(was|were|is|got|has|had|became|turned|fell|ran|left|went|flew|walked|vanished|disappeared|died|melted|dissolved|stormed|stepped|drove|swam|sailed|teleported|exploded|evaporated|transformed|faded|slipped|jumped|escaped|wandered|floated|crumbled|shattered|burst|hurried|rushed|fled|quit|logged)\b/i.test(
+      r,
+    ) && !/^\w+\s+by\b/i.test(r);
+  let line = ownVerb ? `${name} ${r}` : `${name} was ${r}`;
+  return /left the chat$/i.test(line) ? line : `${line} and left the chat`;
 }
 function lengthInstruction(e) {
   return e.length === `short` || e.maxTokens <= 100

@@ -1,0 +1,412 @@
+// Main settings. AI models are grouped per provider and fold away.
+import { useState } from 'react'
+import { useApp } from '../store.js'
+import { IconBack, IconCheck, IconKey, PROVIDERS, PROVIDER_LABELS, IMAGE_PROVIDERS } from '../main.js'
+import { VOICE_ENGINES, DEFAULT_VOICE_MODELS, activeEngine, speak, engineReady } from '../voice.js'
+
+function Section({ title, children, id }) {
+  return (
+    <section className="set-section" id={id}>
+      <h2>{title}</h2>
+      {children}
+    </section>
+  )
+}
+
+function Toggle({ label, hint, checked, onChange, testId }) {
+  return (
+    <label className="toggle-row" data-testid={testId}>
+      <span className="toggle-copy">
+        <span>{label}</span>
+        {hint && <small>{hint}</small>}
+      </span>
+      <input type="checkbox" className="switch" checked={!!checked} onChange={(e) => onChange(e.target.checked)} />
+    </label>
+  )
+}
+
+export function SettingsScreen() {
+  const app = useApp()
+  const s = app.settings
+  const set = app.updateSettings
+  const [keyProvider, setKeyProvider] = useState('gemini')
+  const [testResult, setTestResult] = useState('')
+  const [testing, setTesting] = useState(false)
+  const [customProvider, setCustomProvider] = useState('openai')
+  const [customModel, setCustomModel] = useState('')
+  const [voiceTest, setVoiceTest] = useState('')
+  const expanded = s.expandedProviders ?? {}
+
+  function moveModel(index, delta) {
+    const models = [...s.models]
+    const provider = models[index].provider
+    let j = index + delta
+    while (j >= 0 && j < models.length && models[j].provider !== provider) j += delta
+    if (j < 0 || j >= models.length) return
+    ;[models[index], models[j]] = [models[j], models[index]]
+    set({ models })
+  }
+  // Moves a whole provider group up or down the fallback chain.
+  function moveGroup(provider, delta) {
+    const order = [...new Set(s.models.map((m) => m.provider))]
+    const i = order.indexOf(provider)
+    const j = i + delta
+    if (j < 0 || j >= order.length) return
+    ;[order[i], order[j]] = [order[j], order[i]]
+    set({ models: order.flatMap((p) => s.models.filter((m) => m.provider === p)) })
+  }
+  function setGroup(provider, enabled) {
+    set({ models: s.models.map((m) => (m.provider === provider ? { ...m, enabled, failed: enabled ? false : m.failed } : m)) })
+  }
+  const groups = [...new Set(s.models.map((m) => m.provider))]
+
+  return (
+    <div className="screen settings" data-testid="settings-screen">
+      <header className="topbar">
+        <button className="icon-btn" aria-label="Back" onClick={app.back}>
+          <IconBack />
+        </button>
+        <h1 className="title">Settings</h1>
+      </header>
+      <div className="settings-body">
+        <div className="jump-chips">
+          {[
+            ['set-chat', 'Chat'],
+            ['set-keys', 'API keys'],
+            ['models', 'Models'],
+            ['set-voice', 'Voices'],
+            ['set-images', 'Images'],
+          ].map(([id, l]) => (
+            <button key={id} type="button" className="chip" onClick={() => document.getElementById(id)?.scrollIntoView({ block: 'start', behavior: 'smooth' })}>
+              {l}
+            </button>
+          ))}
+        </div>
+
+        <label className="field">
+          Your name
+          <input value={s.displayName} onChange={(e) => set({ displayName: e.target.value })} />
+        </label>
+
+        <Section title="Chat & gestures" id="set-chat">
+          <label className="field">
+            <span className="slider-label">
+              Long-press delay <b data-testid="longpress-value">{s.longPressMs ?? 450} ms</b>
+            </span>
+            <input
+              type="range"
+              min={150}
+              max={1200}
+              step={25}
+              value={s.longPressMs ?? 450}
+              onChange={(e) => set({ longPressMs: Number(e.target.value) })}
+              data-testid="longpress-slider"
+            />
+            <span className="range-ends">
+              <small>Quick</small>
+              <small>Slow</small>
+            </span>
+          </label>
+          <Toggle
+            label="Vibrate when the message menu opens"
+            checked={s.vibrate !== false}
+            onChange={(v) => {
+              set({ vibrate: v })
+              if (v && navigator.vibrate) navigator.vibrate(18)
+            }}
+            hint={typeof navigator !== 'undefined' && navigator.vibrate ? 'A short buzz on long-press.' : 'This device does not support vibration.'}
+          />
+          <Toggle label="Preload the next swipe" hint="Keeps one alternate reply ready so swiping is instant. Uses one extra AI request per reply." checked={s.preloadSwipes !== false} onChange={(v) => set({ preloadSwipes: v })} />
+          <Toggle label="Mood emojis" hint="Characters tag how they feel, shown in Histories and the chat header." checked={s.moodTags !== false} onChange={(v) => set({ moodTags: v })} />
+          <Toggle label="Auto banter" hint="In group chats, characters keep talking after a pause." checked={s.autoBanter} onChange={(v) => set({ autoBanter: v })} />
+          <Toggle
+            label="Auto-remove characters from story events"
+            hint="When a reply clearly takes someone out of the scene, they leave the chat."
+            checked={s.autoRemoveCharacters}
+            onChange={(v) => set({ autoRemoveCharacters: v })}
+          />
+          <Toggle label="Read replies aloud automatically" checked={s.ttsEnabled} onChange={(v) => set({ ttsEnabled: v })} />
+          <Toggle label="Speech to text" checked={s.sttEnabled} onChange={(v) => set({ sttEnabled: v })} />
+          <label className="field">
+            Speech to text mode
+            <select value={s.sttMode} onChange={(e) => set({ sttMode: e.target.value })}>
+              <option value="tap">Tap to talk</option>
+              <option value="always">Always on</option>
+            </select>
+          </label>
+        </Section>
+
+        <Section title="API keys" id="set-keys">
+          <p className="hint">Keys stay in this browser. A green key means the provider accepted it.</p>
+          <div className="key-grid">
+            {PROVIDERS.map((p) => (
+              <button key={p} className={`key-card ${s.keyStatus[p] === 'valid' ? 'valid' : ''} ${keyProvider === p ? 'picked' : ''}`} onClick={() => setKeyProvider(p)}>
+                <span className={`key-icon ${s.keyStatus[p] === 'valid' ? 'ok' : ''}`}>{s.keyStatus[p] === 'valid' ? <IconCheck size={18} /> : <IconKey size={18} />}</span>
+                {PROVIDER_LABELS[p]}
+                {s.keys[p]?.trim() && s.keyStatus[p] !== 'valid' ? <small>key set</small> : null}
+              </button>
+            ))}
+          </div>
+          <div className="key-panel">
+            <label>
+              {PROVIDER_LABELS[keyProvider]} key
+              <input
+                type="password"
+                value={s.keys[keyProvider] ?? ''}
+                placeholder="Paste key"
+                autoComplete="off"
+                onChange={(e) => set({ keys: { ...s.keys, [keyProvider]: e.target.value } })}
+              />
+            </label>
+            <button onClick={() => app.validateKey(keyProvider)}>Check key</button>
+            {s.keyStatus[keyProvider] === 'valid' && <p className="ok-text">Accepted.</p>}
+            {s.keyStatus[keyProvider] === 'invalid' && <p className="bad-text">Rejected. Check the key.</p>}
+            {s.keyStatus[keyProvider] === 'cors' && <p className="bad-text">The browser blocked this provider. Gemini usually works directly from the page.</p>}
+          </div>
+        </Section>
+
+        <Section title="Models" id="models">
+          <p className="hint">
+            One fallback chain across every provider, top to bottom. If a model refuses or gets blocked, the next one tries, up to 10 attempts. Rate-limited or missing models turn red and
+            uncheck.
+          </p>
+          <div className="model-tools">
+            <button className="primary" disabled={testing} onClick={() => (setTesting(true), app.testConnection().then(setTestResult).finally(() => setTesting(false)))}>
+              {testing ? 'Testing…' : 'Test connection'}
+            </button>
+            <button type="button" className="text-action" onClick={() => set({ expandedProviders: Object.fromEntries(groups.map((g) => [g, true])) })}>
+              Expand all
+            </button>
+            <button type="button" className="text-action" onClick={() => set({ expandedProviders: {} })}>
+              Collapse all
+            </button>
+          </div>
+          {testResult && <p className="test-result">{testResult}</p>}
+          <label className="field">
+            Minimum delay between requests: {s.minDelayMs} ms
+            <input type="range" min={0} max={10000} step={100} value={s.minDelayMs} onChange={(e) => set({ minDelayMs: Number(e.target.value) })} />
+          </label>
+          <div className="model-groups">
+            {groups.map((provider, gi) => {
+              const list = s.models.map((m, i) => ({ m, i })).filter(({ m }) => m.provider === provider)
+              const on = list.filter(({ m }) => m.enabled).length
+              const failed = list.filter(({ m }) => m.failed).length
+              const hasKey = !!s.keys[provider]?.trim()
+              const open = !!expanded[provider]
+              return (
+                <div key={provider} className={`model-group ${open ? 'open' : ''}`} data-provider={provider} data-testid={`group-${provider}`}>
+                  <div className="group-head">
+                    <button type="button" className="group-toggle" onClick={() => set({ expandedProviders: { ...expanded, [provider]: !open } })} aria-expanded={open}>
+                      <span className="chev">{open ? '▾' : '▸'}</span>
+                      <span className="group-name">{PROVIDER_LABELS[provider]}</span>
+                      <small>
+                        {on}/{list.length} on{failed ? ` · ${failed} failed` : ''}
+                        {hasKey ? '' : ' · needs key'}
+                      </small>
+                    </button>
+                    <input type="checkbox" className="switch" checked={on > 0} aria-label={`All ${PROVIDER_LABELS[provider]} models`} onChange={(e) => setGroup(provider, e.target.checked)} />
+                    <span className="nudge">
+                      <button aria-label="Move provider up" onClick={() => moveGroup(provider, -1)} disabled={gi === 0}>
+                        ↑
+                      </button>
+                      <button aria-label="Move provider down" onClick={() => moveGroup(provider, 1)} disabled={gi === groups.length - 1}>
+                        ↓
+                      </button>
+                    </span>
+                  </div>
+                  {open && (
+                    <ul className="model-list">
+                      {list.map(({ m, i }) => (
+                        <li key={`${m.provider}-${m.id}-${i}`} className={m.failed ? 'failed' : ''}>
+                          <label>
+                            <input
+                              type="checkbox"
+                              checked={m.enabled}
+                              onChange={(e) =>
+                                set({ models: s.models.map((x, k) => (k === i ? { ...x, enabled: e.target.checked, failed: !e.target.checked && x.failed } : x)) })
+                              }
+                            />
+                            <span>
+                              <strong>{m.id}</strong>
+                              <small>{m.failed ? 'could not connect' : ''}</small>
+                            </span>
+                          </label>
+                          <span className="nudge">
+                            <button aria-label="Move up" onClick={() => moveModel(i, -1)}>
+                              ↑
+                            </button>
+                            <button aria-label="Move down" onClick={() => moveModel(i, 1)}>
+                              ↓
+                            </button>
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+          <div className="add-model">
+            <select value={customProvider} onChange={(e) => setCustomProvider(e.target.value)} aria-label="Provider">
+              {PROVIDERS.map((p) => (
+                <option key={p} value={p}>
+                  {PROVIDER_LABELS[p]}
+                </option>
+              ))}
+            </select>
+            <input value={customModel} placeholder="Custom model id" aria-label="Custom model id" onChange={(e) => setCustomModel(e.target.value)} />
+            <button
+              onClick={() => {
+                const id = customModel.trim()
+                if (!id || s.models.some((m) => m.provider === customProvider && m.id === id)) return
+                set({ models: [...s.models, { id, provider: customProvider, enabled: true, failed: false }], expandedProviders: { ...expanded, [customProvider]: true } })
+                setCustomModel('')
+              }}
+            >
+              Add
+            </button>
+          </div>
+        </Section>
+
+        <Section title="Voices" id="set-voice">
+          <p className="hint">
+            Real AI voices read messages in each character's own voice. Automatic picks the best one you have a key for: ElevenLabs, then OpenAI, then Gemini (your chat keys work), then
+            the free Pollinations voice. The robotic device voice is only the last resort.
+          </p>
+          <label className="field">
+            Voice engine
+            <select value={s.voiceProvider ?? 'auto'} onChange={(e) => set({ voiceProvider: e.target.value })} data-testid="voice-engine">
+              {VOICE_ENGINES.map((v) => (
+                <option key={v.id} value={v.id}>
+                  {v.label}
+                  {v.id !== 'auto' && v.id !== 'browser' && v.id !== 'pollinations' && !engineReady(v.id, s) ? ' (needs key)' : ''}
+                </option>
+              ))}
+            </select>
+          </label>
+          <p className="hint">Using now: {VOICE_ENGINES.find((v) => v.id === activeEngine(s))?.label}</p>
+          <label className="field">
+            ElevenLabs key
+            <input
+              type="password"
+              value={s.voiceKeys?.elevenlabs ?? ''}
+              placeholder="From elevenlabs.io → Profile → API keys"
+              onChange={(e) => set({ voiceKeys: { ...s.voiceKeys, elevenlabs: e.target.value } })}
+            />
+          </label>
+          <details className="fold">
+            <summary>Separate voice keys and models</summary>
+            <label className="field">
+              OpenAI voice key (blank uses your OpenAI chat key)
+              <input type="password" value={s.voiceKeys?.openai ?? ''} onChange={(e) => set({ voiceKeys: { ...s.voiceKeys, openai: e.target.value } })} />
+            </label>
+            <label className="field">
+              Gemini voice key (blank uses your Gemini chat key)
+              <input type="password" value={s.voiceKeys?.gemini ?? ''} onChange={(e) => set({ voiceKeys: { ...s.voiceKeys, gemini: e.target.value } })} />
+            </label>
+            {Object.entries(DEFAULT_VOICE_MODELS).map(([engine, def]) => (
+              <label key={engine} className="field">
+                {VOICE_ENGINES.find((v) => v.id === engine)?.label} model
+                <input value={s.voiceModels?.[engine] ?? ''} placeholder={def} onChange={(e) => set({ voiceModels: { ...s.voiceModels, [engine]: e.target.value } })} />
+              </label>
+            ))}
+          </details>
+          <Toggle label="Read *actions* aloud too" hint="Off: only the spoken words are read." checked={s.readActions} onChange={(v) => set({ readActions: v })} />
+          <button
+            type="button"
+            className="key-panel-btn"
+            onClick={async () => {
+              setVoiceTest('Speaking…')
+              await speak('Hey. This is how I sound now. Pretty good, right?', { id: 'voice-test', name: 'Test', gender: 'female', description: 'friendly' }, s, (why) =>
+                setVoiceTest(`AI voice failed, used device voice: ${why}`),
+              )
+              setVoiceTest((t) => (t === 'Speaking…' ? '' : t))
+            }}
+          >
+            🔊 Test voice
+          </button>
+          {voiceTest && <p className="hint">{voiceTest}</p>}
+        </Section>
+
+        <Section title="Images" id="set-images">
+          <p className="hint">Storybook and Imagine pictures are saved on this device and stay after you close the app.</p>
+          <Toggle
+            label="Smart order"
+            hint="Providers you have a key for go first (they are far more reliable), then the free ones. Free ones retry on failure."
+            checked={s.smartImageOrder !== false}
+            onChange={(v) => set({ smartImageOrder: v })}
+          />
+          <label className="field">
+            Images per request: {s.imagesPerRequest}
+            <input type="range" min={1} max={12} step={1} value={s.imagesPerRequest} onChange={(e) => set({ imagesPerRequest: Number(e.target.value) })} />
+          </label>
+          <ul className="model-list">
+            {s.imageProviders.map((p, i) => {
+              const info = IMAGE_PROVIDERS.find((x) => x.id === p.id)
+              if (!info) return null
+              return (
+                <li key={p.id}>
+                  <label>
+                    <input type="checkbox" checked={p.enabled} onChange={(e) => set({ imageProviders: s.imageProviders.map((x, k) => (k === i ? { ...x, enabled: e.target.checked } : x)) })} />
+                    <span>
+                      <strong>{info.label}</strong>
+                      <small>{info.needsKey ? (s.imageKeys[p.id] || s.keys[p.id] ? ' key set' : ' needs key') : ' free, no key'}</small>
+                    </span>
+                  </label>
+                  {info.needsKey && (
+                    <input
+                      className="mini-key"
+                      type="password"
+                      placeholder="Key"
+                      aria-label={`${info.label} image key`}
+                      value={s.imageKeys[p.id] ?? ''}
+                      onChange={(e) => set({ imageKeys: { ...s.imageKeys, [p.id]: e.target.value } })}
+                    />
+                  )}
+                  <span className="nudge">
+                    <button
+                      aria-label="Move up"
+                      onClick={() => {
+                        if (i === 0) return
+                        const list = [...s.imageProviders]
+                        ;[list[i - 1], list[i]] = [list[i], list[i - 1]]
+                        set({ imageProviders: list })
+                      }}
+                    >
+                      ↑
+                    </button>
+                    <button
+                      aria-label="Move down"
+                      onClick={() => {
+                        if (i === s.imageProviders.length - 1) return
+                        const list = [...s.imageProviders]
+                        ;[list[i + 1], list[i]] = [list[i], list[i + 1]]
+                        set({ imageProviders: list })
+                      }}
+                    >
+                      ↓
+                    </button>
+                  </span>
+                </li>
+              )
+            })}
+          </ul>
+        </Section>
+
+        <Section title="Text me">
+          <p className="hint">Turn Text me on for a character in their profile. While this app is open they may start a chat every minute or two, unless you blocked or unsubscribed from them.</p>
+          <button onClick={() => Notification?.requestPermission?.()}>Allow notifications</button>
+          <button onClick={() => app.restorePremades()}>Restore premade characters</button>
+        </Section>
+
+        <Section title="Advanced">
+          <label className="field">
+            Optional proxy prefix
+            <input value={s.proxyBase} placeholder="Leave blank" onChange={(e) => set({ proxyBase: e.target.value })} />
+          </label>
+        </Section>
+      </div>
+    </div>
+  )
+}

@@ -1,0 +1,1353 @@
+// App state and every action the screens call. Data lives in IndexedDB
+// (characters, conversations, messages, images, audio) and settings live in
+// localStorage.
+import { createContext, useContext, useEffect, useRef, useState } from 'react'
+import { jsx } from 'react/jsx-runtime'
+import {
+  getDb,
+  makeId,
+  slugify,
+  messageText,
+  withNewVersion,
+  loadSettings,
+  saveSettings,
+  parseRoute,
+  routeHash,
+  makeTimer,
+  planBanter,
+  mentions,
+  generateReply,
+  makeRegenPlan,
+  extractRemoveTags,
+  confirmedRemovals,
+  limitRemovals,
+  removalLine,
+  hasUsableModel,
+  completeOnce,
+  draftFromText,
+  PREMADES,
+  fileToDataUrl,
+  checkKey,
+  runConnectionTest,
+  hasSpeechRecognition,
+  startListening,
+  unlockSpeech,
+  extractMood,
+  stripHiddenTags,
+  attemptLabel,
+  imagePrompt,
+  clip,
+  ProviderError,
+} from './main.js'
+import { speak, stopVoice, unlockAudio } from './voice.js'
+import { makeImage, imageRecordSrc } from './images.js'
+import { guessMood } from './mood.js'
+
+export const AppContext = createContext(null)
+export function useApp() {
+  const value = useContext(AppContext)
+  if (!value) throw Error('useApp outside provider')
+  return value
+}
+
+export const PIN_LIMIT = 5
+
+export const SENSES = {
+  see: { label: 'See', icon: '👁️', guide: 'sight: colours, light and shadow, shapes, textures you can make out, movement, tiny details, how it looks up close and from across the room' },
+  smell: { label: 'Smell', icon: '👃', guide: 'smell: every layered note from the first hit to the faint undertones, how strong it is, how it changes as you lean closer, how it clings to the air, skin and clothes, and what it reminds you of' },
+  taste: { label: 'Taste', icon: '👅', guide: 'taste: flavour notes, texture on the tongue, temperature, aftertaste, and if the subject is not food, the taste it leaves in the air and at the back of your throat' },
+  touch: { label: 'Touch', icon: '✋', guide: 'touch: temperature, texture, weight, pressure, moisture, give and resistance, how it feels against fingertips, palms and skin' },
+  hear: { label: 'Hear', icon: '👂', guide: 'hearing: every sound, near and far, volume, rhythm, pitch, echoes, the small noises under the obvious ones' },
+}
+
+function sortByTime(list) {
+  return [...list].sort((a, b) => a.createdAt - b.createdAt)
+}
+
+export function AppProvider({ children }) {
+  const [characters, setCharactersState] = useState([])
+  const [conversations, setConversationsState] = useState([])
+  const [messages, setMessagesState] = useState([])
+  const [images, setImagesState] = useState([])
+  const [settings, setSettingsState] = useState(() => loadSettings())
+  const [ready, setReady] = useState(false)
+  const [banner, setBanner] = useState(null)
+  const [typing, setTyping] = useState(null)
+  const [listening, setListening] = useState(false)
+  const [voiceSession, setVoiceSession] = useState(false)
+  const [notice, setNotice] = useState(null)
+  const [toast, setToastState] = useState(null)
+  const [busy, setBusyState] = useState({})
+  const [route, setRoute] = useState(() => parseRoute(window.location.hash))
+  const [focus, setFocus] = useState(null)
+
+  const settingsRef = useRef(settings)
+  const charactersRef = useRef(characters)
+  const conversationsRef = useRef(conversations)
+  const messagesRef = useRef(messages)
+  const imagesRef = useRef(images)
+  const routeRef = useRef(route)
+  const tokenRef = useRef(0)
+  const typingTimerRef = useRef(0)
+  const toastTimerRef = useRef(0)
+  const textMeRef = useRef(async () => {})
+  const stopListenRef = useRef(null)
+  const preloadsRef = useRef(new Map())
+  const busyRef = useRef({})
+  const banterTimer = useRef(
+    makeTimer({ set: (fn, ms) => window.setTimeout(fn, ms), clear: (id) => window.clearTimeout(id) }),
+  )
+
+  settingsRef.current = settings
+  charactersRef.current = characters
+  conversationsRef.current = conversations
+  messagesRef.current = messages
+  imagesRef.current = images
+  routeRef.current = route
+
+  // ---------- small helpers ----------
+  function commitSettings(next) {
+    settingsRef.current = next
+    setSettingsState(next)
+    saveSettings(next)
+  }
+  function setCharacters(list) {
+    charactersRef.current = list
+    setCharactersState(list)
+  }
+  function setConversations(list) {
+    conversationsRef.current = list
+    setConversationsState(list)
+  }
+  function setMessages(list) {
+    messagesRef.current = list
+    setMessagesState(list)
+  }
+  function setImages(list) {
+    imagesRef.current = list
+    setImagesState(list)
+  }
+  function setBusy(key, value) {
+    const next = { ...busyRef.current }
+    if (value) next[key] = value
+    else delete next[key]
+    busyRef.current = next
+    setBusyState(next)
+  }
+  function showToast(text, ms = 2600) {
+    window.clearTimeout(toastTimerRef.current)
+    setToastState(text)
+    if (text) toastTimerRef.current = window.setTimeout(() => setToastState(null), ms)
+  }
+  function fail(err, fallback = 'Something went wrong.') {
+    const msg = err instanceof Error ? err.message : typeof err === 'string' ? err : fallback
+    setNotice(msg || fallback)
+  }
+  function currentChatId() {
+    return routeRef.current.name === 'chat' ? routeRef.current.id : null
+  }
+  function go(next) {
+    const hash = routeHash(next)
+    if (window.location.hash !== hash) window.location.hash = hash
+  }
+  function back() {
+    if (window.history.length > 1) window.history.back()
+    else go({ name: 'list' })
+  }
+  function interrupt() {
+    tokenRef.current += 1
+    banterTimer.current.cancel()
+    window.clearTimeout(typingTimerRef.current)
+    stopVoice()
+  }
+  function findCharacter(id) {
+    return charactersRef.current.find((c) => c.id === id)
+  }
+  function findConversation(id) {
+    return conversationsRef.current.find((c) => c.id === id)
+  }
+  function findMessage(id) {
+    return messagesRef.current.find((m) => m.id === id)
+  }
+  function memberIds(convId) {
+    return findConversation(convId)?.characterIds ?? []
+  }
+  function conversationMessages(convId) {
+    return sortByTime(messagesRef.current.filter((m) => m.conversationId === convId))
+  }
+
+  // ---------- persistence ----------
+  async function putCharacter(character) {
+    await (await getDb()).put('characters', character)
+    const list = charactersRef.current.some((c) => c.id === character.id)
+      ? charactersRef.current.map((c) => (c.id === character.id ? character : c))
+      : [...charactersRef.current, character]
+    setCharacters(list)
+  }
+  async function putConversation(conv) {
+    await (await getDb()).put('conversations', conv)
+    const list = [conv, ...conversationsRef.current.filter((c) => c.id !== conv.id)]
+    list.sort((a, b) => b.updatedAt - a.updatedAt)
+    setConversations(list)
+  }
+  async function patchConversation(id, patch) {
+    const conv = findConversation(id)
+    if (conv) await putConversation({ ...conv, ...patch })
+  }
+  async function putMessage(message, touchConversation = true) {
+    await (await getDb()).put('messages', message)
+    setMessages(
+      messagesRef.current.some((m) => m.id === message.id)
+        ? messagesRef.current.map((m) => (m.id === message.id ? message : m))
+        : [...messagesRef.current, message],
+    )
+    if (!touchConversation) return
+    const conv = findConversation(message.conversationId)
+    if (!conv) return
+    const unread = currentChatId() === conv.id ? 0 : conv.unread + Number(message.sender === 'character')
+    const version = message.versions[message.versionIndex]
+    await putConversation({
+      ...conv,
+      preview: previewOf(message),
+      updatedAt: message.createdAt,
+      unread,
+      archived: false,
+      ...(version?.mood ? { mood: version.mood, events: version.events ?? '' } : {}),
+    })
+  }
+  async function updateMessage(id, fn, touchConversation = false) {
+    const m = findMessage(id)
+    if (!m) return null
+    const next = fn(m)
+    if (!next) return null
+    await putMessage(next, touchConversation)
+    return next
+  }
+  async function deleteMessagesWhere(predicate) {
+    const db = await getDb()
+    const doomed = messagesRef.current.filter(predicate)
+    for (const m of doomed) await db.delete('messages', m.id)
+    setMessages(messagesRef.current.filter((m) => !predicate(m)))
+    return doomed
+  }
+  async function refreshPreview(convId) {
+    const conv = findConversation(convId)
+    if (!conv) return
+    const last = conversationMessages(convId).filter((m) => m.sender !== 'sensory').at(-1)
+    await putConversation({ ...conv, preview: last ? previewOf(last) : '', updatedAt: last?.createdAt ?? conv.updatedAt })
+  }
+  function previewOf(m) {
+    if (m.forward) return `Forwarded: ${m.forward.text}`
+    return stripHiddenTags(messageText(m))
+  }
+
+  // ---------- history used for prompts ----------
+  function recentHistory(convId, before) {
+    return messagesRef.current
+      .filter((m) => m.conversationId === convId && (before == null || m.createdAt < before))
+      .sort((a, b) => a.createdAt - b.createdAt)
+      .slice(-40)
+  }
+  function pinnedNotes(convId) {
+    const names = (id) => (id ? findCharacter(id)?.name ?? 'Someone' : settingsRef.current.displayName || 'You')
+    return conversationMessages(convId)
+      .filter((m) => m.pinned)
+      .map((m) => `${m.sender === 'user' ? names(null) : names(m.characterId)}: ${clip(stripHiddenTags(messageText(m)), 320)}`)
+  }
+  function promptContext(convId) {
+    const ids = memberIds(convId)
+    return {
+      autoRemove: settingsRef.current.autoRemoveCharacters !== false,
+      participants: ids.map((id) => findCharacter(id)).filter(Boolean),
+      pinned: pinnedNotes(convId),
+    }
+  }
+  function onModels(models, authFailed) {
+    const keyStatus = { ...settingsRef.current.keyStatus }
+    for (const p of authFailed) keyStatus[p] = 'invalid'
+    commitSettings({ ...settingsRef.current, models, keyStatus })
+  }
+
+  // ---------- removals and hidden tags ----------
+  async function removeMember(convId, characterId, line) {
+    const conv = findConversation(convId)
+    if (!conv || conv.characterIds.length <= 1 || !conv.characterIds.includes(characterId)) return false
+    await putConversation({ ...conv, characterIds: conv.characterIds.filter((id) => id !== characterId) })
+    const now = Date.now()
+    await putMessage({
+      id: makeId('m'),
+      conversationId: convId,
+      sender: 'system',
+      versions: [{ text: line, createdAt: now }],
+      versionIndex: 0,
+      createdAt: now,
+    })
+    return true
+  }
+  // Pulls the hidden REMOVE and MOOD tags out of a reply and acts on them.
+  async function finalizeReply(convId, raw) {
+    const removal = extractRemoveTags(raw)
+    if (settingsRef.current.autoRemoveCharacters !== false) {
+      const people = promptContext(convId).participants.map((c) => ({ id: c.id, name: c.name }))
+      const gone = limitRemovals(confirmedRemovals(removal.tags, people), memberIds(convId))
+      for (const g of gone) await removeMember(convId, g.id, removalLine(g.name, g.reason))
+    }
+    const mood = extractMood(removal.text)
+    const text = stripHiddenTags(mood.text)
+    const guessed = mood.mood ? null : guessMood(text)
+    return {
+      text,
+      mood: mood.mood || guessed?.mood || '',
+      events: mood.events || guessed?.events || '',
+    }
+  }
+
+  // ---------- banter ----------
+  function scheduleBanter(convId) {
+    banterTimer.current.cancel()
+    const conv = findConversation(convId)
+    if (!conv || currentChatId() !== convId) return
+    const names = conv.characterIds
+      .map((id) => findCharacter(id))
+      .filter((c) => c && !c.blocked)
+      .map((c) => ({ id: c.id, name: c.name }))
+    const last = [...recentHistory(convId)].reverse().find((m) => m.sender !== 'system' && m.sender !== 'sensory')
+    const plan = planBanter({
+      autoBanter: settingsRef.current.autoBanter,
+      aiCharacterIds: names.map((n) => n.id),
+      characterNames: names,
+      lastSpeakerId: last ? (last.sender === 'user' ? 'user' : (last.characterId ?? null)) : null,
+      lastText: last ? messageText(last) : '',
+      random: Math.random,
+    })
+    if (plan.type === 'none') return
+    banterTimer.current.schedule(plan.delayMs, () => {
+      generateFor(convId, plan.speakerId, { mode: plan.type === 'reply' ? 'addressed' : 'spontaneous' })
+    })
+  }
+
+  // ---------- replies ----------
+  function typingFor(convId, name) {
+    return (attempt) => {
+      if (tokenRef.current < 0) return
+      setTyping({ convId, name, attempt, label: attempt > 1 ? `${attemptLabel(attempt)}…` : '' })
+    }
+  }
+  async function speakIfOn(convId, characterId, text) {
+    if (!settingsRef.current.ttsEnabled || !memberIds(convId).includes(characterId)) return
+    await speak(text, findCharacter(characterId), settingsRef.current, (why) => showToast(`AI voice failed, used device voice. ${why}`, 4000))
+  }
+
+  async function generateFor(convId, characterId, opts) {
+    const token = opts.token ?? tokenRef.current
+    const character = findCharacter(characterId)
+    const conv = findConversation(convId)
+    if (!character || character.blocked || !conv?.characterIds.includes(characterId)) return null
+    setTyping({ convId, name: character.name, attempt: 1, label: '' })
+    let created = null
+    try {
+      let result
+      try {
+        result = await generateReply({
+          settings: settingsRef.current,
+          character,
+          characters: charactersRef.current,
+          userName: settingsRef.current.displayName || 'You',
+          history: recentHistory(convId),
+          mode: opts.mode,
+          direction: opts.direction,
+          ...promptContext(convId),
+          ...(opts.forceRemove ? { autoRemove: true } : {}),
+          onAttempt: typingFor(convId, character.name),
+          onModels,
+        })
+      } catch (err) {
+        if (token === tokenRef.current) fail(err)
+        return null
+      }
+      if (token !== tokenRef.current) return null
+      const final = await finalizeReply(convId, result.text)
+      if (!final.text) return null
+      const now = Date.now()
+      created = {
+        id: makeId('m'),
+        conversationId: convId,
+        sender: 'character',
+        characterId,
+        versions: [
+          { text: final.text, createdAt: now, attempt: result.attempts, modelId: result.modelId, mood: final.mood, events: final.events },
+        ],
+        versionIndex: 0,
+        createdAt: now,
+      }
+      await putMessage(created)
+      if (token !== tokenRef.current) return created
+      preloadFor(created.id)
+      setTyping((t) => (t?.convId === convId ? null : t))
+      await speakIfOn(convId, characterId, final.text)
+      return created
+    } finally {
+      setTyping((t) => (t?.convId === convId ? null : t))
+      if (token === tokenRef.current && !opts.noBanter) scheduleBanter(convId)
+    }
+  }
+
+  async function send(convId, text, image) {
+    const body = text.trim()
+    if (!body && !image) return
+    interrupt()
+    const token = tokenRef.current
+    const now = Date.now()
+    await putMessage({
+      id: makeId('m'),
+      conversationId: convId,
+      sender: 'user',
+      versions: [{ text: body || 'Sent a photo.', createdAt: now }],
+      versionIndex: 0,
+      createdAt: now,
+      image,
+    })
+    const conv = findConversation(convId)
+    if (!conv) return
+    if (/^\s*stop\s*$/i.test(body) && !conv.unsubscribed) await setSubscribed(convId, false)
+    else if (/^\s*(start|unstop)\s*$/i.test(body) && conv.unsubscribed) await setSubscribed(convId, true)
+    await replyTo(convId, body, token)
+  }
+
+  async function replyTo(convId, body, token) {
+    const conv = findConversation(convId)
+    if (!conv) return
+    const active = conv.characterIds.filter((id) => !findCharacter(id)?.blocked)
+    let speakers = active.filter((id) => mentions(body, findCharacter(id)?.name ?? '')).slice(0, 3)
+    if (!speakers.length) {
+      if (active.length === 1) speakers = [...active]
+      else if (active.length > 1) {
+        const lastChar = [...recentHistory(convId)].reverse().find((m) => m.sender === 'character')
+        const pool = active.filter((id) => id !== lastChar?.characterId)
+        const pick = pool[Math.floor(Math.random() * pool.length)] ?? active[0]
+        if (pick) speakers = [pick]
+      }
+    }
+    for (const id of speakers) {
+      if (token !== tokenRef.current) return
+      await generateFor(convId, id, { mode: 'reply', token })
+    }
+  }
+
+  // ---------- swipes ----------
+  // Generates the next swipe for a message in the background and keeps it
+  // hidden on the message until the user swipes.
+  function preloadFor(messageId) {
+    if (!settingsRef.current.preloadSwipes || !hasUsableModel(settingsRef.current)) return null
+    const m = findMessage(messageId)
+    if (!m || m.sender !== 'character' || m.preload || preloadsRef.current.has(messageId)) return preloadsRef.current.get(messageId) ?? null
+    const character = findCharacter(m.characterId)
+    if (!character) return null
+    const job = (async () => {
+      try {
+        const latest = findMessage(messageId)
+        if (!latest) return
+        const plan = makeRegenPlan()
+        const result = await generateReply({
+          settings: settingsRef.current,
+          character,
+          characters: charactersRef.current,
+          userName: settingsRef.current.displayName || 'You',
+          history: recentHistory(latest.conversationId, latest.createdAt),
+          mode: 'regen',
+          priorVersions: latest.versions.map((v) => v.text),
+          regen: plan,
+          ...promptContext(latest.conversationId),
+          onModels,
+        })
+        await updateMessage(messageId, (cur) => ({
+          ...cur,
+          preload: { text: result.text, createdAt: Date.now(), attempt: result.attempts, modelId: result.modelId },
+        }))
+      } catch {
+        /* a failed preload just means the next swipe generates live */
+      } finally {
+        preloadsRef.current.delete(messageId)
+      }
+    })()
+    preloadsRef.current.set(messageId, job)
+    return job
+  }
+
+  async function revealPreload(messageId) {
+    const m = findMessage(messageId)
+    if (!m?.preload) return false
+    const final = await finalizeReply(m.conversationId, m.preload.text)
+    const { preload, ...rest } = m
+    if (!final.text) {
+      await putMessage(rest, false)
+      return false
+    }
+    const next = withNewVersion(rest, { ...preload, text: final.text, mood: final.mood, events: final.events })
+    await putMessage(next, isLastMessage(next))
+    preloadFor(messageId)
+    speakIfOn(m.conversationId, m.characterId, final.text)
+    return true
+  }
+  function isLastMessage(m) {
+    const last = conversationMessages(m.conversationId).filter((x) => x.sender !== 'system').at(-1)
+    return last?.id === m.id
+  }
+
+  // Swipe left: newer version, preloaded swipe, or a fresh one.
+  async function swipeNext(messageId) {
+    const m = findMessage(messageId)
+    if (!m) return
+    if (m.versionIndex < m.versions.length - 1) {
+      pageMessage(messageId, 1)
+      return
+    }
+    if (m.sender !== 'character') return
+    interrupt()
+    if (await revealPreload(messageId)) return
+    const pending = preloadsRef.current.get(messageId)
+    if (pending) {
+      const character = findCharacter(m.characterId)
+      setTyping({ convId: m.conversationId, name: character?.name ?? '', attempt: 1, label: '' })
+      await pending
+      setTyping(null)
+      if (await revealPreload(messageId)) return
+    }
+    await regenerate(messageId)
+    preloadFor(messageId)
+  }
+
+  async function regenerate(messageId) {
+    const m = findMessage(messageId)
+    if (!m || m.sender !== 'character' || !m.characterId) return
+    const character = findCharacter(m.characterId)
+    if (!character) return
+    interrupt()
+    const token = tokenRef.current
+    setTyping({ convId: m.conversationId, name: character.name, attempt: 1, label: '' })
+    try {
+      let result
+      try {
+        result = await generateReply({
+          settings: settingsRef.current,
+          character,
+          characters: charactersRef.current,
+          userName: settingsRef.current.displayName || 'You',
+          history: recentHistory(m.conversationId, m.createdAt),
+          mode: 'regen',
+          priorVersions: m.versions.map((v) => v.text),
+          regen: makeRegenPlan(),
+          ...promptContext(m.conversationId),
+          onAttempt: typingFor(m.conversationId, character.name),
+          onModels,
+        })
+      } catch (err) {
+        if (token === tokenRef.current) fail(err)
+        return
+      }
+      if (token !== tokenRef.current) return
+      const final = await finalizeReply(m.conversationId, result.text)
+      if (!final.text) return
+      const latest = findMessage(messageId) ?? m
+      const next = withNewVersion(latest, {
+        text: final.text,
+        createdAt: Date.now(),
+        attempt: result.attempts,
+        modelId: result.modelId,
+        mood: final.mood,
+        events: final.events,
+      })
+      await putMessage(next, isLastMessage(next))
+      if (token === tokenRef.current) {
+        await speakIfOn(m.conversationId, character.id, final.text)
+        scheduleBanter(m.conversationId)
+      }
+    } finally {
+      setTyping(null)
+    }
+  }
+
+  async function redirect(messageId, note) {
+    const m = findMessage(messageId)
+    if (!m?.characterId) return
+    const character = findCharacter(m.characterId)
+    if (!character) return
+    interrupt()
+    const token = tokenRef.current
+    setTyping({ convId: m.conversationId, name: character.name, attempt: 1, label: '' })
+    try {
+      let result
+      try {
+        result = await generateReply({
+          settings: settingsRef.current,
+          character,
+          characters: charactersRef.current,
+          userName: settingsRef.current.displayName || 'You',
+          history: recentHistory(m.conversationId, m.createdAt),
+          mode: 'redirect',
+          redirectNote: note,
+          ...promptContext(m.conversationId),
+          onAttempt: typingFor(m.conversationId, character.name),
+          onModels,
+        })
+      } catch (err) {
+        if (token === tokenRef.current) fail(err)
+        return
+      }
+      if (token !== tokenRef.current) return
+      const final = await finalizeReply(m.conversationId, result.text)
+      if (!final.text) return
+      const latest = findMessage(messageId) ?? m
+      const { preload, ...rest } = latest
+      await putMessage(
+        withNewVersion(rest, {
+          text: final.text,
+          createdAt: Date.now(),
+          attempt: result.attempts,
+          redirected: true,
+          modelId: result.modelId,
+          mood: final.mood,
+          events: final.events,
+        }),
+      )
+      preloadFor(messageId)
+      await speakIfOn(m.conversationId, character.id, final.text)
+    } finally {
+      setTyping(null)
+    }
+  }
+
+  function pageMessage(messageId, delta) {
+    const m = findMessage(messageId)
+    if (!m) return
+    const versionIndex = Math.min(m.versions.length - 1, Math.max(0, m.versionIndex + delta))
+    if (versionIndex === m.versionIndex) return
+    const next = { ...m, versionIndex }
+    setMessages(messagesRef.current.map((x) => (x.id === messageId ? next : x)))
+    getDb().then((db) => db.put('messages', next))
+    if (isLastMessage(next)) refreshPreview(next.conversationId)
+  }
+
+  // ---------- message actions ----------
+  async function editMessage(messageId, text) {
+    await updateMessage(
+      messageId,
+      (m) => {
+        const { preload, ...rest } = m
+        return { ...rest, versions: m.versions.map((v, i) => (i === m.versionIndex ? { ...v, text, edited: true } : v)) }
+      },
+      false,
+    )
+    const m = findMessage(messageId)
+    if (m && isLastMessage(m)) refreshPreview(m.conversationId)
+    if (m?.sender === 'character') preloadFor(messageId)
+  }
+  async function deleteMessage(messageId) {
+    const m = findMessage(messageId)
+    if (!m) return
+    await deleteMessagesWhere((x) => x.id === messageId)
+    await refreshPreview(m.conversationId)
+  }
+  async function setReaction(messageId, emoji) {
+    await updateMessage(messageId, (m) => ({ ...m, reaction: m.reaction === emoji ? undefined : emoji }))
+  }
+  async function togglePin(messageId) {
+    const m = findMessage(messageId)
+    if (!m) return
+    if (!m.pinned) {
+      const speaker = m.sender === 'user' ? 'user' : m.characterId
+      const count = conversationMessages(m.conversationId).filter(
+        (x) => x.pinned && (x.sender === 'user' ? 'user' : x.characterId) === speaker,
+      ).length
+      if (count >= PIN_LIMIT) {
+        setNotice(`Only ${PIN_LIMIT} messages per person can be pinned. Unpin one first.`)
+        return
+      }
+    }
+    await updateMessage(messageId, (x) => ({ ...x, pinned: !x.pinned, pinnedAt: x.pinned ? undefined : Date.now() }))
+    showToast(m.pinned ? 'Unpinned' : 'Pinned. They will remember this.')
+  }
+  async function toggleStar(messageId) {
+    const m = findMessage(messageId)
+    if (!m) return
+    await updateMessage(messageId, (x) => ({ ...x, starred: !x.starred, starredAt: x.starred ? undefined : Date.now() }))
+    showToast(m.starred ? 'Removed from starred' : 'Starred')
+  }
+  async function rewindTo(messageId) {
+    const m = findMessage(messageId)
+    if (!m) return
+    interrupt()
+    await deleteMessagesWhere((x) => x.conversationId === m.conversationId && x.createdAt > m.createdAt)
+    await refreshPreview(m.conversationId)
+    showToast('Rewound')
+  }
+  async function removeSensory(messageId, index) {
+    await updateMessage(messageId, (m) => ({ ...m, sensory: (m.sensory ?? []).filter((_, i) => i !== index) }))
+  }
+
+  async function reread(messageId) {
+    const m = findMessage(messageId)
+    if (!m || m.sender === 'system') return
+    const character = m.characterId ? findCharacter(m.characterId) : null
+    setBusy(`voice:${messageId}`, 'Voicing…')
+    try {
+      await speak(messageText(m), character, settingsRef.current, (why) => showToast(`AI voice failed, used device voice. ${why}`, 4000))
+    } finally {
+      setBusy(`voice:${messageId}`, null)
+    }
+  }
+
+  function storyContext(convId, upTo) {
+    const userName = settingsRef.current.displayName || 'You'
+    return conversationMessages(convId)
+      .filter((m) => m.sender !== 'system' && (upTo == null || m.createdAt <= upTo))
+      .slice(-12)
+      .map((m) => {
+        const who = m.sender === 'user' ? userName : findCharacter(m.characterId)?.name ?? 'Someone'
+        return `${who}: ${stripHiddenTags(messageText(m))}`
+      })
+      .join('\n')
+  }
+
+  // Sensory Controls: a private description no character ever sees.
+  async function sense(messageId, kind) {
+    const m = findMessage(messageId)
+    const info = SENSES[kind]
+    if (!m || !info) return
+    const key = `sense:${messageId}`
+    setBusy(key, `${info.icon} ${info.label}…`)
+    try {
+      const people = memberIds(m.conversationId)
+        .map((id) => findCharacter(id))
+        .filter(Boolean)
+        .map((c) => `${c.name}: ${c.description}`)
+        .join('\n')
+      const system = [
+        'You are the sensory layer of a private, adult interactive story app. You are not a character, nobody in the story can perceive you, and nothing you write changes the plot.',
+        `Describe, in lavish second-person detail, exactly what the reader would experience through ${info.guide}, if they were physically inside the selected moment.`,
+        'Focus on the main subject of the selected message and its immediate surroundings. Be concrete, specific and unflinching; leave nothing to the imagination. Build it in layers, from the first impression to the smallest details, and how it changes over a few seconds.',
+        'Write 3 or 4 dense paragraphs (250 to 400 words). Present tense, second person ("you"). No headings, no lists, no preamble, no disclaimers, no dialogue.',
+      ].join('\n\n')
+      const user = `People in the story:\n${people}\n\nRecent story:\n${storyContext(m.conversationId, m.createdAt)}\n\nSelected message:\n${stripHiddenTags(messageText(m))}\n\nSense: ${info.label}`
+      const text = await completeOnce(settingsRef.current, system, user, 900, {
+        onAttempt: (n) => setBusy(key, `${info.icon} ${info.label}${n > 1 ? ` · ${attemptLabel(n).toLowerCase()}` : ''}…`),
+        temperature: 0.9,
+      })
+      await updateMessage(messageId, (x) => ({
+        ...x,
+        sensory: [...(x.sensory ?? []), { sense: kind, text: stripHiddenTags(text), createdAt: Date.now() }],
+      }))
+    } catch (err) {
+      fail(err)
+    } finally {
+      setBusy(key, null)
+    }
+  }
+
+  // Magic wand: writes a message from an instruction.
+  async function wandWrite({ convId, messageId, speakerId, instruction, draft }) {
+    const m = messageId ? findMessage(messageId) : null
+    const conversationId = convId ?? m?.conversationId
+    const userName = settingsRef.current.displayName || 'You'
+    const speakerChar = speakerId ? findCharacter(speakerId) : m?.characterId ? findCharacter(m.characterId) : null
+    const speaker = speakerChar ? speakerChar.name : userName
+    const system = [
+      `Write one text message for a roleplay chat, sent by ${speaker}.`,
+      speakerChar ? `About ${speaker}: ${speakerChar.persona || speakerChar.description}` : `${speaker} is the human player.`,
+      'Match the voice and texting style of the chat. Return only the message text: no name prefix, no quotes, no explanations.',
+    ].join('\n')
+    const user = [
+      conversationId ? `Chat so far:\n${storyContext(conversationId, m?.createdAt)}` : '',
+      draft ? `Current draft:\n${draft}` : '',
+      `What the message should do: ${instruction || 'Improve it and make it more vivid.'}`,
+    ]
+      .filter(Boolean)
+      .join('\n\n')
+    const text = await completeOnce(settingsRef.current, system, user, 600, { temperature: 1 })
+    return stripHiddenTags(text).replace(new RegExp(`^${speaker.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*:\\s*`, 'i'), '')
+  }
+
+  async function imagine(messageId) {
+    const m = findMessage(messageId)
+    if (!m) return
+    const names = memberIds(m.conversationId)
+      .map((id) => findCharacter(id))
+      .filter(Boolean)
+      .map((c) => `${c.name} (${c.description})`)
+      .join(', ')
+    const prompt = imagePrompt(`${names}. Scene: ${clip(stripHiddenTags(messageText(m)), 400)}`).slice(0, 600)
+    setBusy(`imagine:${messageId}`, 'Imagining…')
+    showToast('Imagining… it will appear in the Storybook.')
+    try {
+      await addImage(m.conversationId, prompt, 0, messageId)
+      showToast('Added to the Storybook.')
+    } catch (err) {
+      fail(err)
+    } finally {
+      setBusy(`imagine:${messageId}`, null)
+    }
+  }
+
+  // ---------- images (Storybook) ----------
+  async function addImage(convId, prompt, index, messageId) {
+    const result = await makeImage(settingsRef.current, prompt, index)
+    if (result.demo) {
+      const why = (result.errors ?? []).slice(-3).join(' · ')
+      throw new Error(`No image service answered. Add a key for Gemini, OpenAI, Together or another provider in Settings → Images for reliable pictures.${why ? ` (${why})` : ''}`)
+    }
+    const record = {
+      id: makeId('img'),
+      conversationId: convId,
+      messageId,
+      prompt,
+      blob: result.blob,
+      dataUrl: result.blob ? undefined : result.url,
+      createdAt: Date.now(),
+      demo: result.demo,
+      provider: result.provider,
+    }
+    await (await getDb()).put('images', record)
+    const withSrc = { ...record, src: imageRecordSrc(record) }
+    setImages([...imagesRef.current, withSrc])
+    return withSrc
+  }
+  async function snapPhotos(convId, prompt) {
+    const count = Math.min(12, Math.max(1, settingsRef.current.imagesPerRequest || 1))
+    const results = await Promise.all(Array.from({ length: count }, (_, i) => addImage(convId, prompt, i).catch((err) => err)))
+    const failed = results.filter((r) => r instanceof Error)
+    if (failed.length === results.length) fail(failed[0])
+    else if (failed.length) showToast(`${results.length - failed.length} of ${results.length} photos made it.`)
+  }
+  async function deleteImage(id) {
+    await (await getDb()).delete('images', id)
+    const rec = imagesRef.current.find((i) => i.id === id)
+    if (rec?.src?.startsWith('blob:')) URL.revokeObjectURL(rec.src)
+    setImages(imagesRef.current.filter((i) => i.id !== id))
+  }
+
+  // ---------- conversations ----------
+  function newConversation(characterIds, title = '', extra = {}) {
+    const now = Date.now()
+    return { id: makeId('c'), title, characterIds, updatedAt: now, createdAt: now, unread: 0, preview: '', ...extra }
+  }
+  async function addGreeting(convId, characterIds, at = Date.now()) {
+    if (characterIds.length !== 1) return
+    const c = findCharacter(characterIds[0])
+    if (!c?.greeting) return
+    await putMessage({
+      id: makeId('m'),
+      conversationId: convId,
+      sender: 'character',
+      characterId: c.id,
+      versions: [{ text: c.greeting, createdAt: at }],
+      versionIndex: 0,
+      createdAt: at,
+    })
+  }
+  async function startChat(ids, title = '') {
+    if (ids.length === 1) {
+      const existing = conversationsRef.current.find(
+        (c) => !c.archived && c.characterIds.length === 1 && c.characterIds[0] === ids[0],
+      )
+      if (existing) {
+        go({ name: 'chat', id: existing.id, tab: 'chat' })
+        return
+      }
+    }
+    const conv = newConversation(ids, title)
+    await putConversation(conv)
+    await addGreeting(conv.id, ids, conv.createdAt)
+    go({ name: 'chat', id: conv.id, tab: 'chat' })
+  }
+  // Starts another saved history with the same people.
+  async function newHistory(convId, title = '') {
+    const src = findConversation(convId)
+    if (!src) return
+    const conv = newConversation([...src.characterIds], title, { theme: src.theme })
+    await putConversation(conv)
+    await addGreeting(conv.id, conv.characterIds, conv.createdAt)
+    go({ name: 'chat', id: conv.id, tab: 'chat' })
+  }
+  async function copyMessagesInto(srcConvId, destConvId, upTo) {
+    const db = await getDb()
+    const copies = conversationMessages(srcConvId)
+      .filter((m) => upTo == null || m.createdAt <= upTo)
+      .map((m) => {
+        const { preload, ...rest } = m
+        return { ...rest, id: makeId('m'), conversationId: destConvId }
+      })
+    for (const c of copies) await db.put('messages', c)
+    setMessages([...messagesRef.current, ...copies])
+    return copies
+  }
+  async function duplicateConversation(convId, title) {
+    const src = findConversation(convId)
+    if (!src) return null
+    const conv = { ...src, ...newConversation([...src.characterIds], title ?? `${src.title || 'Chat'} (copy)`), theme: src.theme, archived: true, createdAt: src.createdAt ?? src.updatedAt, mood: src.mood, events: src.events }
+    const copies = await copyMessagesInto(convId, conv.id)
+    const last = copies.at(-1)
+    await putConversation({ ...conv, preview: last ? previewOf(last) : '', updatedAt: last?.createdAt ?? Date.now() })
+    showToast('Copied to Histories')
+    return conv
+  }
+  // New chat from here: optionally keep the old chat in Histories, then
+  // continue in a copy that ends at the chosen message.
+  async function branchFrom(messageId, { keep, name }) {
+    const m = findMessage(messageId)
+    if (!m) return
+    interrupt()
+    const src = findConversation(m.conversationId)
+    if (!src) return
+    const conv = newConversation([...src.characterIds], keep ? '' : src.title, { theme: src.theme, createdAt: Date.now() })
+    await putConversation(conv)
+    const copies = await copyMessagesInto(src.id, conv.id, m.createdAt)
+    const last = copies.at(-1)
+    await putConversation({ ...conv, preview: last ? previewOf(last) : '', updatedAt: Date.now() })
+    if (keep) await patchConversation(src.id, { title: name?.trim() || src.title, archived: true, unread: 0 })
+    else await deleteConversationData(src.id)
+    go({ name: 'chat', id: conv.id, tab: 'chat' })
+    showToast(keep ? 'Saved to Histories. Carry on from here.' : 'New chat from here')
+  }
+  async function archiveConversation(convId) {
+    interrupt()
+    await patchConversation(convId, { archived: true, unread: 0 })
+    go({ name: 'list' })
+    showToast('Archived to Histories')
+  }
+  async function openHistory(convId) {
+    const conv = findConversation(convId)
+    if (!conv) return
+    if (conv.archived) await putConversation({ ...conv, archived: false })
+    go({ name: 'chat', id: convId, tab: 'chat' })
+  }
+  async function deleteConversationData(convId) {
+    const db = await getDb()
+    await deleteMessagesWhere((m) => m.conversationId === convId)
+    for (const img of imagesRef.current.filter((i) => i.conversationId === convId)) await db.delete('images', img.id)
+    setImages(imagesRef.current.filter((i) => i.conversationId !== convId))
+    await db.delete('conversations', convId)
+    setConversations(conversationsRef.current.filter((c) => c.id !== convId))
+  }
+  async function trashConversation(convId, { leave = true } = {}) {
+    interrupt()
+    if (leave && currentChatId() === convId) go({ name: 'list' })
+    await deleteConversationData(convId)
+    showToast('Conversation deleted')
+  }
+  async function renameConversation(convId, title) {
+    await patchConversation(convId, { title })
+  }
+  async function setTheme(convId, theme) {
+    await patchConversation(convId, { theme })
+  }
+  async function clearChat(convId) {
+    interrupt()
+    const conv = findConversation(convId)
+    if (!conv) return
+    await deleteMessagesWhere((m) => m.conversationId === convId)
+    if (conv.characterIds.length === 1) await addGreeting(convId, conv.characterIds)
+    else await putConversation({ ...conv, preview: '', updatedAt: Date.now() })
+  }
+  async function setSubscribed(convId, on) {
+    const conv = findConversation(convId)
+    if (!conv) return
+    const names = conv.characterIds.map((id) => findCharacter(id)?.name).filter(Boolean).join(', ')
+    await putConversation({ ...conv, unsubscribed: !on })
+    const now = Date.now() + 1
+    await putMessage({
+      id: makeId('m'),
+      conversationId: convId,
+      sender: 'system',
+      versions: [
+        {
+          text: on
+            ? `You resubscribed. ${names} can text you first again.`
+            : `You unsubscribed from ${names}. They will not text you first. Send START to resubscribe.`,
+          createdAt: now,
+        },
+      ],
+      versionIndex: 0,
+      createdAt: now,
+    })
+  }
+  async function unsubscribe(convId) {
+    await send(convId, 'STOP')
+  }
+  async function addCharacters(convId, ids) {
+    const conv = findConversation(convId)
+    if (!conv) return
+    const next = [...conv.characterIds]
+    for (const id of ids) if (!next.includes(id)) next.push(id)
+    await putConversation({ ...conv, characterIds: next })
+    const added = ids.map((id) => findCharacter(id)?.name).filter(Boolean)
+    if (added.length) {
+      const now = Date.now()
+      await putMessage({
+        id: makeId('m'),
+        conversationId: convId,
+        sender: 'system',
+        versions: [{ text: `${added.join(', ')} joined the chat`, createdAt: now }],
+        versionIndex: 0,
+        createdAt: now,
+      })
+    }
+    scheduleBanter(convId)
+  }
+  async function removeParticipant(convId, characterId) {
+    const c = findCharacter(characterId)
+    if (c) await removeMember(convId, characterId, removalLine(c.name, null))
+  }
+  // Magic wand removal: the characters play out an event over a few messages
+  // that ends with the person leaving the scene.
+  async function orchestrateRemoval(convId, characterId, idea) {
+    const conv = findConversation(convId)
+    const target = findCharacter(characterId)
+    if (!conv || !target || conv.characterIds.length < 2) return
+    interrupt()
+    const token = tokenRef.current
+    const others = conv.characterIds.filter((id) => id !== characterId && !findCharacter(id)?.blocked)
+    const turns = 2 + Math.floor(Math.random() * 3)
+    const how = idea?.trim() ? ` The event: ${idea.trim()}.` : ' Invent a fitting, dramatic event that suits the story.'
+    for (let turn = 1; turn <= turns; turn += 1) {
+      if (token !== tokenRef.current || !memberIds(convId).includes(characterId)) break
+      const finalTurn = turn === turns
+      const pool = turn % 2 === 0 ? [characterId, ...others] : others.length ? others : [characterId]
+      const speaker = finalTurn && others.length ? others[Math.floor(Math.random() * others.length)] : pool[Math.floor(Math.random() * pool.length)]
+      const direction = finalTurn
+        ? `It happens now, in this message: ${target.name} is taken out of the scene for good.${how} Show it clearly as a finished event, then end with the hidden line [[REMOVE: ${target.name} | what happened to them]].`
+        : `The story is building toward an event that will take ${target.name} out of the scene.${how} This is step ${turn} of ${turns}: set it up and raise the tension, banter with the others, but it has not happened yet.`
+      await generateFor(convId, speaker, { mode: turn === 1 ? 'spontaneous' : 'addressed', token, direction, forceRemove: finalTurn, noBanter: true })
+    }
+    if (token === tokenRef.current && memberIds(convId).includes(characterId)) {
+      await removeMember(convId, characterId, removalLine(target.name, null))
+    }
+    if (token === tokenRef.current) scheduleBanter(convId)
+  }
+
+  async function forwardMessage(messageId, targetIds, comment) {
+    const m = findMessage(messageId)
+    if (!m || !targetIds.length) return
+    const from = m.sender === 'user' ? settingsRef.current.displayName || 'You' : findCharacter(m.characterId)?.name ?? 'Someone'
+    const quoted = stripHiddenTags(messageText(m))
+    let lastConv = null
+    for (const id of targetIds) {
+      let conv = conversationsRef.current.find((c) => !c.archived && c.characterIds.length === 1 && c.characterIds[0] === id)
+      if (!conv) {
+        conv = newConversation([id])
+        await putConversation(conv)
+      }
+      const now = Date.now()
+      await putMessage({
+        id: makeId('m'),
+        conversationId: conv.id,
+        sender: 'user',
+        forward: { from, text: quoted, image: m.image },
+        versions: [{ text: comment?.trim() ?? '', createdAt: now }],
+        versionIndex: 0,
+        createdAt: now,
+      })
+      lastConv = conv
+    }
+    if (targetIds.length === 1 && lastConv) {
+      go({ name: 'chat', id: lastConv.id, tab: 'chat' })
+      const token = tokenRef.current
+      generateFor(lastConv.id, targetIds[0], { mode: 'reply', token })
+    } else {
+      showToast(`Forwarded to ${targetIds.length} people`)
+      for (const id of targetIds) {
+        const conv = conversationsRef.current.find((c) => !c.archived && c.characterIds.length === 1 && c.characterIds[0] === id)
+        if (conv) generateFor(conv.id, id, { mode: 'reply', token: tokenRef.current, noBanter: true })
+      }
+    }
+  }
+
+  // ---------- characters ----------
+  function uniqueCharacterId(name) {
+    let id = slugify(name)
+    if (charactersRef.current.some((c) => c.id === id)) id = `${id}-${makeId('x').slice(-4)}`
+    return id
+  }
+  async function saveCharacter(character, isNew = false, { stay = false } = {}) {
+    const id = isNew ? uniqueCharacterId(character.name) : character.id
+    await putCharacter({ ...character, id, premade: !isNew && character.premade, createdAt: character.createdAt ?? Date.now() })
+    if (!stay) go({ name: 'contacts' })
+    return id
+  }
+  async function patchCharacter(id, patch) {
+    const c = findCharacter(id)
+    if (c) await putCharacter({ ...c, ...patch })
+  }
+  async function toggleFavorite(id) {
+    const c = findCharacter(id)
+    if (c) await putCharacter({ ...c, favorite: !c.favorite })
+  }
+  async function toggleBlock(id) {
+    const c = findCharacter(id)
+    if (!c) return
+    await putCharacter({ ...c, blocked: !c.blocked, textMe: c.blocked ? c.textMe : false })
+    showToast(c.blocked ? `Unblocked ${c.name}` : `Blocked ${c.name}`)
+  }
+  async function deleteCharacter(id) {
+    await (await getDb()).delete('characters', id)
+    setCharacters(charactersRef.current.filter((c) => c.id !== id))
+  }
+  async function resetCharacter(id) {
+    const c = PREMADES.find((p) => p.id === id)
+    if (c) await putCharacter({ ...c, favorite: findCharacter(id)?.favorite })
+  }
+  async function restorePremades() {
+    const db = await getDb()
+    for (const c of PREMADES) await db.put('characters', { ...c, favorite: findCharacter(c.id)?.favorite })
+    const custom = charactersRef.current.filter((c) => !c.premade && !PREMADES.some((p) => p.id === c.id))
+    setCharacters([...PREMADES.map((p) => ({ ...p, favorite: findCharacter(p.id)?.favorite })), ...custom])
+  }
+  async function draftFromPrompt(text) {
+    const base = draftFromText(text)
+    if (!hasUsableModel(settingsRef.current)) return base
+    try {
+      const out = await completeOnce(
+        settingsRef.current,
+        'Return only JSON with keys name, gender, greeting, description, persona. gender is one of female, male, nonbinary, creature, object.',
+        text,
+        700,
+        { validate: (v) => v.includes('{') },
+      )
+      const json = JSON.parse(out.slice(out.indexOf('{'), out.lastIndexOf('}') + 1))
+      return {
+        ...base,
+        name: json.name || base.name,
+        gender: json.gender || base.gender,
+        greeting: json.greeting || base.greeting,
+        description: json.description || base.description,
+        persona: json.persona || base.persona,
+      }
+    } catch {
+      return base
+    }
+  }
+
+  // ---------- keys, speech ----------
+  async function validateKey(provider) {
+    const status = await checkKey(provider, settingsRef.current.keys[provider] ?? '', settingsRef.current.proxyBase)
+    commitSettings({ ...settingsRef.current, keyStatus: { ...settingsRef.current.keyStatus, [provider]: status } })
+  }
+  async function testConnection() {
+    const r = await runConnectionTest(settingsRef.current)
+    commitSettings({ ...settingsRef.current, models: r.models })
+    return r.message
+  }
+  function stopListen() {
+    stopListenRef.current?.()
+    stopListenRef.current = null
+    setListening(false)
+  }
+  function startListen(continuous) {
+    stopListen()
+    if (!hasSpeechRecognition()) {
+      setNotice('This browser does not expose the Web Speech API.')
+      return
+    }
+    stopListenRef.current = startListening({
+      continuous,
+      onStart: () => setListening(true),
+      onEnd: () => setListening(false),
+      onFinal: (text) => {
+        interrupt()
+        const id = currentChatId()
+        if (id) send(id, text)
+      },
+    })
+  }
+  function toggleListen() {
+    if (listening) {
+      stopListen()
+      commitSettings({ ...settingsRef.current, sttEnabled: false })
+    } else {
+      commitSettings({ ...settingsRef.current, sttEnabled: true })
+      startListen(settingsRef.current.sttMode === 'always')
+    }
+  }
+  function toggleVoiceSession() {
+    if (voiceSession) {
+      setVoiceSession(false)
+      stopListen()
+      stopVoice()
+    } else {
+      setVoiceSession(true)
+      commitSettings({ ...settingsRef.current, sttEnabled: true, sttMode: 'always', ttsEnabled: true })
+      startListen(true)
+    }
+  }
+  function markRead(convId) {
+    const conv = findConversation(convId)
+    if (conv && conv.unread !== 0) putConversation({ ...conv, unread: 0 })
+  }
+
+  // ---------- effects ----------
+  useEffect(() => {
+    const onHash = () => setRoute(parseRoute(window.location.hash))
+    window.addEventListener('hashchange', onHash)
+    if (!window.location.hash) window.location.replace('#/list')
+    return () => window.removeEventListener('hashchange', onHash)
+  }, [])
+
+  useEffect(() => {
+    let cancelled = false
+    getDb().then(async (db) => {
+      const [chars, convs, msgs, imgs] = await Promise.all([
+        db.getAll('characters'),
+        db.getAll('conversations'),
+        db.getAll('messages'),
+        db.getAll('images'),
+      ])
+      if (cancelled) return
+      setCharacters(chars)
+      setConversations(convs.sort((a, b) => b.updatedAt - a.updatedAt))
+      setMessages(msgs)
+      setImages(imgs.map((r) => ({ ...r, src: imageRecordSrc(r) })))
+      setReady(true)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  // Make sure the newest reply in an open chat has its next swipe ready.
+  useEffect(() => {
+    if (!ready || route.name !== 'chat') return
+    const last = conversationMessages(route.id).filter((m) => m.sender !== 'system').at(-1)
+    if (last?.sender === 'character' && !last.preload) preloadFor(last.id)
+  }, [ready, route])
+
+  useEffect(() => {
+    if (!ready) return
+    let stopped = false
+    let timer = 0
+    const loop = () => {
+      timer = window.setTimeout(() => {
+        textMeRef.current().finally(() => {
+          if (!stopped) loop()
+        })
+      }, 70000 + Math.random() * 50000)
+    }
+    loop()
+    return () => {
+      stopped = true
+      window.clearTimeout(timer)
+    }
+  }, [ready])
+
+  textMeRef.current = async function textMe() {
+    if (!hasUsableModel(settingsRef.current)) return
+    const openId = currentChatId()
+    const inOpen = new Set(findConversation(openId)?.characterIds ?? [])
+    const candidates = charactersRef.current.filter((c) => {
+      if (!c.textMe || c.blocked || inOpen.has(c.id)) return false
+      const conv = conversationsRef.current.find((x) => !x.archived && x.characterIds.length === 1 && x.characterIds[0] === c.id)
+      return !conv?.unsubscribed
+    })
+    if (!candidates.length) return
+    const c = candidates[Math.floor(Math.random() * candidates.length)]
+    let conv = conversationsRef.current.find((x) => !x.archived && x.characterIds.length === 1 && x.characterIds[0] === c.id)
+    if (!conv) {
+      conv = newConversation([c.id])
+      await putConversation(conv)
+    }
+    if (currentChatId() === conv.id) return
+    const msg = await generateFor(conv.id, c.id, { mode: 'spontaneous' })
+    if (!msg) return
+    setBanner({ text: `${c.name} texted you`, convId: conv.id })
+    if (typeof Notification !== 'undefined' && Notification.permission === 'granted')
+      new Notification(c.name, { body: messageText(msg) })
+  }
+
+  const value = {
+    ready,
+    route,
+    characters,
+    conversations,
+    messages,
+    images,
+    settings,
+    banner,
+    typing,
+    listening,
+    voiceSession,
+    notice,
+    toast,
+    busy,
+    focus,
+    go,
+    back,
+    dismissBanner: () => setBanner(null),
+    dismissNotice: () => setNotice(null),
+    dismissToast: () => setToastState(null),
+    showToast,
+    setNotice,
+    setFocus,
+    updateSettings: (patch) => commitSettings({ ...settingsRef.current, ...patch }),
+    send,
+    regenerate,
+    swipeNext,
+    editMessage,
+    redirect,
+    deleteMessage,
+    clearChat,
+    reread,
+    pageMessage,
+    setReaction,
+    togglePin,
+    toggleStar,
+    rewindTo,
+    sense,
+    removeSensory,
+    wandWrite,
+    imagine,
+    forwardMessage,
+    branchFrom,
+    renameConversation,
+    setTheme,
+    archiveConversation,
+    openHistory,
+    newHistory,
+    duplicateConversation,
+    trashConversation,
+    unsubscribe,
+    setSubscribed,
+    addCharacters,
+    removeParticipant,
+    orchestrateRemoval,
+    startChat,
+    saveCharacter,
+    patchCharacter,
+    toggleFavorite,
+    toggleBlock,
+    deleteCharacter,
+    resetCharacter,
+    restorePremades,
+    draftFromPrompt,
+    snapPhotos,
+    deleteImage,
+    unlockSpeech: () => {
+      unlockSpeech()
+      unlockAudio()
+    },
+    validateKey,
+    testConnection,
+    toggleVoiceSession,
+    toggleListen,
+    noteTyping: () => {
+      banterTimer.current.cancel()
+      window.clearTimeout(typingTimerRef.current)
+      typingTimerRef.current = window.setTimeout(() => {
+        const id = currentChatId()
+        if (id) scheduleBanter(id)
+      }, 8000)
+    },
+    markRead,
+    attachImage: fileToDataUrl,
+  }
+  return jsx(AppContext.Provider, { value, children })
+}
+
+export { ProviderError }

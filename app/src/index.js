@@ -1,0 +1,16 @@
+import { StrictMode } from 'react'
+import { createRoot } from 'react-dom/client'
+import { jsx } from 'react/jsx-runtime'
+import { App } from './ui/App.jsx'
+
+createRoot(document.getElementById('root')).render(jsx(StrictMode, { children: jsx(App, {}) }))
+
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    const base = '/character-messages/'
+    navigator.serviceWorker.register(`${base}sw.js?v=6`, { scope: base }).catch(() => {})
+  })
+}
+
+// Ask the browser not to evict saved chats, photos and voices when space runs low.
+navigator.storage?.persist?.().catch(() => {})

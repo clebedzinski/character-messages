@@ -2,8 +2,10 @@
 // they sit above everything and are never clipped by scrolling lists.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { useBackHandler } from '../backstack.js'
 
 export function Floating({ title, onClose, children, footer, wide, className = '', testId }) {
+  useBackHandler(true, onClose)
   useEffect(() => {
     const onKey = (e) => e.key === 'Escape' && onClose?.()
     window.addEventListener('keydown', onKey)
@@ -95,6 +97,7 @@ export function PromptDialog({ title, label, initial = '', placeholder, confirmL
 // is an optional render function for a bar that sits right above the menu
 // (the emoji reactions); room is made for it when the menu has to move.
 export function PointMenu({ x, y, width = 230, onClose, children, className = '', above, aboveHeight = 0 }) {
+  useBackHandler(true, onClose)
   const ref = useRef(null)
   const [pos, setPos] = useState({ left: x, top: y, ready: false })
   useLayoutEffect(() => {

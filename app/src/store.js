@@ -42,6 +42,7 @@ import {
 import { speak, stopVoice, unlockAudio } from './voice.js'
 import { makeImage, makePhoto, imageRecordSrc } from './images.js'
 import { guessMood } from './mood.js'
+import { closeTopmost } from './backstack.js'
 import { GAMES } from './games/engine.js'
 import { availability, replyPlan, spontaneousChance, defaultSchedule, generateSchedule, niceTime } from './schedule.js'
 import { messageTone, systemNotification, askPermission, setBadge } from './notify.js'
@@ -209,13 +210,48 @@ export function AppProvider({ children }) {
   function currentChatId() {
     return routeRef.current.name === 'chat' ? routeRef.current.id : null
   }
-  function go(next) {
+  // Navigation works like an app, not a web page: moving between screens
+  // never piles up browser history. The back arrow and the phone's back key
+  // step out of the current screen; a chat always backs out to the list.
+  const navStack = useRef([])
+  function showRoute(next) {
     const hash = routeHash(next)
-    if (window.location.hash !== hash) window.location.hash = hash
+    try {
+      if (history.state?.app === 'top') history.replaceState({ app: 'top' }, '', hash)
+      else {
+        history.replaceState({ app: 'base' }, '', hash)
+        history.pushState({ app: 'top' }, '', hash)
+      }
+    } catch {
+      /* ignore */
+    }
+    routeRef.current = parseRoute(hash)
+    setRoute(routeRef.current)
   }
+  function go(next) {
+    const cur = routeRef.current
+    if (next.name === 'list' || next.name === 'chat') navStack.current = []
+    else if (routeHash(cur) !== routeHash(next)) navStack.current = [...navStack.current, cur].slice(-20)
+    showRoute(next)
+  }
+  function parentOf(r) {
+    if (r.name === 'chat') return { name: 'list' }
+    if (r.name === 'edit' || r.name === 'import') return { name: 'contacts' }
+    return { name: 'list' }
+  }
+  // Returns false when already on the conversation list.
   function back() {
-    if (window.history.length > 1) window.history.back()
-    else go({ name: 'list' })
+    const cur = routeRef.current
+    if (cur.name === 'list') return false
+    let prev = cur.name === 'chat' ? null : navStack.current.pop()
+    while (prev && routeHash(prev) === routeHash(cur)) prev = navStack.current.pop()
+    if (prev?.name === 'chat' && cur.name !== 'chat') {
+      showRoute(prev)
+      return true
+    }
+    showRoute(prev ?? parentOf(cur))
+    if (!prev || prev.name === 'list') navStack.current = []
+    return true
   }
   function interrupt() {
     tokenRef.current += 1
@@ -1956,10 +1992,46 @@ Each note under 15 words. Only new information that is not already kept. "outdat
 
   // ---------- effects ----------
   useEffect(() => {
-    const onHash = () => setRoute(parseRoute(window.location.hash))
+    // One spare history entry sits on top of the app. The phone's back key
+    // pops it; we then close what is open or step back a screen and put the
+    // spare entry back, so the browser never leaves the app by accident. On
+    // the conversation list, the next press exits.
+    if (!window.location.hash) history.replaceState(null, '', '#/list')
+    const start = routeHash(parseRoute(window.location.hash))
+    history.replaceState({ app: 'base' }, '', start)
+    history.pushState({ app: 'top' }, '', start)
+    let lastPop = 0
+    const onPop = (e) => {
+      lastPop = Date.now()
+      // Not a back press: the address was changed from outside the app (a
+      // link, a notification). Show that screen.
+      if (e.state?.app !== 'base') {
+        go(parseRoute(window.location.hash))
+        return
+      }
+      if (closeTopmost()) {
+        const hash = routeHash(routeRef.current)
+        history.replaceState({ app: 'base' }, '', hash)
+        history.pushState({ app: 'top' }, '', hash)
+        return
+      }
+      if (back()) return
+      // On the list with nothing open: the spare entry is gone, so the next
+      // back press leaves the app like any phone app.
+      showToast('Press back again to exit', 2000)
+    }
+    // A hash typed or set from outside the app (old links, notifications).
+    const onHash = () => {
+      if (Date.now() - lastPop < 400) return
+      const r = parseRoute(window.location.hash)
+      if (routeHash(r) !== routeHash(routeRef.current)) go(r)
+    }
+    window.addEventListener('popstate', onPop)
     window.addEventListener('hashchange', onHash)
-    if (!window.location.hash) window.location.replace('#/list')
-    return () => window.removeEventListener('hashchange', onHash)
+    return () => {
+      window.removeEventListener('popstate', onPop)
+      window.removeEventListener('hashchange', onHash)
+    }
   }, [])
 
   useEffect(() => {

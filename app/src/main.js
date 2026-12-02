@@ -2645,6 +2645,10 @@ function buildSystemPrompt(e) {
     r.push(
       `Nobody has spoken for a moment. Send a new text that keeps the scene going. You may address another participant by name.`,
     ),
+    e.mode === `continue` &&
+      r.push(
+        `You are double-texting. Your own previous text is the last message in the thread and nobody has answered it yet. Send one more text that follows on from it naturally (add a thought, push the scene forward, tease, or react to the silence). Never reply to your own message as if someone else sent it.`,
+      ),
     e.mode === `addressed` &&
       r.push(`The previous speaker addressed you. Reply to them in character.`),
     e.mode === `redirect` &&
@@ -2752,9 +2756,11 @@ function looksLikeRefusal(e) {
 var NUDGES = {
   spontaneous: `Continue in character. Send a new text message now.`,
   addressed: `They addressed you. Reply in character with your next text message.`,
+  continue: `(No reply yet. Send a follow-up text that carries on from your own last message. It is still your turn; do not answer your own message as if someone else wrote it.)`,
 };
 function addNudge(e, t) {
-  return (t !== `spontaneous` && t !== `addressed`) || e.at(-1)?.role === `user`
+  return (t !== `spontaneous` && t !== `addressed` && t !== `continue`) ||
+    e.at(-1)?.role === `user`
     ? e
     : [
         ...e,

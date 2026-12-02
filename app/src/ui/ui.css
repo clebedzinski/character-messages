@@ -274,3 +274,23 @@
 .topbar .fav-btn { margin-left: auto; }
 .archived-row { display: flex; align-items: center; gap: 10px; width: 100%; border: 0; background: none; padding: 14px 20px; font-size: 15px; font-weight: 500; color: #3c4043; text-align: left; border-bottom: 1px solid #f1ecf4; }
 .archived-row span { margin-left: auto; color: var(--muted); font-weight: 400; }
+
+/* composer: mic left, send right */
+.composer .mic.left { width: 48px; height: 48px; background: transparent; color: var(--top-ink, #444746); }
+.composer .mic.left.live { background: var(--mic); color: var(--mic-ink); }
+.composer .mic.send.idle { background: #c2d3f2; }
+.dark-theme .composer .mic.send.idle { background: #ffffff2b; }
+.composer .pill { padding-left: 10px; }
+.composer .emoji-grid { left: 12px; right: 12px; }
+
+/* sensory notes v2 */
+.sensory-body { touch-action: pan-y; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.sensory .levels { font-style: normal; text-transform: none; letter-spacing: 0; font-weight: 400; opacity: 0.8; }
+.sensory-tools { display: inline-flex; align-items: center; gap: 4px; }
+.sensory-count { font-weight: 400; font-size: 11px; }
+.sensory.pending-levels .sensory-body { opacity: 0.6; }
+.sensory { position: relative; }
+.sense-menu .stepper { display: flex; align-items: center; gap: 6px; padding: 4px 8px 8px 40px; }
+.sense-menu .stepper button { flex: 1; justify-content: center; background: #f3eef6; padding: 8px; font-weight: 500; }
+.sense-menu .stepper b { min-width: 30px; text-align: center; }
+.sense-menu button.open { background: #e8def8; }

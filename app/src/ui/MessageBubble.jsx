@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useApp, SENSES } from '../store.js'
 import { messageText, ViewableImage, stripHiddenTags, EMOJIS, Avatar, conversationTitle } from '../main.js'
 import { Floating, Confirm, PromptDialog, PointMenu } from './Floating.jsx'
+import { SensoryNote } from './SensoryNote.jsx'
 
 const QUICK_REACTIONS = ['❤️', '😂', '😮', '😢', '😡', '👍', '🔥', '🌶️']
 
@@ -270,18 +271,8 @@ export function MessageBubble({ message, mine, speaker, showSpeaker, highlight, 
           {b}
         </div>
       ))}
-      {(message.sensory ?? []).map((s, i) => (
-        <div key={i} className="sensory" data-testid="sensory-note">
-          <div className="sensory-head">
-            <span>
-              {SENSES[s.sense]?.icon} {SENSES[s.sense]?.label}
-            </span>
-            <button type="button" aria-label="Remove" onClick={() => app.removeSensory(message.id, i)}>
-              ✕
-            </button>
-          </div>
-          <p>{s.text}</p>
-        </div>
+      {(message.sensory ?? []).map((n, i) => (
+        <SensoryNote key={n.id ?? i} message={message} note={n} index={i} />
       ))}
 
       {menu && (

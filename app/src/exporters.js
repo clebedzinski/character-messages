@@ -18,7 +18,7 @@ function rows({ messages, characters, userName }) {
       pinned: !!m.pinned,
       starred: !!m.starred,
       reaction: m.reaction ?? '',
-      sensory: m.sensory ?? [],
+      sensory: (m.sensory ?? []).map((n) => ({ sense: n.sense, text: n.versions ? (n.versions[n.versionIndex] ?? n.versions[0])?.text ?? '' : n.text ?? '' })),
       image: m.image,
     }
   })

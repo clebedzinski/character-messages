@@ -60,6 +60,39 @@ export const SENSES = {
   hear: { label: 'Hear', icon: '👂', guide: 'hearing: every sound, near and far, volume, rhythm, pitch, echoes, the small noises under the obvious ones' },
 }
 
+// Sensory notes from older versions were a single {sense, text}.
+export function normalizeNote(n, i = 0) {
+  if (n.versions) return n
+  return {
+    id: n.id ?? `legacy-${i}-${n.createdAt ?? 0}`,
+    sense: n.sense,
+    detail: 0,
+    intensity: 0,
+    versions: [{ text: n.text ?? '', detail: 0, intensity: 0, createdAt: n.createdAt ?? 0 }],
+    versionIndex: 0,
+  }
+}
+export function signed(n) {
+  return n > 0 ? `+${n}` : String(n)
+}
+function detailWords(level) {
+  return Math.max(25, Math.round(320 * Math.pow(1.6, level)))
+}
+function detailInstruction(level, words) {
+  if (level === 0) return `Length: about ${words} words, in 3 or 4 dense paragraphs.`
+  if (level < 0)
+    return `Detail level ${level} (below normal): keep it short, about ${words} words. Only the most essential impressions, nothing extra.`
+  return `Detail level +${level} (above normal): about ${words} words. Zoom in further than any earlier version: finer and finer details, more layers, more nuance, more of how it changes moment to moment.`
+}
+const INTENSITY_WORDS = ['a barely-there hint', 'faint', 'soft', 'mild', 'normal', 'strong', 'intense', 'overpowering', 'overwhelming', 'all-consuming']
+function intensityInstruction(level) {
+  if (level === 0) return ''
+  const word = INTENSITY_WORDS[Math.max(0, Math.min(INTENSITY_WORDS.length - 1, 4 + level))]
+  return level > 0
+    ? `Intensity level +${level}: every sensation is stronger, sharper and more vivid than a normal description. Overall feel: ${word}${level > 5 ? `, pushed ${level - 5} steps past even that` : ''}.`
+    : `Intensity level ${level}: every sensation is subtler, gentler and quieter than a normal description. Overall feel: ${word}${level < -4 ? `, pulled ${-level - 4} steps fainter still` : ''}.`
+}
+
 function sortByTime(list) {
   return [...list].sort((a, b) => a.createdAt - b.createdAt)
 }
@@ -414,6 +447,29 @@ export function AppProvider({ children }) {
     await replyTo(convId, body, token)
   }
 
+  // Empty send: get another message without anyone answering themselves.
+  // After your own text, it is a normal reply. After a character's text, a
+  // different character answers in a group, or the same one double-texts in
+  // a one-to-one chat.
+  async function continueChat(convId) {
+    const conv = findConversation(convId)
+    if (!conv) return
+    interrupt()
+    const token = tokenRef.current
+    const active = conv.characterIds.filter((id) => !findCharacter(id)?.blocked)
+    if (!active.length) return
+    const last = [...recentHistory(convId)].reverse().find((m) => m.sender === 'user' || m.sender === 'character')
+    if (!last || last.sender === 'user') return replyTo(convId, last ? messageText(last) : '', token)
+    const others = active.filter((id) => id !== last.characterId)
+    if (others.length) {
+      const named = others.filter((id) => mentions(messageText(last), findCharacter(id)?.name ?? ''))
+      const pool = named.length ? named : others
+      const pick = pool[Math.floor(Math.random() * pool.length)]
+      return generateFor(convId, pick, { mode: named.length ? 'addressed' : 'spontaneous', token })
+    }
+    return generateFor(convId, last.characterId, { mode: 'continue', token })
+  }
+
   async function replyTo(convId, body, token) {
     const conv = findConversation(convId)
     if (!conv) return
@@ -681,9 +737,7 @@ export function AppProvider({ children }) {
     await refreshPreview(m.conversationId)
     showToast('Rewound')
   }
-  async function removeSensory(messageId, index) {
-    await updateMessage(messageId, (m) => ({ ...m, sensory: (m.sensory ?? []).filter((_, i) => i !== index) }))
-  }
+
 
   async function reread(messageId) {
     const m = findMessage(messageId)
@@ -709,7 +763,58 @@ export function AppProvider({ children }) {
       .join('\n')
   }
 
-  // Sensory Controls: a private description no character ever sees.
+  // ---------- Sensory Controls ----------
+  // Private descriptions no character ever sees. Each note has versions you
+  // can swipe through, a preloaded next variant, and open-ended Detail and
+  // Intensity levels.
+  const senseTimers = useRef(new Map())
+  const sensePreloads = useRef(new Map())
+
+  function senseNotes(m) {
+    return (m?.sensory ?? []).map(normalizeNote)
+  }
+  function findNote(messageId, noteId) {
+    return senseNotes(findMessage(messageId)).find((n) => n.id === noteId)
+  }
+  async function patchNote(messageId, noteId, fn) {
+    await updateMessage(messageId, (m) => ({
+      ...m,
+      sensory: senseNotes(m).map((n) => (n.id === noteId ? fn(n) : n)),
+    }))
+  }
+
+  async function writeSense(m, kind, detail, intensity, prior = [], onAttempt) {
+    const info = SENSES[kind]
+    const people = memberIds(m.conversationId)
+      .map((id) => findCharacter(id))
+      .filter(Boolean)
+      .map((c) => `${c.name}: ${c.description}`)
+      .join('\n')
+    const words = detailWords(detail)
+    const system = [
+      'You are the sensory layer of a private, adult interactive story app. You are not a character, nobody in the story can perceive you, and nothing you write changes the plot.',
+      `Describe, in second-person detail, exactly what the reader would experience through ${info.guide}, if they were physically inside the selected moment.`,
+      'Focus on the main subject of the selected message and its immediate surroundings. Be concrete, specific and unflinching; leave nothing to the imagination. Build it in layers, from the first impression to the smallest details, and how it changes over a few seconds.',
+      detailInstruction(detail, words),
+      intensityInstruction(intensity),
+      'Present tense, second person ("you"). No headings, no lists, no preamble, no disclaimers, no dialogue.',
+      prior.length
+        ? `Earlier versions of this description exist. Write a fresh one that notices different things and uses different wording:\n${prior
+            .slice(-3)
+            .map((t, i) => `${i + 1}. ${clip(t, 300)}`)
+            .join('\n')}`
+        : '',
+    ]
+      .filter(Boolean)
+      .join('\n\n')
+    const user = `People in the story:\n${people}\n\nRecent story:\n${storyContext(m.conversationId, m.createdAt)}\n\nSelected message:\n${stripHiddenTags(messageText(m))}\n\nSense: ${info.label}`
+    const text = await completeOnce(settingsRef.current, system, user, Math.min(8000, Math.round(words * 1.8) + 120), {
+      onAttempt,
+      temperature: 0.95,
+    })
+    return { text: stripHiddenTags(text), detail, intensity, createdAt: Date.now() }
+  }
+
   async function sense(messageId, kind) {
     const m = findMessage(messageId)
     const info = SENSES[kind]
@@ -717,31 +822,130 @@ export function AppProvider({ children }) {
     const key = `sense:${messageId}`
     setBusy(key, `${info.icon} ${info.label}…`)
     try {
-      const people = memberIds(m.conversationId)
-        .map((id) => findCharacter(id))
-        .filter(Boolean)
-        .map((c) => `${c.name}: ${c.description}`)
-        .join('\n')
-      const system = [
-        'You are the sensory layer of a private, adult interactive story app. You are not a character, nobody in the story can perceive you, and nothing you write changes the plot.',
-        `Describe, in lavish second-person detail, exactly what the reader would experience through ${info.guide}, if they were physically inside the selected moment.`,
-        'Focus on the main subject of the selected message and its immediate surroundings. Be concrete, specific and unflinching; leave nothing to the imagination. Build it in layers, from the first impression to the smallest details, and how it changes over a few seconds.',
-        'Write 3 or 4 dense paragraphs (250 to 400 words). Present tense, second person ("you"). No headings, no lists, no preamble, no disclaimers, no dialogue.',
-      ].join('\n\n')
-      const user = `People in the story:\n${people}\n\nRecent story:\n${storyContext(m.conversationId, m.createdAt)}\n\nSelected message:\n${stripHiddenTags(messageText(m))}\n\nSense: ${info.label}`
-      const text = await completeOnce(settingsRef.current, system, user, 900, {
-        onAttempt: (n) => setBusy(key, `${info.icon} ${info.label}${n > 1 ? ` · ${attemptLabel(n).toLowerCase()}` : ''}…`),
-        temperature: 0.9,
-      })
-      await updateMessage(messageId, (x) => ({
-        ...x,
-        sensory: [...(x.sensory ?? []), { sense: kind, text: stripHiddenTags(text), createdAt: Date.now() }],
-      }))
+      const version = await writeSense(m, kind, 0, 0, [], (n) =>
+        setBusy(key, `${info.icon} ${info.label}${n > 1 ? ` · ${attemptLabel(n).toLowerCase()}` : ''}…`),
+      )
+      const note = { id: makeId('s'), sense: kind, detail: 0, intensity: 0, versions: [version], versionIndex: 0 }
+      await updateMessage(messageId, (x) => ({ ...x, sensory: [...senseNotes(x), note] }))
+      preloadSense(messageId, note.id)
     } catch (err) {
       fail(err)
     } finally {
       setBusy(key, null)
     }
+  }
+
+  function preloadSense(messageId, noteId) {
+    if (!settingsRef.current.preloadSwipes || sensePreloads.current.has(noteId)) return sensePreloads.current.get(noteId) ?? null
+    const note = findNote(messageId, noteId)
+    const m = findMessage(messageId)
+    if (!note || !m || (note.preload && note.preload.detail === note.detail && note.preload.intensity === note.intensity)) return null
+    const job = (async () => {
+      try {
+        const v = await writeSense(m, note.sense, note.detail, note.intensity, note.versions.map((x) => x.text))
+        const cur = findNote(messageId, noteId)
+        if (cur && cur.detail === v.detail && cur.intensity === v.intensity) await patchNote(messageId, noteId, (n) => ({ ...n, preload: v }))
+      } catch {
+        /* the next swipe will generate live */
+      } finally {
+        sensePreloads.current.delete(noteId)
+      }
+    })()
+    sensePreloads.current.set(noteId, job)
+    return job
+  }
+
+  async function addSenseVersion(messageId, noteId) {
+    const note = findNote(messageId, noteId)
+    const m = findMessage(messageId)
+    if (!note || !m) return
+    const key = `sense:${messageId}`
+    const info = SENSES[note.sense]
+    setBusy(key, `${info.icon} ${info.label} · detail ${signed(note.detail)}, intensity ${signed(note.intensity)}…`)
+    try {
+      const v = await writeSense(m, note.sense, note.detail, note.intensity, note.versions.map((x) => x.text))
+      const cur = findNote(messageId, noteId)
+      if (!cur || cur.detail !== v.detail || cur.intensity !== v.intensity) return
+      await patchNote(messageId, noteId, (n) => ({ ...n, versions: [...n.versions, v], versionIndex: n.versions.length, preload: undefined }))
+      preloadSense(messageId, noteId)
+    } catch (err) {
+      fail(err)
+    } finally {
+      setBusy(key, null)
+    }
+  }
+
+  // Swipe a sensory note: older/newer version, the preload, or a fresh one.
+  async function swipeSense(messageId, noteId, dir) {
+    const note = findNote(messageId, noteId)
+    if (!note) return
+    if (dir < 0) {
+      if (note.versionIndex > 0) await patchNote(messageId, noteId, (n) => ({ ...n, versionIndex: n.versionIndex - 1 }))
+      return
+    }
+    if (note.versionIndex < note.versions.length - 1) {
+      await patchNote(messageId, noteId, (n) => ({ ...n, versionIndex: n.versionIndex + 1 }))
+      return
+    }
+    const ready = (n) => n?.preload && n.preload.detail === n.detail && n.preload.intensity === n.intensity
+    let cur = note
+    if (!ready(cur) && sensePreloads.current.has(noteId)) {
+      setBusy(`sense:${messageId}`, 'Next description…')
+      await sensePreloads.current.get(noteId)
+      setBusy(`sense:${messageId}`, null)
+      cur = findNote(messageId, noteId)
+    }
+    if (ready(cur)) {
+      await patchNote(messageId, noteId, (n) => ({ ...n, versions: [...n.versions, n.preload], versionIndex: n.versions.length, preload: undefined }))
+      preloadSense(messageId, noteId)
+      return
+    }
+    await addSenseVersion(messageId, noteId)
+  }
+
+  // Detail / Intensity: change the level now, regenerate shortly after the
+  // last tap so repeated taps become one request.
+  async function adjustSense(messageId, noteId, field, delta) {
+    await patchNote(messageId, noteId, (n) => ({ ...n, [field]: (n[field] ?? 0) + delta, preload: undefined }))
+    window.clearTimeout(senseTimers.current.get(noteId))
+    senseTimers.current.set(
+      noteId,
+      window.setTimeout(() => {
+        senseTimers.current.delete(noteId)
+        addSenseVersion(messageId, noteId)
+      }, 700),
+    )
+  }
+
+  function sensoryCopyText(messageId, noteId) {
+    const notes = senseNotes(findMessage(messageId))
+    const i = notes.findIndex((n) => n.id === noteId)
+    return notes
+      .slice(Math.max(0, i))
+      .map((n) => `${SENSES[n.sense]?.label ?? n.sense}: ${n.versions[n.versionIndex]?.text ?? ''}`)
+      .join('\n\n')
+  }
+
+  async function imagineSense(messageId, noteId) {
+    const m = findMessage(messageId)
+    const note = findNote(messageId, noteId)
+    if (!m || !note) return
+    const text = note.versions[note.versionIndex]?.text ?? ''
+    const prompt = imagePrompt(`${clip(stripHiddenTags(messageText(m)), 200)}. ${clip(text, 420)}`).slice(0, 600)
+    setBusy(`imagine:${messageId}`, 'Imagining…')
+    showToast('Imagining… it will appear in the Storybook.')
+    try {
+      await addImage(m.conversationId, prompt, 0, messageId)
+      showToast('Added to the Storybook.')
+    } catch (err) {
+      fail(err)
+    } finally {
+      setBusy(`imagine:${messageId}`, null)
+    }
+  }
+
+  async function removeSensory(messageId, noteId) {
+    await updateMessage(messageId, (m) => ({ ...m, sensory: senseNotes(m).filter((n) => n.id !== noteId) }))
   }
 
   // Magic wand: writes a message from an instruction.
@@ -1287,6 +1491,7 @@ export function AppProvider({ children }) {
     setFocus,
     updateSettings: (patch) => commitSettings({ ...settingsRef.current, ...patch }),
     send,
+    continueChat,
     regenerate,
     swipeNext,
     editMessage,
@@ -1300,6 +1505,10 @@ export function AppProvider({ children }) {
     toggleStar,
     rewindTo,
     sense,
+    swipeSense,
+    adjustSense,
+    sensoryCopyText,
+    imagineSense,
     removeSensory,
     wandWrite,
     imagine,

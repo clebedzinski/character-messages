@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useApp } from '../store.js'
-import { Avatar, IconBack, IconVoice, Composer, QuickBar, conversationTitle, formatDayStamp, messageText } from '../main.js'
+import { Avatar, IconBack, IconVoice, conversationTitle, formatDayStamp, messageText } from '../main.js'
+import { Composer } from './Composer.jsx'
 import { MessageBubble } from './MessageBubble.jsx'
 import { ChatMenu } from './ChatMenu.jsx'
 import { Histories } from './Histories.jsx'
@@ -172,10 +173,7 @@ export function ChatScreen({ id, tab }) {
               </button>
             </div>
           ) : (
-            <>
-              <QuickBar />
-              <Composer conversationId={id} />
-            </>
+            <Composer conversationId={id} />
           )}
         </>
       )}

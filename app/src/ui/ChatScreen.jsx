@@ -7,6 +7,7 @@ import { ChatMenu } from './ChatMenu.jsx'
 import { Histories } from './Histories.jsx'
 import { Storybook } from './Storybook.jsx'
 import { themeById } from '../themes.js'
+import { GameOverlay } from '../games/GameOverlay.jsx'
 
 export function ChatScreen({ id, tab }) {
   const app = useApp()
@@ -177,6 +178,20 @@ export function ChatScreen({ id, tab }) {
           )}
         </>
       )}
+      {(() => {
+        const gm = app.activeGame && messages.find((m) => m.id === app.activeGame.messageId)
+        if (!gm?.game) return null
+        return (
+          <GameOverlay
+            key={gm.id}
+            game={gm.game}
+            character={app.characters.find((c) => c.id === gm.characterId)}
+            settings={app.settings}
+            onSkip={app.closeGame}
+            onFinish={(r) => app.finishGame(gm.id, r)}
+          />
+        )
+      })()}
     </div>
   )
 }

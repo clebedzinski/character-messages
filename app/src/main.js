@@ -2596,6 +2596,12 @@ var MOOD_TAG_INSTRUCTIONS = `At the very end of every message add one hidden lin
 [[MOOD: <one emoji for how you feel right now> | <zero to three emojis for what is going on in the scene>]]
 Scene emoji ideas: 🌶️ spicy or flirty, 🔥 heated, ⚔️ fight, 😢 sad, 🎉 celebration, 🍷 drinking, 🌧️ storm, 🤫 secret, 🗺️ plan or adventure, 💤 sleepy, 🍽️ food, 💔 heartbreak, 😂 jokes.
 The line is removed before anyone sees or hears the message.`;
+function gameInstructions(userName, every) {
+  return `Satisfaction challenges: when you require, request or demand that ${userName} do something to satisfy you (keep up with you, match your rhythm, hold on, follow your lead, build something up), you can turn that moment into a quick rhythm challenge by adding one hidden line at the very end of your text:
+[[GAME: tap|hold|swipe|trace|surge | difficulty 1-10 | speed 1-10 | what you want from them, a few words in your own voice]]
+tap = keep my beat. hold = hold on and let go when I say. swipe = follow my directions. trace = stay right with me. surge = build it up and keep it there.
+Set difficulty and speed to fit how demanding, intense and fast the moment is. Only when the scene genuinely calls for it, and no more than once every ${every} messages. You will be told how they did; react to it in character.`;
+}
 var MOOD_TAG_RE =
   /\[\[\s*MOOD\s*:\s*([^\]|\n]*?)\s*(?:\|\s*([^\]\n]*?))?\s*\]\]/gi;
 function extractMood(text) {
@@ -2695,6 +2701,9 @@ function buildSystemPrompt(e) {
       `People in this chat besides you: ${i.map((e) => e.name).join(`, `)}.`,
     ),
     r.push(REMOVE_TAG_INSTRUCTIONS));
+  e.games &&
+    !isRealPerson(e.character) &&
+    r.push(gameInstructions(e.userName, e.gameEvery ?? 6));
   e.moodTags !== !1 && r.push(MOOD_TAG_INSTRUCTIONS);
   return r.join(`
 
@@ -3170,6 +3179,8 @@ async function generateReply(e) {
       pinned: e.pinned,
       direction: e.direction,
       moodTags: e.settings.moodTags,
+      games: e.settings.games !== !1,
+      gameEvery: { rare: 12, normal: 6, often: 3 }[e.settings.gameFrequency] ?? 6,
     }),
     messages = addNudge(
       buildHistoryMessages({
@@ -3560,6 +3571,11 @@ function defaultSettings() {
     imageProviders: mergeImageProviders(void 0),
     imageKeys: {},
     // Round 6
+    games: !0,
+    gameFrequency: `normal`,
+    gameDifficulty: 0,
+    gameSound: !0,
+    gameVibrate: !0,
     longPressMs: 450,
     vibrate: !0,
     preloadSwipes: !0,

@@ -3,6 +3,7 @@ import { useApp, SENSES } from '../store.js'
 import { messageText, ViewableImage, stripHiddenTags, EMOJIS, Avatar, conversationTitle } from '../main.js'
 import { Floating, Confirm, PromptDialog, PointMenu } from './Floating.jsx'
 import { SensoryNote } from './SensoryNote.jsx'
+import { GAMES } from '../games/engine.js'
 
 const QUICK_REACTIONS = ['❤️', '😂', '😮', '😢', '😡', '👍', '🔥', '🌶️']
 
@@ -266,6 +267,17 @@ export function MessageBubble({ message, mine, speaker, showSpeaker, highlight, 
         </div>
       )}
       {drag < -36 && <div className="swipe-hint">{isLast ? (message.preload ? 'Release for next' : 'Release to rewrite') : 'Newer'}</div>}
+      {message.game && (
+        <button
+          type="button"
+          className={`game-chip ${message.game.status}`}
+          data-testid="game-chip"
+          onClick={() => message.game.status !== 'played' && app.startGame(message.id)}
+        >
+          {GAMES[message.game.type]?.icon} {GAMES[message.game.type]?.name}
+          {message.game.status === 'played' ? ` · ${message.game.result?.accuracy}% ${message.game.result?.rating}` : ' · Play'}
+        </button>
+      )}
       {busyLabels.map((b) => (
         <div key={b} className="busy-chip">
           {b}

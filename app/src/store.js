@@ -42,6 +42,8 @@ import {
 import { speak, stopVoice, unlockAudio } from './voice.js'
 import { makeImage, imageRecordSrc } from './images.js'
 import { guessMood } from './mood.js'
+import { GAMES } from './games/engine.js'
+import { isRealPerson } from './main.js'
 
 export const AppContext = createContext(null)
 export function useApp() {
@@ -93,6 +95,17 @@ function intensityInstruction(level) {
     : `Intensity level ${level}: every sensation is subtler, gentler and quieter than a normal description. Overall feel: ${word}${level < -4 ? `, pulled ${-level - 4} steps fainter still` : ''}.`
 }
 
+// Hidden [[GAME: type | difficulty | speed | goal]] tags from characters.
+export function extractGame(text) {
+  const m = /\[\[\s*GAME\s*:([^\]]*)\]\]/i.exec(text ?? '')
+  if (!m) return null
+  const [rawType = '', rawDiff = '', rawSpeed = '', ...goal] = m[1].split('|').map((x) => x.trim())
+  const type = (rawType.toLowerCase().match(/tap|hold|swipe|trace|surge/) ?? [])[0]
+  if (!type) return null
+  const num = (v) => Math.max(1, Math.min(10, Number(/\d+/.exec(v)?.[0]) || 5))
+  return { type, difficulty: num(rawDiff), speed: num(rawSpeed), goal: goal.join(' | ').replace(/^["“']|["”']$/g, '').slice(0, 140) }
+}
+
 function sortByTime(list) {
   return [...list].sort((a, b) => a.createdAt - b.createdAt)
 }
@@ -113,6 +126,7 @@ export function AppProvider({ children }) {
   const [busy, setBusyState] = useState({})
   const [route, setRoute] = useState(() => parseRoute(window.location.hash))
   const [focus, setFocus] = useState(null)
+  const [activeGame, setActiveGame] = useState(null)
 
   const settingsRef = useRef(settings)
   const charactersRef = useRef(characters)
@@ -325,14 +339,64 @@ export function AppProvider({ children }) {
       const gone = limitRemovals(confirmedRemovals(removal.tags, people), memberIds(convId))
       for (const g of gone) await removeMember(convId, g.id, removalLine(g.name, g.reason))
     }
+    const game = extractGame(raw)
     const mood = extractMood(removal.text)
     const text = stripHiddenTags(mood.text)
     const guessed = mood.mood ? null : guessMood(text)
     return {
       text,
+      game,
       mood: mood.mood || guessed?.mood || '',
       events: mood.events || guessed?.events || '',
     }
+  }
+
+  // ---------- satisfaction games ----------
+  function gameAllowed(convId, characterId) {
+    const st = settingsRef.current
+    if (st.games === false || isRealPerson(findCharacter(characterId))) return false
+    const every = { rare: 12, normal: 6, often: 3 }[st.gameFrequency] ?? 6
+    const recent = conversationMessages(convId).filter((m) => m.sender === 'character').slice(-(every - 1))
+    return !recent.some((m) => m.game)
+  }
+  // Attaches a challenge to a message and opens it if that chat is on screen.
+  async function offerGame(message, game) {
+    if (!game || !gameAllowed(message.conversationId, message.characterId)) return message
+    const next = { ...message, game: { ...game, status: 'pending', at: Date.now() } }
+    await putMessage(next, false)
+    if (currentChatId() === message.conversationId) setActiveGame({ messageId: message.id })
+    return next
+  }
+  function startGame(messageId) {
+    setActiveGame({ messageId })
+  }
+  function closeGame() {
+    setActiveGame(null)
+  }
+  async function finishGame(messageId, result) {
+    setActiveGame(null)
+    const m = findMessage(messageId)
+    if (!m?.game) return
+    await updateMessage(messageId, (x) => ({ ...x, game: { ...x.game, status: 'played', result } }))
+    const info = GAMES[m.game.type]
+    const character = findCharacter(m.characterId)
+    const userName = settingsRef.current.displayName || 'You'
+    const now = Date.now()
+    await putMessage({
+      id: makeId('m'),
+      conversationId: m.conversationId,
+      sender: 'system',
+      versions: [{ text: `🎮 ${userName} played ${info.name}: ${result.accuracy}% · ${result.rating} · best combo ${result.combo}`, createdAt: now }],
+      versionIndex: 0,
+      createdAt: now,
+    })
+    if (!character) return
+    interrupt()
+    await generateFor(m.conversationId, character.id, {
+      mode: 'reply',
+      token: tokenRef.current,
+      direction: `${userName} just took on your challenge (${info.name}${m.game.goal ? `: "${m.game.goal}"` : ''}, difficulty ${m.game.difficulty}, speed ${m.game.speed}). Result: ${result.accuracy}% accuracy, rated "${result.rating}", best streak ${result.combo}, ${result.miss} misses. React in character to exactly how well they did. Do not start another challenge in this message.`,
+    })
   }
 
   // ---------- banter ----------
@@ -414,6 +478,7 @@ export function AppProvider({ children }) {
         createdAt: now,
       }
       await putMessage(created)
+      if (final.game) created = await offerGame(created, final.game)
       if (token !== tokenRef.current) return created
       preloadFor(created.id)
       setTyping((t) => (t?.convId === convId ? null : t))
@@ -541,6 +606,7 @@ export function AppProvider({ children }) {
     }
     const next = withNewVersion(rest, { ...preload, text: final.text, mood: final.mood, events: final.events })
     await putMessage(next, isLastMessage(next))
+    if (final.game && next.game?.status !== 'played') await offerGame(next, final.game)
     preloadFor(messageId)
     speakIfOn(m.conversationId, m.characterId, final.text)
     return true
@@ -614,6 +680,7 @@ export function AppProvider({ children }) {
         events: final.events,
       })
       await putMessage(next, isLastMessage(next))
+      if (final.game && next.game?.status !== 'played') await offerGame(next, final.game)
       if (token === tokenRef.current) {
         await speakIfOn(m.conversationId, character.id, final.text)
         scheduleBanter(m.conversationId)
@@ -1481,6 +1548,10 @@ export function AppProvider({ children }) {
     toast,
     busy,
     focus,
+    activeGame,
+    startGame,
+    closeGame,
+    finishGame,
     go,
     back,
     dismissBanner: () => setBanner(null),

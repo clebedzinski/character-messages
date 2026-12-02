@@ -3,6 +3,8 @@ import { useState } from 'react'
 import { useApp } from '../store.js'
 import { IconBack, IconCheck, IconKey, PROVIDERS, PROVIDER_LABELS, IMAGE_PROVIDERS } from '../main.js'
 import { VOICE_ENGINES, DEFAULT_VOICE_MODELS, activeEngine, speak, engineReady } from '../voice.js'
+import { GAMES } from '../games/engine.js'
+import { GameOverlay } from '../games/GameOverlay.jsx'
 
 function Section({ title, children, id }) {
   return (
@@ -35,6 +37,8 @@ export function SettingsScreen() {
   const [customProvider, setCustomProvider] = useState('openai')
   const [customModel, setCustomModel] = useState('')
   const [voiceTest, setVoiceTest] = useState('')
+  const [tryGame, setTryGame] = useState(null)
+  const [tryResult, setTryResult] = useState('')
   const expanded = s.expandedProviders ?? {}
 
   function moveModel(index, delta) {
@@ -72,6 +76,7 @@ export function SettingsScreen() {
         <div className="jump-chips">
           {[
             ['set-chat', 'Chat'],
+            ['set-games', 'Games'],
             ['set-keys', 'API keys'],
             ['models', 'Models'],
             ['set-voice', 'Voices'],
@@ -134,6 +139,44 @@ export function SettingsScreen() {
               <option value="always">Always on</option>
             </select>
           </label>
+        </Section>
+
+        <Section title="Satisfaction games" id="set-games">
+          <Toggle
+            label="Satisfaction games"
+            hint="When a character demands you satisfy them, they can hand you a quick rhythm challenge. Your score goes back to them. Never for contacts based on real people."
+            checked={s.games !== false}
+            onChange={(v) => set({ games: v })}
+            testId="games-toggle"
+          />
+          {s.games !== false && (
+            <>
+              <label className="field">
+                How often
+                <select value={s.gameFrequency ?? 'normal'} onChange={(e) => set({ gameFrequency: e.target.value })}>
+                  <option value="rare">Rarely (at most every 12 messages)</option>
+                  <option value="normal">Sometimes (at most every 6)</option>
+                  <option value="often">Often (at most every 3)</option>
+                </select>
+              </label>
+              <label className="field">
+                <span className="slider-label">
+                  Difficulty adjustment <b>{['Much easier', 'Easier', 'As the scene sets it', 'Harder', 'Much harder'][(s.gameDifficulty ?? 0) + 2]}</b>
+                </span>
+                <input type="range" min={-2} max={2} step={1} value={s.gameDifficulty ?? 0} onChange={(e) => set({ gameDifficulty: Number(e.target.value) })} />
+              </label>
+              <Toggle label="Game sounds" checked={s.gameSound !== false} onChange={(v) => set({ gameSound: v })} />
+              <Toggle label="Game vibration" checked={s.gameVibrate !== false} onChange={(v) => set({ gameVibrate: v })} />
+              <div className="try-games">
+                {Object.entries(GAMES).map(([id, g]) => (
+                  <button key={id} type="button" className="chip" onClick={() => setTryGame(id)} data-testid={`try-${id}`}>
+                    {g.icon} {g.name}
+                  </button>
+                ))}
+              </div>
+              <p className="hint">Tap one to try it.</p>
+            </>
+          )}
         </Section>
 
         <Section title="API keys" id="set-keys">
@@ -399,6 +442,20 @@ export function SettingsScreen() {
           <button onClick={() => Notification?.requestPermission?.()}>Allow notifications</button>
           <button onClick={() => app.restorePremades()}>Restore premade characters</button>
         </Section>
+
+        {tryResult && <p className="hint">{tryResult}</p>}
+        {tryGame && (
+          <GameOverlay
+            game={{ type: tryGame, difficulty: 5, speed: 5, goal: 'Show me what you can do.' }}
+            character={null}
+            settings={s}
+            onSkip={() => setTryGame(null)}
+            onFinish={(r) => {
+              setTryGame(null)
+              setTryResult(`${GAMES[tryGame].name}: ${r.accuracy}% · ${r.rating}`)
+            }}
+          />
+        )}
 
         <Section title="Advanced">
           <label className="field">

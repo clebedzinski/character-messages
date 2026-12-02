@@ -337,3 +337,34 @@
 .photo-picks small { font-size: 10px; color: var(--muted); max-width: 74px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .real-note { margin: 0; background: #fff4e5; color: #7a4e00; border-radius: 12px; padding: 8px 12px; font-size: 13px; }
 .guide-steps { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; font-size: 14.5px; line-height: 1.4; }
+
+/* ---------- games ---------- */
+.game-layer { position: fixed; inset: 0; z-index: 400; display: flex; flex-direction: column; align-items: center; justify-content: center; color: #fff;
+  background: radial-gradient(circle at 50% 20%, #3a0f5a 0%, #12021f 55%, #07010d 100%); touch-action: none; user-select: none; -webkit-user-select: none; animation: fade-in 0.2s ease; }
+.g-card { width: min(380px, calc(100% - 32px)); background: #ffffff10; border: 1px solid #ffffff22; border-radius: 28px; padding: 22px; display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; backdrop-filter: blur(6px); }
+.g-card h2 { margin: 4px 0 0; font-size: 26px; font-weight: 700; letter-spacing: 0.3px; }
+.g-goal { margin: 0; font-size: 16px; line-height: 1.4; color: #ffd6f0; }
+.g-how { margin: 0; color: #d9c8ff; font-size: 14px; }
+.g-meta { display: flex; flex-direction: column; gap: 6px; align-items: center; font-size: 13px; color: #e9ddff; }
+.g-meta span { display: flex; align-items: center; gap: 8px; }
+.g-meta small { color: #b9a6e6; }
+.g-dots { display: inline-flex; gap: 3px; }
+.g-dots i { width: 9px; height: 9px; border-radius: 50%; display: block; }
+.g-actions { display: flex; gap: 10px; margin-top: 6px; width: 100%; }
+.g-actions button { flex: 1; border: 0; border-radius: 18px; padding: 14px; font-size: 16px; font-weight: 700; }
+.g-go { background: linear-gradient(135deg, #ff3d9a, #7c4dff); color: #fff; box-shadow: 0 6px 20px #ff3d9a55; }
+.g-skip { background: #ffffff1a; color: #e9ddff; }
+.g-count { font-size: 120px; font-weight: 800; animation: pop-in 0.3s ease; text-shadow: 0 0 40px #ff3d9a; }
+.g-hud { position: absolute; top: calc(12px + env(safe-area-inset-top)); left: 16px; right: 16px; display: flex; align-items: center; justify-content: space-between; font-size: 22px; font-weight: 700; z-index: 2; }
+.g-combo { color: #ffe066; font-size: 16px; }
+.g-quit { border: 0; background: #ffffff1a; color: #fff; width: 38px; height: 38px; border-radius: 50%; font-size: 16px; }
+.g-progress { position: absolute; top: calc(58px + env(safe-area-inset-top)); left: 16px; right: 16px; height: 5px; border-radius: 3px; background: #ffffff1a; overflow: hidden; z-index: 2; }
+.g-progress i { display: block; height: 100%; background: linear-gradient(90deg, #7c4dff, #ff3d9a); }
+.g-hint { position: absolute; bottom: calc(16px + env(safe-area-inset-bottom)); left: 0; right: 0; text-align: center; margin: 0; color: #b9a6e6; font-size: 13px; z-index: 2; pointer-events: none; }
+.g-canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
+.g-rating { font-size: 34px !important; background: linear-gradient(135deg, #ffe066, #ff3d9a); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.g-big { margin: 0; font-size: 56px; font-weight: 800; }
+.game-chip { display: inline-flex; align-items: center; gap: 6px; margin: 6px 8px 0; border: 0; border-radius: 16px; padding: 7px 12px; font-size: 13px; font-weight: 500;
+  background: linear-gradient(135deg, #ff3d9a, #7c4dff); color: #fff; box-shadow: 0 4px 12px #7c4dff44; animation: pulse 1.6s infinite; }
+.game-chip.played { animation: none; background: #e8def8; color: #4a148c; box-shadow: none; }
+.try-games { display: flex; flex-wrap: wrap; gap: 6px; }

@@ -63,7 +63,7 @@ async function copyText(text) {
   }
 }
 
-export function MessageBubble({ message, mine, speaker, showSpeaker, highlight, flash }) {
+export function MessageBubble({ message, mine, speaker, showSpeaker, highlight, flash, receipt }) {
   const app = useApp()
   const { settings, busy } = app
   const version = message.versions[message.versionIndex]
@@ -283,6 +283,11 @@ export function MessageBubble({ message, mine, speaker, showSpeaker, highlight, 
         </div>
       )}
       {drag < -36 && <div className="swipe-hint">{isLast ? (message.preload ? 'Release for next' : 'Release to rewrite') : 'Newer'}</div>}
+      {receipt && (
+        <div className="receipt" data-testid="receipt">
+          {receipt}
+        </div>
+      )}
       {message.game && (
         <button
           type="button"

@@ -43,6 +43,8 @@ import { speak, stopVoice, unlockAudio } from './voice.js'
 import { makeImage, makePhoto, imageRecordSrc } from './images.js'
 import { guessMood } from './mood.js'
 import { GAMES } from './games/engine.js'
+import { availability, replyPlan, spontaneousChance, defaultSchedule, generateSchedule, niceTime } from './schedule.js'
+import { messageTone, systemNotification, askPermission, setBadge } from './notify.js'
 import { keepsNonSexual, isRealPerson, BUNDLED_AVATARS, bundledAvatarUrl } from './main.js'
 
 export const AppContext = createContext(null)
@@ -401,7 +403,24 @@ export function AppProvider({ children }) {
       let reference = null
       let appearance = c.appearance ?? ''
       if (kind === 'selfie') {
-        reference = await profilePicture(c)
+        // Pictures found on the internet usually show real people, so they
+        // guide the look through a description instead of copying the face.
+        const pic = await profilePicture(c)
+        reference = c.avatarSource === 'web' ? null : pic
+        if (!appearance && pic && c.avatarSource === 'web') {
+          try {
+            appearance = await completeOnce(
+              settingsRef.current,
+              'Describe the general look of the person in this picture for a fictional character: apparent age range (adult), hair colour and style, build, skin tone, clothing style, vibe. Do not describe identifying facial details. One short paragraph, no names.',
+              'Describe them.',
+              250,
+              { image: pic, maxAttempts: 3 },
+            )
+            await patchCharacter(c.id, { appearance: stripHiddenTags(appearance) })
+          } catch {
+            appearance = ''
+          }
+        }
         if (!appearance && reference) {
           try {
             appearance = await completeOnce(
@@ -470,6 +489,201 @@ export function AppProvider({ children }) {
       await setPhoto(messageId, vi, { status: 'sent', imageId: record.id, kind })
     } catch (err) {
       await setPhoto(messageId, vi, { status: 'failed', error: err instanceof Error ? err.message.slice(0, 200) : 'failed' })
+    }
+  }
+
+  // ---------- simulated texting ----------
+  // Real-feeling texting: characters live on a schedule, take human amounts
+  // of time to answer, show Delivered/Read, and text first when it suits
+  // them. Only while you are texting; once you meet in person it is instant.
+  function situationOf(convId, characterId) {
+    return findConversation(convId)?.situation?.[characterId] ?? 'texting'
+  }
+  async function setSituation(convId, characterId, value) {
+    const conv = findConversation(convId)
+    if (!conv) return
+    await putConversation({ ...conv, situation: { ...(conv.situation ?? {}), [characterId]: value } })
+  }
+  function simulating(convId) {
+    if (!settingsRef.current.simulatedTexting) return false
+    const conv = findConversation(convId)
+    return !!conv && conv.characterIds.some((id) => situationOf(convId, id) === 'texting')
+  }
+  function scheduleOf(c) {
+    return c.schedule ?? defaultSchedule(c)
+  }
+  const scheduling = useRef(new Set())
+  async function ensureSchedule(id) {
+    const c = findCharacter(id)
+    if (!c || c.schedule || scheduling.current.has(id)) return
+    scheduling.current.add(id)
+    try {
+      const schedule = await generateSchedule(settingsRef.current, c)
+      const cur = findCharacter(id)
+      if (cur && !cur.schedule) await putCharacter({ ...cur, schedule })
+    } finally {
+      scheduling.current.delete(id)
+    }
+  }
+  async function regenerateSchedule(id) {
+    const c = findCharacter(id)
+    if (!c) return null
+    const schedule = await generateSchedule(settingsRef.current, c)
+    await patchCharacter(id, { schedule })
+    return schedule
+  }
+  function availabilityOf(id) {
+    const c = findCharacter(id)
+    return c ? availability(scheduleOf(c)) : null
+  }
+
+  // Close enough for a "you up?" text: flirty or romantic history, and not a
+  // real person who has not agreed to that.
+  function isClose(convId, c) {
+    if (keepsNonSexual(c)) return false
+    const conv = findConversation(convId)
+    const mem = memoryText(convId, c.id)
+    const notes = [...mem.selfAll, ...mem.userAll, ...mem.selfChat, ...mem.userChat].join(' ').toLowerCase()
+    return /🌶|🔥|😏|😘|💋/.test(`${conv?.events ?? ''}${conv?.mood ?? ''}`) || /dating|girlfriend|boyfriend|partner|crush|in love|flirt|kiss|lover|hook ?up|attracted/.test(notes)
+  }
+
+  // A text that comes in while you look elsewhere: heads-up banner, tone and
+  // buzz in the app, or a system notification when it is in the background.
+  async function announce(convId, characterId, msg) {
+    const c = findCharacter(characterId)
+    if (!c || !msg) return
+    const text = stripHiddenTags(messageText(msg)) || (msg.versions?.[msg.versionIndex]?.photo ? '📷 Photo' : '')
+    const visible = document.visibilityState === 'visible'
+    if (visible && currentChatId() === convId) return
+    if (visible) {
+      setBanner({ convId, characterId, name: c.name, text, at: Date.now() })
+      messageTone()
+      if (settingsRef.current.vibrate !== false && navigator.vibrate) navigator.vibrate([90, 70, 90])
+      return
+    }
+    const unread = findConversation(convId)?.unread ?? 1
+    const icon = c.avatarOverride?.startsWith('data:') || c.avatarOverride?.startsWith('http') ? c.avatarOverride : BUNDLED_AVATARS.has(c.id) ? new URL(bundledAvatarUrl(c.id, '/character-messages/'), location.href).href : undefined
+    await systemNotification({ convId, title: c.name, body: text, icon, count: unread, at: msg.createdAt })
+  }
+
+  // Your text goes out; each person answers on their own clock.
+  async function scheduleReplies(convId, body) {
+    const conv = findConversation(convId)
+    if (!conv) return
+    const active = conv.characterIds.filter((id) => !findCharacter(id)?.blocked)
+    let speakers = active.filter((id) => mentions(body, findCharacter(id)?.name ?? ''))
+    if (!speakers.length) speakers = active.length === 1 ? active : [active[Math.floor(Math.random() * active.length)]].filter(Boolean)
+    const pending = [...(conv.pending ?? [])]
+    const userName = settingsRef.current.displayName || 'You'
+    for (const id of speakers) {
+      if (pending.some((p) => p.characterId === id)) continue
+      const c = findCharacter(id)
+      if (!c) continue
+      ensureSchedule(id)
+      if (situationOf(convId, id) === 'in_person') {
+        generateFor(convId, id, { mode: 'reply', keep: true })
+        continue
+      }
+      const plan = replyPlan({ schedule: scheduleOf(c), userName })
+      pending.push({ id: makeId('p'), characterId: id, dueAt: plan.dueAt, readAt: plan.readAt, direction: plan.direction, kind: plan.kind })
+    }
+    await putConversation({ ...findConversation(convId), pending })
+    simTimer.current?.()
+  }
+
+  // Runs every few seconds while the app is open (and on reopen) to deliver
+  // what has come due.
+  const simBusy = useRef(false)
+  const lastSpontaneous = useRef(0)
+  async function simTick() {
+    if (simBusy.current || !settingsRef.current.simulatedTexting) return
+    simBusy.current = true
+    try {
+      const now = Date.now()
+      for (const conv of [...conversationsRef.current]) {
+        const pending = conv.pending ?? []
+        if (!pending.length) continue
+        const readAt = Math.max(conv.readAt ?? 0, ...pending.filter((p) => p.readAt <= now).map((p) => p.readAt))
+        if (readAt > (conv.readAt ?? 0)) await patchConversation(conv.id, { readAt })
+        const due = pending.filter((p) => p.dueAt <= now).sort((a, b) => a.dueAt - b.dueAt)
+        for (const p of due) {
+          const cur = findConversation(conv.id)
+          await putConversation({ ...cur, pending: (cur.pending ?? []).filter((x) => x.id !== p.id), readAt: Math.max(cur.readAt ?? 0, p.dueAt) })
+          const msg = await generateFor(conv.id, p.characterId, { mode: 'reply', direction: p.direction, keep: true, humanTyping: true, at: p.dueAt, noBanter: true })
+          if (msg) await announce(conv.id, p.characterId, msg)
+        }
+      }
+      // Characters with Text me on may text first, on their own schedule.
+      if (now - lastSpontaneous.current > 3 * 60000 && hasUsableModel(settingsRef.current)) {
+        const checkMinutes = lastSpontaneous.current ? Math.min(60, (now - lastSpontaneous.current) / 60000) : 3
+        lastSpontaneous.current = now
+        await spontaneousRound(checkMinutes)
+      }
+    } finally {
+      simBusy.current = false
+    }
+  }
+  async function spontaneousRound(checkMinutes) {
+    const userName = settingsRef.current.displayName || 'You'
+    for (const c of charactersRef.current) {
+      if (!c.textMe || c.blocked) continue
+      let conv = conversationsRef.current.find((x) => !x.archived && x.characterIds.length === 1 && x.characterIds[0] === c.id)
+      if (conv?.unsubscribed || (conv && situationOf(conv.id, c.id) === 'in_person') || conv?.pending?.length) continue
+      ensureSchedule(c.id)
+      const msgs = conv ? conversationMessages(conv.id).filter((m) => m.sender !== 'system') : []
+      const last = msgs.at(-1)
+      const chance = spontaneousChance({
+        schedule: scheduleOf(c),
+        minutesSinceLast: last ? (Date.now() - last.createdAt) / 60000 : 1e9,
+        theyTextedLast: last?.sender === 'character',
+        closeness: msgs.length,
+        flirty: conv ? isClose(conv.id, c) : false,
+        checkMinutes,
+      })
+      if (Math.random() >= chance.p) continue
+      if (!conv) {
+        conv = newConversation([c.id])
+        await putConversation(conv)
+      }
+      const a = availability(scheduleOf(c))
+      const time = niceTime(new Date())
+      const direction = chance.late
+        ? `It is ${time}, late at night. You are in bed and cannot sleep, thinking about ${userName}. Send a short late-night text in your own way (something like "you up?").`
+        : last?.sender === 'character'
+          ? `It is ${time}. ${userName} never answered your last text. Send a natural follow-up in character.`
+          : `It is ${time} and you are ${a.state === 'free' ? 'free' : a.label}. Text ${userName} first, out of the blue, the way you naturally would.`
+      const msg = await generateFor(conv.id, c.id, { mode: 'spontaneous', direction, keep: true, noBanter: true })
+      if (msg) await announce(conv.id, c.id, msg)
+      return
+    }
+  }
+  const simTimer = useRef(null)
+
+  // Did you just meet up, or go back to texting? Asks the AI only when the
+  // message hints at a change.
+  async function checkSituation(convId, body) {
+    const conv = findConversation(convId)
+    if (!conv || conv.characterIds.length !== 1) return
+    const id = conv.characterIds[0]
+    const now = situationOf(convId, id)
+    const physical = /\*[^*]*(walk|knock|arriv|hug|kiss|sit|stand|open the door|come in|smile at|look at you|hand you|grab|touch|wave)[^*]*\*/i.test(body)
+    const remote = /\b(text me|call me|on my way home|got home|miss you already|goodnight|gn|ttyl|see you tomorrow)\b/i.test(body)
+    if ((now === 'texting' && !physical) || (now === 'in_person' && !remote)) return
+    try {
+      const out = await completeOnce(
+        settingsRef.current,
+        'You classify a roleplay chat. Return only JSON.',
+        `Recent chat:\n${storyContext(convId)}\n\nLatest message from ${settingsRef.current.displayName || 'You'}: ${body}\n\nAre they texting each other on their phones, or physically together in person right now? Return {"situation":"texting"} or {"situation":"in_person"}.`,
+        40,
+        { temperature: 0, validate: (v) => /texting|in_person/.test(v), maxAttempts: 3 },
+      )
+      const next = /in_person/.test(out) ? 'in_person' : 'texting'
+      if (next !== now) {
+        await setSituation(convId, id, next)
+        showToast(next === 'in_person' ? 'You are together now: replies are instant' : 'Back to texting')
+      }
+    } catch {
+      /* keep the current situation */
     }
   }
 
@@ -552,7 +766,8 @@ export function AppProvider({ children }) {
           listing(`About ${c.name}, only in this chat`, mem.selfChat),
           listing(`About ${userName}, always true`, mem.userAll),
           listing(`About ${userName}, only in this chat`, mem.userChat),
-          `Return JSON: {"self_all":[],"self_chat":[],"user_all":[],"user_chat":[],"outdated":[]}
+          `Return JSON: {"self_all":[],"self_chat":[],"user_all":[],"user_chat":[],"outdated":[],"situation":"texting or in_person"}
+situation = are they texting each other on their phones right now, or physically together in person?
 self = facts about ${c.name}; user = facts about ${userName}.
 _all = stable facts that stay true in every conversation: appearance (eye colour, hair colour, height, tattoos), name, age, job, family, history, firm likes and dislikes, relationship to each other.
 _chat = things true right now in this conversation only: what they are wearing, how their hair is done, where they are, what time it is, what is happening, plans, current mood, items being shown or modelled.
@@ -577,7 +792,12 @@ Each note under 15 words. Only new information that is not already kept. "outdat
       await changeNotes(convId, characterId, 'self', 'chat', (l) => merge(l, j.self_chat))
       await changeNotes(convId, characterId, 'user', 'chat', (l) => merge(l, j.user_chat))
       const conv = findConversation(convId)
-      if (conv) await putConversation({ ...conv, memoryAt: { ...(conv.memoryAt ?? {}), [characterId]: conversationMessages(convId).length } })
+      if (conv)
+        await putConversation({
+          ...conv,
+          memoryAt: { ...(conv.memoryAt ?? {}), [characterId]: conversationMessages(convId).length },
+          ...(j.situation === 'in_person' || j.situation === 'texting' ? { situation: { ...(conv.situation ?? {}), [characterId]: j.situation } } : {}),
+        })
       if (!quiet) showToast(`${c.name.split(' ')[0]}'s memory updated`)
     } catch (err) {
       if (!quiet) fail(err)
@@ -678,6 +898,8 @@ Each note under 15 words. Only new information that is not already kept. "outdat
 
   async function generateFor(convId, characterId, opts) {
     const token = opts.token ?? tokenRef.current
+    // Simulated deliveries keep going even when you type or send meanwhile.
+    const live = () => opts.keep || token === tokenRef.current
     const character = findCharacter(characterId)
     const conv = findConversation(convId)
     if (!character || character.blocked || !conv?.characterIds.includes(characterId)) return null
@@ -700,13 +922,16 @@ Each note under 15 words. Only new information that is not already kept. "outdat
           onModels,
         })
       } catch (err) {
-        if (token === tokenRef.current) fail(err)
+        if (live()) fail(err)
         return null
       }
-      if (token !== tokenRef.current) return null
+      if (!live()) return null
       const final = await finalizeReply(convId, result.text)
       if (!final.text && !final.photo) return null
-      const now = Date.now()
+      // Simulated texting: they take a moment to type it out.
+      if (opts.humanTyping && currentChatId() === convId && document.visibilityState === 'visible')
+        await new Promise((r) => setTimeout(r, Math.max(1200, Math.min(9000, (final.text?.length ?? 20) * 45))))
+      const now = opts.at && opts.at < Date.now() - 30000 ? opts.at : Date.now()
       created = {
         id: makeId('m'),
         conversationId: convId,
@@ -730,14 +955,14 @@ Each note under 15 words. Only new information that is not already kept. "outdat
       if (final.photo) developPhoto(created.id, 0)
       if (final.game) created = await offerGame(created, final.game)
       maybeRemember(convId, characterId)
-      if (token !== tokenRef.current) return created
+      if (!live()) return created
       preloadFor(created.id)
       setTyping((t) => (t?.convId === convId ? null : t))
       await speakIfOn(convId, characterId, final.text)
       return created
     } finally {
       setTyping((t) => (t?.convId === convId ? null : t))
-      if (token === tokenRef.current && !opts.noBanter) scheduleBanter(convId)
+      if (live() && !opts.noBanter) scheduleBanter(convId)
     }
   }
 
@@ -773,6 +998,8 @@ Each note under 15 words. Only new information that is not already kept. "outdat
     if (!conv) return
     if (/^\s*stop\s*$/i.test(body) && !conv.unsubscribed) await setSubscribed(convId, false)
     else if (/^\s*(start|unstop)\s*$/i.test(body) && conv.unsubscribed) await setSubscribed(convId, true)
+    if (settingsRef.current.simulatedTexting) await checkSituation(convId, body)
+    if (simulating(convId)) return scheduleReplies(convId, body)
     await replyTo(convId, body, token)
   }
 
@@ -1337,7 +1564,7 @@ Each note under 15 words. Only new information that is not already kept. "outdat
     const result = await makeImage(settingsRef.current, prompt, index)
     if (result.demo) {
       const why = (result.errors ?? []).slice(-3).join(' · ')
-      throw new Error(`No image service answered. Add a key for Gemini, OpenAI, Together or another provider in Settings → Images for reliable pictures.${why ? ` (${why})` : ''}`)
+      throw new Error(`Couldn't make the picture. Image services didn't answer; a Gemini or OpenAI key in Settings → Images is most reliable.${why ? ` (${why})` : ''}`)
     }
     const record = {
       id: makeId('img'),
@@ -1781,8 +2008,46 @@ Each note under 15 words. Only new information that is not already kept. "outdat
     }
   }, [ready])
 
+  // Simulated texting clock: every 5 s while open, right away on return.
+  useEffect(() => {
+    if (!ready) return
+    let timer = 0
+    const run = () => {
+      window.clearTimeout(timer)
+      simTick().finally(() => {
+        timer = window.setTimeout(run, document.visibilityState === 'visible' ? 5000 : 30000)
+      })
+    }
+    simTimer.current = run
+    run()
+    const wake = () => document.visibilityState === 'visible' && run()
+    document.addEventListener('visibilitychange', wake)
+    window.addEventListener('focus', wake)
+    return () => {
+      window.clearTimeout(timer)
+      document.removeEventListener('visibilitychange', wake)
+      window.removeEventListener('focus', wake)
+    }
+  }, [ready])
+
+  // Taps on system notifications.
+  useEffect(() => {
+    const onMsg = (e) => {
+      const { type, convId } = e.data ?? {}
+      if (type === 'open-chat' && convId) go({ name: 'chat', id: convId, tab: 'chat' })
+      if (type === 'mark-read' && convId) markRead(convId)
+    }
+    navigator.serviceWorker?.addEventListener?.('message', onMsg)
+    return () => navigator.serviceWorker?.removeEventListener?.('message', onMsg)
+  }, [])
+
+  // Unread count on the app icon.
+  useEffect(() => {
+    setBadge(conversations.reduce((n, c) => n + (c.archived ? 0 : c.unread || 0), 0))
+  }, [conversations])
+
   textMeRef.current = async function textMe() {
-    if (!hasUsableModel(settingsRef.current)) return
+    if (!hasUsableModel(settingsRef.current) || settingsRef.current.simulatedTexting) return
     const openId = currentChatId()
     const inOpen = new Set(findConversation(openId)?.characterIds ?? [])
     const candidates = charactersRef.current.filter((c) => {
@@ -1799,10 +2064,7 @@ Each note under 15 words. Only new information that is not already kept. "outdat
     }
     if (currentChatId() === conv.id) return
     const msg = await generateFor(conv.id, c.id, { mode: 'spontaneous' })
-    if (!msg) return
-    setBanner({ text: `${c.name} texted you`, convId: conv.id })
-    if (typeof Notification !== 'undefined' && Notification.permission === 'granted')
-      new Notification(c.name, { body: messageText(msg) })
+    if (msg) announce(conv.id, c.id, msg)
   }
 
   const value = {
@@ -1824,6 +2086,22 @@ Each note under 15 words. Only new information that is not already kept. "outdat
     activeGame,
     replyDraft,
     developPhoto,
+    situationOf,
+    setSituation,
+    simulating,
+    availabilityOf,
+    regenerateSchedule,
+    ensureSchedule,
+    setSimulatedTexting: async (on) => {
+      commitSettings({ ...settingsRef.current, simulatedTexting: on })
+      if (on) {
+        const perm = await askPermission()
+        for (const c of charactersRef.current) if (c.textMe) ensureSchedule(c.id)
+        const id = currentChatId()
+        for (const cid of findConversation(id)?.characterIds ?? []) ensureSchedule(cid)
+        showToast(perm === 'granted' ? 'Simulated texting on' : 'Simulated texting on. Allow notifications to get texts while the app is in the background.', 4000)
+      } else showToast('Simulated texting off')
+    },
     memoryOf,
     addNote,
     editNote,

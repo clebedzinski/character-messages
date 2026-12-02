@@ -1768,6 +1768,10 @@ async function fetchAvatarBlob(e, t = 0) {
   if (!r.type.startsWith(`image/`) || r.size < 200) throw Error(`not image`);
   return r;
 }
+var premadeIds = null;
+function isPremadeId(id) {
+  return (premadeIds ??= new Set(PREMADES.map((p) => p.id))).has(id);
+}
 function Avatar({
   id: e,
   name: t,
@@ -1846,7 +1850,11 @@ function Avatar({
             ? v(a)
             : BUNDLED_AVATARS.has(e)
               ? v(bundledAvatarUrl(e, `/character-messages/`))
-              : await l());
+              : // Only premade characters get a picture made for them; anyone
+                // else shows their initial until you pick a photo.
+                isPremadeId(e)
+                ? await l()
+                : void 0);
       },
       d = () => {
         document.visibilityState === `visible` &&
@@ -1868,6 +1876,7 @@ function Avatar({
   let S =
       _ ||
       a ||
+      (isPremadeId(e) || null) &&
       avatarUrl({
         id: e,
         name: t,
@@ -3600,6 +3609,7 @@ function defaultSettings() {
     // Round 6
     photos: !0,
     autoMemory: !0,
+    simulatedTexting: !1,
     games: !0,
     gameFrequency: `normal`,
     gameDifficulty: 0,
@@ -4428,6 +4438,7 @@ function NewChat() {
   });
 }
 export {
+  withProxy,
   isRealPerson,
   keepsNonSexual,
   BLANK_CHARACTER,

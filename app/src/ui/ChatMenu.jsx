@@ -92,6 +92,10 @@ export function ChatMenu({ conversation, members, messages }) {
             {item('🔊', 'Automatically read aloud', () => app.updateSettings({ ttsEnabled: !app.settings.ttsEnabled }), {
               state: app.settings.ttsEnabled,
             })}
+            {item('📱', 'Simulated texting', () => app.setSimulatedTexting(!app.settings.simulatedTexting), {
+              state: !!app.settings.simulatedTexting,
+              testId: 'menu-simulated',
+            })}
             <div className="menu-sep" />
             {item('🧠', 'Memory', () => setWin('memory'), { testId: 'menu-memory' })}
           </div>

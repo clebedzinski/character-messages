@@ -1,7 +1,11 @@
 // Real AI voices. Each engine turns text into an audio Blob; speak() picks the
 // engine, caches the audio in IndexedDB and plays it. The browser's built-in
 // speechSynthesis is only the last resort.
-import { getDb, speakBrowser, stopSpeaking, stripHiddenTags } from './main.js'
+import { getDb, speakBrowser, stopSpeaking, stripHiddenTags, withProxy } from './main.js'
+
+let proxyBase = ''
+const realFetch = (...a) => globalThis.fetch(...a)
+const fetch = (url, init) => realFetch(typeof url === 'string' && proxyBase && /^https:\/\//.test(url) ? withProxy(url, proxyBase) : url, init)
 
 export const VOICE_ENGINES = [
   { id: 'auto', label: 'Automatic (best available)' },
@@ -255,6 +259,7 @@ async function remember(id, blob) {
 
 // Renders text to an audio Blob, trying each engine in order.
 export async function synthesize(text, character, settings, onlyEngine) {
+  proxyBase = settings.proxyBase?.trim() ?? ''
   const order = onlyEngine ? [onlyEngine] : engineOrder(settings).filter((e) => e !== 'browser')
   let lastError = null
   for (const engine of order) {

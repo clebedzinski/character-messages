@@ -395,7 +395,7 @@ function SearchWindow({ messages, onJump, onClose }) {
     () =>
       q
         ? messages.filter((m) => {
-            const all = [messageText(m), m.forward?.text ?? '', ...(m.sensory ?? []).map((s) => s.text)].join(' ')
+            const all = [messageText(m), m.forward?.text ?? '', ...(m.sensory ?? []).map((s) => (s.versions ? s.versions.map((v) => v.text).join(' ') : s.text))].join(' ')
             return all.toLowerCase().includes(q)
           })
         : [],

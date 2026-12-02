@@ -2596,6 +2596,12 @@ var MOOD_TAG_INSTRUCTIONS = `At the very end of every message add one hidden lin
 [[MOOD: <one emoji for how you feel right now> | <zero to three emojis for what is going on in the scene>]]
 Scene emoji ideas: 🌶️ spicy or flirty, 🔥 heated, ⚔️ fight, 😢 sad, 🎉 celebration, 🍷 drinking, 🌧️ storm, 🤫 secret, 🗺️ plan or adventure, 💤 sleepy, 🍽️ food, 💔 heartbreak, 😂 jokes.
 The line is removed before anyone sees or hears the message.`;
+function gameInstructions(userName, every) {
+  return `Satisfaction challenges: when you require, request or demand that ${userName} do something to satisfy you (keep up with you, match your rhythm, hold on, follow your lead, build something up), you can turn that moment into a quick rhythm challenge by adding one hidden line at the very end of your text:
+[[GAME: tap|hold|swipe|trace|surge | difficulty 1-10 | speed 1-10 | what you want from them, a few words in your own voice]]
+tap = keep my beat. hold = hold on and let go when I say. swipe = follow my directions. trace = stay right with me. surge = build it up and keep it there.
+Set difficulty and speed to fit how demanding, intense and fast the moment is. Only when the scene genuinely calls for it, and no more than once every ${every} messages. You will be told how they did; react to it in character.`;
+}
 var MOOD_TAG_RE =
   /\[\[\s*MOOD\s*:\s*([^\]|\n]*?)\s*(?:\|\s*([^\]\n]*?))?\s*\]\]/gi;
 function extractMood(text) {
@@ -2618,6 +2624,25 @@ function stripHiddenTags(text) {
     .replace(/\[\[[^\]]*\]\]/g, ``)
     .replace(/\[\[[A-Z]+:[^\n]*$/g, ``)
     .trim();
+}
+// Is this contact modelled on a real person? (Imported from real chats, or
+// found to be a real person online.)
+function isRealPerson(c) {
+  if (!c) return !1;
+  if (typeof c.realPerson == `boolean`) return c.realPerson;
+  return !!(
+    c.imported &&
+    (c.importSources ?? []).some((s) =>
+      /SMS backup|Chat export|WhatsApp|Chat log|Email|Mailbox|Messenger|Instagram|Telegram|Snapchat|TikTok|Transcript|screenshot/i.test(
+        s,
+      ),
+    )
+  );
+}
+// Real people are only part of sexual roleplay and games when you have said
+// they agreed to it (adultConsent). Until then they are kept non-sexual.
+function keepsNonSexual(c) {
+  return isRealPerson(c) && c.adultConsent !== !0;
 }
 function buildSystemPrompt(e) {
   let t = e.history
@@ -2645,6 +2670,10 @@ function buildSystemPrompt(e) {
     r.push(
       `Nobody has spoken for a moment. Send a new text that keeps the scene going. You may address another participant by name.`,
     ),
+    e.mode === `continue` &&
+      r.push(
+        `You are double-texting. Your own previous text is the last message in the thread and nobody has answered it yet. Send one more text that follows on from it naturally (add a thought, push the scene forward, tease, or react to the silence). Never reply to your own message as if someone else sent it.`,
+      ),
     e.mode === `addressed` &&
       r.push(`The previous speaker addressed you. Reply to them in character.`),
     e.mode === `redirect` &&
@@ -2659,6 +2688,10 @@ function buildSystemPrompt(e) {
           e.regen?.seed ?? 0,
         ),
       );
+  keepsNonSexual(e.character) &&
+    r.push(
+      `${e.character.name} is modelled on a real person, so keep everything non-sexual: no sexual or explicit content involving ${e.character.name}. If the conversation heads that way, steer away in character.`,
+    );
   if (e.pinned?.length) {
     r.push(
       `Pinned memories from this conversation. Keep every one of them in mind and never contradict them:`,
@@ -2673,6 +2706,9 @@ function buildSystemPrompt(e) {
       `People in this chat besides you: ${i.map((e) => e.name).join(`, `)}.`,
     ),
     r.push(REMOVE_TAG_INSTRUCTIONS));
+  e.games &&
+    !keepsNonSexual(e.character) &&
+    r.push(gameInstructions(e.userName, e.gameEvery ?? 6));
   e.moodTags !== !1 && r.push(MOOD_TAG_INSTRUCTIONS);
   return r.join(`
 
@@ -2752,9 +2788,11 @@ function looksLikeRefusal(e) {
 var NUDGES = {
   spontaneous: `Continue in character. Send a new text message now.`,
   addressed: `They addressed you. Reply in character with your next text message.`,
+  continue: `(No reply yet. Send a follow-up text that carries on from your own last message. It is still your turn; do not answer your own message as if someone else wrote it.)`,
 };
 function addNudge(e, t) {
-  return (t !== `spontaneous` && t !== `addressed`) || e.at(-1)?.role === `user`
+  return (t !== `spontaneous` && t !== `addressed` && t !== `continue`) ||
+    e.at(-1)?.role === `user`
     ? e
     : [
         ...e,
@@ -3146,6 +3184,8 @@ async function generateReply(e) {
       pinned: e.pinned,
       direction: e.direction,
       moodTags: e.settings.moodTags,
+      games: e.settings.games !== !1,
+      gameEvery: { rare: 12, normal: 6, often: 3 }[e.settings.gameFrequency] ?? 6,
     }),
     messages = addNudge(
       buildHistoryMessages({
@@ -3536,6 +3576,11 @@ function defaultSettings() {
     imageProviders: mergeImageProviders(void 0),
     imageKeys: {},
     // Round 6
+    games: !0,
+    gameFrequency: `normal`,
+    gameDifficulty: 0,
+    gameSound: !0,
+    gameVibrate: !0,
     longPressMs: 450,
     vibrate: !0,
     preloadSwipes: !0,
@@ -4359,6 +4404,8 @@ function NewChat() {
   });
 }
 export {
+  isRealPerson,
+  keepsNonSexual,
   BLANK_CHARACTER,
   randomSeed,
   demoImage,

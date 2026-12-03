@@ -19,6 +19,9 @@ Live app: https://clebedzinski.github.io/character-messages/
   - `src/backup.js`: backup & restore of everything as one .zip
   - `src/appearance.js`: light / dark / black mode, text size, chat font, discreet mode
   - `src/haptics.js`, `src/notify.js`: vibration, message tones, quiet hours, notifications
+  - `src/texting.js`: texting realism (hidden reply tags for tap-backs, songs, places, GIFs, promises, left on read, unsend; bursts; typos)
+  - `src/gifs.js`: GIF search through GIPHY or Tenor
+  - `src/achievements.js`: milestones worked out from saved chats
   - `src/ui/`: screens and windows
 - `site/` is the built app that GitHub Pages publishes. Don't edit it by hand.
 

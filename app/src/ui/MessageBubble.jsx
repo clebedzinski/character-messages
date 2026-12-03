@@ -6,6 +6,7 @@ import { Floating, Confirm, PromptDialog, PointMenu } from './Floating.jsx'
 import { SensoryNote } from './SensoryNote.jsx'
 import { EmojiPicker } from './EmojiPicker.jsx'
 import { GAMES } from '../games/engine.js'
+import { SongCard, LocationCard, GifView, Sticker, GiftCard } from './Cards.jsx'
 
 const QUICK_REACTIONS = ['❤️', '😂', '😮', '😢', '😡', '👍', '🔥', '🌶️']
 
@@ -71,7 +72,10 @@ export function MessageBubble({ message, mine, speaker, showSpeaker, highlight, 
   const version = message.versions[message.versionIndex]
   const text = stripHiddenTags(version?.text ?? '')
   const isLast = message.versionIndex >= message.versions.length - 1
-  const canSwipe = !mine && message.sender === 'character'
+  const canSwipe = !mine && message.sender === 'character' && !message.unsent
+  const gif = message.gif ?? version?.gif
+  // Stickers, GIFs and gifts stand on their own, without a bubble behind them.
+  const bare = !text && !message.image && !message.forward && !message.replyTo && !version?.photo && (message.sticker || gif || message.gift)
 
   const [drag, setDrag] = useState(0)
   const [anim, setAnim] = useState('')
@@ -201,8 +205,13 @@ export function MessageBubble({ message, mine, speaker, showSpeaker, highlight, 
       data-mid={message.id}
     >
       {showSpeaker && speaker && <div className="speaker">{speaker}</div>}
+      {message.unsent ? (
+        <div className={`bubble unsent ${mine ? 'out' : 'in'}`} data-testid="unsent">
+          <p>🚫 {mine ? 'You' : speaker ?? 'They'} unsent a message</p>
+        </div>
+      ) : (
       <div
-        className={`bubble ${mine ? 'out' : 'in'} ${message.pinned ? 'is-pinned' : ''}`}
+        className={`bubble ${mine ? 'out' : 'in'} ${message.pinned ? 'is-pinned' : ''} ${bare ? 'bare' : ''}`}
         data-testid={mine ? 'bubble-out' : 'bubble-in'}
         style={{ transform, transition, opacity }}
         onPointerDown={onPointerDown}
@@ -243,7 +252,12 @@ export function MessageBubble({ message, mine, speaker, showSpeaker, highlight, 
         )}
         {message.image && <ViewableImage className="shot" src={message.image} name="photo" alt="" />}
         {version?.photo && <PhotoAttachment photo={version.photo} message={message} vi={message.versionIndex} speaker={speaker} />}
+        {message.gift && <GiftCard gift={message.gift} from={mine ? 'You' : speaker ?? 'They'} />}
+        {message.sticker && <Sticker value={message.sticker} />}
+        {gif && <GifView gif={gif} onResolve={version?.gif?.status === 'loading' ? () => app.resolveGif(message.id, message.versionIndex) : undefined} />}
         {text && <RichText text={text} highlight={highlight} />}
+        {version?.song && <SongCard song={version.song} mine={mine} />}
+        {version?.location && <LocationCard location={version.location} />}
         <div className="meta">
           {!mine && (
             <button
@@ -274,7 +288,13 @@ export function MessageBubble({ message, mine, speaker, showSpeaker, highlight, 
             {message.reaction}
           </button>
         )}
+        {mine && message.theirReactions && (
+          <span className="reaction their" data-testid="their-reaction">
+            {[...new Set(Object.values(message.theirReactions))].join('')}
+          </span>
+        )}
       </div>
+      )}
       {!mine && message.versions.length > 1 && (
         <div className="version-pill" data-testid="version-indicator">
           {message.versionIndex + 1}/{message.versions.length}

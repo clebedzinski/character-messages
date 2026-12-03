@@ -242,6 +242,21 @@ export function EditCharacter({ id }) {
           </span>
           <input type="checkbox" className="switch" checked={!!c.blocked} onChange={(e) => patch({ blocked: e.target.checked, textMe: e.target.checked ? false : c.textMe })} />
         </label>
+        <label className="field">
+          Typos when texting
+          <select value={c.typos ?? 'auto'} onChange={(e) => patch({ typos: e.target.value })} data-testid="char-typos">
+            <option value="auto">Automatic (fits who they are)</option>
+            <option value="never">Never</option>
+            <option value="sometimes">Sometimes</option>
+            <option value="often">Often</option>
+          </select>
+          <small className="hint">They slip now and then, and fix it with an *correction or a quiet edit.</small>
+        </label>
+        <label className="field">
+          Their birthday
+          <input type="date" value={c.birthday ?? ''} onChange={(e) => patch({ birthday: e.target.value })} data-testid="char-birthday" />
+          <small className="hint">On the day, they know it and you get a reminder.</small>
+        </label>
         <SoundPicker value={c.notifySound} onChange={(v) => patch({ notifySound: v })} allowDefault label="Their message sound" testId="char-sound" />
         <VibePicker value={c.notifyVibe} onChange={(v) => patch({ notifyVibe: v })} allowDefault label="Their vibration" />
         {(isRealPerson(c) || c.realPerson === false) && <ConsentChoice character={c} onChange={patch} />}

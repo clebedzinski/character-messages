@@ -129,6 +129,7 @@ export function SettingsScreen() {
             ['set-look', 'Look'],
             ['set-backup', 'Backup'],
             ['set-chat', 'Chat'],
+            ['set-texting', 'Texting'],
             ['set-games', 'Games'],
             ['set-keys', 'API keys'],
             ['models', 'Models'],
@@ -276,6 +277,43 @@ export function SettingsScreen() {
               <option value="always">Always on</option>
             </select>
           </label>
+        </Section>
+
+        <Section title="Texting" id="set-texting">
+          <Toggle
+            label="Texting extras"
+            hint="Tap-backs on your texts, songs they're listening to, where they are, GIFs, promises to text you later, leaving you on read when upset, and unsending."
+            checked={s.textingExtras !== false}
+            onChange={(v) => set({ textingExtras: v })}
+            testId="toggle-texting-extras"
+          />
+          <Toggle label="Replies in bursts" hint="Long replies arrive as a few quick texts, like a real person typing." checked={s.bursts !== false} onChange={(v) => set({ bursts: v })} />
+          <Toggle
+            label="Characters send GIFs"
+            hint="Uses your GIPHY or Tenor key (Images below). Without one they send a sticker instead."
+            checked={s.gifsFromCharacters !== false}
+            onChange={(v) => set({ gifsFromCharacters: v })}
+          />
+          <Toggle
+            label="Reply suggestions"
+            hint="Three ideas for what to say next (sweet, funny, bold) above the message bar. Uses one small AI request per reply."
+            checked={s.replySuggestions !== false}
+            onChange={(v) => set({ replySuggestions: v })}
+            testId="toggle-suggestions"
+          />
+          <Toggle label="Online and last seen" hint="A green dot when they're around, and when they were last on." checked={s.showPresence !== false} onChange={(v) => set({ showPresence: v })} />
+          <Toggle
+            label="Daily moments"
+            hint="Once a day, someone you talk to texts first about their day."
+            checked={s.dailyMoments !== false}
+            onChange={(v) => set({ dailyMoments: v })}
+          />
+          <label className="field" data-keywords="birthday birth date celebrate anniversary">
+            Your birthday
+            <input type="date" value={s.userBirthday ?? ''} onChange={(e) => set({ userBirthday: e.target.value })} data-testid="user-birthday" />
+            <small className="hint">Up to three of your favorite characters text you on the day. Chat anniversaries (one month, 100 days, every year) are celebrated too.</small>
+          </label>
+          <p className="hint">Hold the send button to schedule a text. Type a few words and tap 🪄 to have it written in your voice.</p>
         </Section>
 
         <Section title="Satisfaction games" id="set-games">
@@ -572,6 +610,16 @@ export function SettingsScreen() {
               )
             })}
           </ul>
+          <h3 className="sub-head">GIFs</h3>
+          <p className="hint">Free keys from developers.giphy.com or Tenor (Google Cloud). Used for the GIFs tab and for GIFs characters send.</p>
+          <label className="field">
+            GIPHY key
+            <input type="password" value={s.imageKeys?.giphy ?? ''} onChange={(e) => set({ imageKeys: { ...s.imageKeys, giphy: e.target.value } })} data-testid="giphy-key" />
+          </label>
+          <label className="field">
+            Tenor key
+            <input type="password" value={s.imageKeys?.tenor ?? ''} onChange={(e) => set({ imageKeys: { ...s.imageKeys, tenor: e.target.value } })} />
+          </label>
         </Section>
 
         <Section title="Notifications" id="set-notify">

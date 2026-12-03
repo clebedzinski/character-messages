@@ -249,7 +249,7 @@ export function ChatScreen({ id, tab }) {
                             <span className="avatar-gap" />
                           ))}
                         <MessageBubble
-                          receipt={m.id === lastUserId && app.simulating(id) ? receiptFor(conv, m) : null}
+                          receipt={m.id === lastUserId && (app.simulating(id) || conv.seen) ? receiptFor(conv, m) : null}
                           message={m}
                           mine={m.sender === 'user'}
                           speaker={speaker?.name}
@@ -266,6 +266,9 @@ export function ChatScreen({ id, tab }) {
                 )
               })}
               {app.typing?.convId === id && <TypingRow conv={conv} members={members} typing={app.typing} group={members.length > 1} />}
+              {(conv.scheduled ?? []).map((item) => (
+                <ScheduledRow key={item.id} convId={id} item={item} />
+              ))}
               <div ref={endRef} />
             </div>
             {(away || newCount > 0) && (
@@ -282,7 +285,10 @@ export function ChatScreen({ id, tab }) {
               </button>
             </div>
           ) : (
-            <Composer conversationId={id} />
+            <>
+              {app.suggestions?.convId === id && <Suggestions convId={id} data={app.suggestions} />}
+              <Composer conversationId={id} />
+            </>
           )}
         </>
       )}
@@ -359,7 +365,14 @@ function StatusLine({ conv, members }) {
   const where = app.situationOf(conv.id, single.id)
   const a = sim && where === 'texting' ? app.availabilityOf(single.id) : null
   const until = a?.until ? ` until ${a.until.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : ''
-  const doing = a ? (a.state === 'asleep' ? `😴 asleep${until}` : a.state === 'free' ? '🟢 free' : `🕒 ${a.label}${until}`) : ''
+  const p = where === 'texting' && app.settings.showPresence !== false ? app.presenceOf(single.id) : null
+  const seen = p && !p.online && p.lastSeen ? `last seen ${lastSeenLabel(p.lastSeen)}` : ''
+  const doing = [
+    p?.online ? '🟢 Online' : seen,
+    a ? (a.state === 'asleep' ? `😴 asleep${until}` : a.state === 'free' ? (p?.online ? '' : '🟢 free') : `🕒 ${a.label}${until}`) : '',
+  ]
+    .filter(Boolean)
+    .join(' · ')
   return (
     <button
       type="button"
@@ -372,5 +385,84 @@ function StatusLine({ conv, members }) {
       {where === 'in_person' ? '🤝 together' : '💬 texting'}
       {doing ? ` · ${doing}` : ''}
     </button>
+  )
+}
+
+function lastSeenLabel(t) {
+  const d = new Date(t)
+  const time = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+  if (d.toDateString() === new Date().toDateString()) return time
+  const y = new Date()
+  y.setDate(y.getDate() - 1)
+  if (d.toDateString() === y.toDateString()) return `yesterday ${time}`
+  return d.toLocaleDateString([], { month: 'short', day: 'numeric' })
+}
+
+// Smart replies above the message bar; tap one to put it in the box.
+function Suggestions({ convId, data }) {
+  // Nothing while they load, so the chat doesn't jump around.
+  if (data.loading || !data.list?.length) return null
+  return (
+    <div className="suggestions" data-testid="suggestions">
+      {data.list.map((s) => (
+        <button
+          key={s.key}
+          type="button"
+          className="suggestion"
+          data-testid="suggestion"
+          title={s.text}
+          onClick={() => window.dispatchEvent(new CustomEvent('composer-fill', { detail: { convId, text: s.text } }))}
+        >
+          <span>{s.icon}</span> {s.text}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+// A text waiting to go out at its scheduled time.
+function ScheduledRow({ convId, item }) {
+  const app = useApp()
+  const [editing, setEditing] = useState(false)
+  const [value, setValue] = useState(item.text)
+  const when = new Date(item.at).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })
+  return (
+    <div className="msg-row mine scheduled-row" data-testid="scheduled">
+      <div className="bubble-wrap mine">
+        <div className="bubble out scheduled">
+          {editing ? (
+            <textarea className="float-input" value={value} rows={3} onChange={(e) => setValue(e.target.value)} autoFocus />
+          ) : (
+            <p>{item.text}</p>
+          )}
+        </div>
+        <div className="scheduled-meta">
+          <span>🕒 {when}</span>
+          {editing ? (
+            <button
+              type="button"
+              onClick={() => {
+                setEditing(false)
+                if (value.trim()) app.editScheduled(convId, item.id, { text: value.trim() })
+              }}
+            >
+              Save
+            </button>
+          ) : (
+            <>
+              <button type="button" data-testid="scheduled-send-now" onClick={() => app.sendScheduledNow(convId, item.id)}>
+                Send now
+              </button>
+              <button type="button" onClick={() => setEditing(true)}>
+                Edit
+              </button>
+              <button type="button" className="danger-text" data-testid="scheduled-delete" onClick={() => app.cancelScheduled(convId, item.id)}>
+                Delete
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+    </div>
   )
 }

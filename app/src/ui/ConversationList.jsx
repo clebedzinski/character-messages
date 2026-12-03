@@ -89,7 +89,6 @@ export function ConversationList() {
               ['Contacts', () => app.go({ name: 'contacts' })],
               [`Archived${archivedCount ? ` (${archivedCount})` : ''}`, () => setShowArchived(true)],
               ['📰 Feed', () => app.go({ name: 'feed' }), 'menu-feed'],
-              ['🖼 Photos', () => app.go({ name: 'gallery' }), 'menu-gallery'],
               ['🏆 Achievements', () => app.go({ name: 'achievements' }), 'open-achievements'],
               ['Settings', () => app.go({ name: 'settings' }), 'open-settings'],
             ].map(([label, run, testId]) => (

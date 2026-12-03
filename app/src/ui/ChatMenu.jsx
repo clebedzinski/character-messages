@@ -101,12 +101,6 @@ export function ChatMenu({ conversation, members, messages }) {
             {item('🔊', 'Automatically read aloud', () => app.updateSettings({ ttsEnabled: !app.settings.ttsEnabled }), {
               state: app.settings.ttsEnabled,
             })}
-            {members.length === 1 && item('🎧', 'Hands-free', app.toggleVoiceSession, { state: !!app.voiceSession, testId: 'menu-handsfree' })}
-            {(app.settings.ambience ?? 'menu') !== 'off' &&
-              item('🌧️', 'Ambient sound', () => app.patchConversation(convId, { ambience: !(conversation.ambience ?? app.settings.ambience === 'auto') }), {
-                state: !!(conversation.ambience ?? app.settings.ambience === 'auto'),
-                testId: 'menu-ambience',
-              })}
             {item('📱', 'Simulated texting', () => app.setSimulatedTexting(!app.settings.simulatedTexting), {
               state: !!app.settings.simulatedTexting,
               testId: 'menu-simulated',

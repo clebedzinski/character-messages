@@ -433,17 +433,15 @@ function dataUrlParts(dataUrl) {
   const m = /^data:(.*?);base64,(.*)$/.exec(dataUrl)
   return m ? { mime: m[1], data: m[2] } : null
 }
-// Every reference function takes one picture or a list (a character's locked look).
-const refList = (ref) => (Array.isArray(ref) ? ref : [ref]).filter(Boolean)
 async function geminiWithReference(prompt, ref, key) {
-  const parts = refList(ref).map(dataUrlParts).filter(Boolean)
-  if (!parts.length) throw new Error('bad reference')
+  const parts = dataUrlParts(ref)
+  if (!parts) throw new Error('bad reference')
   for (const withAspect of [true, false]) {
     const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-image:generateContent', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
       body: JSON.stringify({
-        contents: [{ parts: [...parts.map((p) => ({ inline_data: { mime_type: p.mime, data: p.data } })), { text: prompt }] }],
+        contents: [{ parts: [{ inline_data: { mime_type: parts.mime, data: parts.data } }, { text: prompt }] }],
         generationConfig: { responseModalities: ['IMAGE', 'TEXT'], ...(withAspect ? { imageConfig: { aspectRatio: shape.aspect } } : {}) },
       }),
       signal: AbortSignal.timeout(TIMEOUT),
@@ -458,15 +456,12 @@ async function geminiWithReference(prompt, ref, key) {
   throw new Error('gemini failed')
 }
 async function openaiWithReference(prompt, ref, key) {
+  const blob = await (await fetch(ref)).blob()
   const form = new FormData()
   form.set('model', 'gpt-image-1')
   form.set('prompt', prompt)
   form.set('size', shape.openai)
-  let n = 0
-  for (const r of refList(ref)) {
-    const blob = await (await fetch(r)).blob()
-    form.append('image[]', new File([blob], `reference-${++n}.png`, { type: blob.type || 'image/png' }))
-  }
+  form.append('image[]', new File([blob], 'reference.png', { type: blob.type || 'image/png' }))
   const res = await fetch('https://api.openai.com/v1/images/edits', {
     method: 'POST',
     headers: { Authorization: `Bearer ${key}` },
@@ -476,13 +471,11 @@ async function openaiWithReference(prompt, ref, key) {
   return readResponse(res)
 }
 async function falWithReference(prompt, ref, key) {
-  const refs = refList(ref)
-  const multi = refs.length > 1
   return readResponse(
-    await fetch(multi ? 'https://fal.run/fal-ai/flux-pro/kontext/max/multi' : 'https://fal.run/fal-ai/flux-pro/kontext', {
+    await fetch('https://fal.run/fal-ai/flux-pro/kontext', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Key ${key}` },
-      body: JSON.stringify({ prompt, ...(multi ? { image_urls: refs } : { image_url: refs[0] }), aspect_ratio: shape.aspect, safety_tolerance: '6' }),
+      body: JSON.stringify({ prompt, image_url: ref, aspect_ratio: shape.aspect, safety_tolerance: '6' }),
       signal: AbortSignal.timeout(120000),
     }),
   )
@@ -491,7 +484,7 @@ async function replicateWithReference(prompt, ref, key) {
   const res = await postJson(
     'https://api.replicate.com/v1/models/black-forest-labs/flux-kontext-pro/predictions',
     key,
-    { input: { prompt, input_image: refList(ref)[0], aspect_ratio: shape.aspect, output_format: 'png', safety_tolerance: 6 } },
+    { input: { prompt, input_image: ref, aspect_ratio: shape.aspect, output_format: 'png', safety_tolerance: 6 } },
     { Prefer: 'wait=55' },
   )
   if (!res.ok) throw new Error(`replicate ${res.status}`)
@@ -509,11 +502,11 @@ const REFERENCE = { gemini: geminiWithReference, openai: openaiWithReference, fa
 
 // A photo a character texts: portrait-shaped, photorealistic, and when a
 // reference is given, the same person as in it.
-export async function makePhoto(settings, prompt, { reference, referencePrompt, shape: s = 'portrait', fallbackPrompt, raw = true } = {}) {
+export async function makePhoto(settings, prompt, { reference, referencePrompt, shape: s = 'portrait' } = {}) {
   proxyBase = settings.proxyBase?.trim() ?? ''
   shape = SHAPES[s] ?? SHAPES.portrait
   const errors = []
-  if (refList(reference ?? []).length) {
+  if (reference) {
     for (const id of Object.keys(REFERENCE)) {
       const key = keyFor(settings, id)
       const enabled = settings.imageProviders?.find((p) => p.id === id)?.enabled !== false
@@ -527,53 +520,6 @@ export async function makePhoto(settings, prompt, { reference, referencePrompt, 
       }
     }
   }
-  const r = await makeImage(settings, fallbackPrompt ?? prompt, 0, { raw, shape: s })
+  const r = await makeImage(settings, prompt, 0, { raw: true, shape: s })
   return { ...r, errors: [...errors, ...(r.errors ?? [])] }
-}
-
-// Can any enabled provider take reference pictures?
-export function canUseReference(settings) {
-  return Object.keys(REFERENCE).some((id) => keyFor(settings, id) && settings.imageProviders?.find((p) => p.id === id)?.enabled !== false)
-}
-
-// Edits a picture with a reference-capable provider only (no text-to-image
-// fallback): for blink frames and other edits that must keep the original.
-export async function editWithReference(settings, prompt, reference, s = 'square') {
-  proxyBase = settings.proxyBase?.trim() ?? ''
-  shape = SHAPES[s] ?? SHAPES.square
-  const errors = []
-  for (const id of Object.keys(REFERENCE)) {
-    const key = keyFor(settings, id)
-    if (!key || settings.imageProviders?.find((p) => p.id === id)?.enabled === false) continue
-    try {
-      const out = await REFERENCE[id](prompt, reference, key)
-      const blob = await toBlob(out)
-      return blob ?? out
-    } catch (err) {
-      errors.push(`${id}: ${err instanceof Error ? err.message : err}`)
-    }
-  }
-  throw new Error(errors.length ? errors.join(' · ') : 'No image service that can edit pictures')
-}
-
-// Shrinks a picture to a small JPEG data URL.
-export async function shrinkImage(src, max = 384, quality = 0.82) {
-  const url = src instanceof Blob ? URL.createObjectURL(src) : src
-  try {
-    const img = await new Promise((resolve, reject) => {
-      const i = new Image()
-      i.crossOrigin = 'anonymous'
-      i.onload = () => resolve(i)
-      i.onerror = reject
-      i.src = url
-    })
-    const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight))
-    const c = document.createElement('canvas')
-    c.width = Math.round(img.naturalWidth * k)
-    c.height = Math.round(img.naturalHeight * k)
-    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height)
-    return c.toDataURL('image/jpeg', quality)
-  } finally {
-    if (src instanceof Blob) URL.revokeObjectURL(url)
-  }
 }

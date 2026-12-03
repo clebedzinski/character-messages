@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { buzz } from '../haptics.js'
+import { VoiceNote } from './VoiceNote.jsx'
+import { DifferentShot } from './MediaWindows.jsx'
 import { useApp, SENSES } from '../store.js'
 import { messageText, ViewableImage, stripHiddenTags, EMOJIS, Avatar, conversationTitle } from '../main.js'
 import { Floating, Confirm, PromptDialog, PointMenu } from './Floating.jsx'
@@ -90,6 +92,8 @@ export function MessageBubble({ message, mine, speaker, showSpeaker, highlight, 
   const isLast = message.versionIndex >= message.versions.length - 1
   const canSwipe = !mine && message.sender === 'character' && !message.unsent
   const gif = message.gif ?? version?.gif
+  // A voice note shows a player instead of the words (they are a tap away).
+  const voice = mine ? (message.voiceNote ? { status: 'ready', ...message.voiceNote } : null) : version?.voice && version.voice.status !== 'failed' ? version.voice : null
   // Stickers, GIFs and gifts stand on their own, without a bubble behind them.
   const bare = !text && !message.image && !message.forward && !message.replyTo && !version?.photo && (message.sticker || gif || message.gift)
 
@@ -272,7 +276,16 @@ export function MessageBubble({ message, mine, speaker, showSpeaker, highlight, 
         {message.gift && <GiftCard gift={message.gift} from={mine ? 'You' : speaker ?? 'They'} />}
         {message.sticker && <Sticker value={message.sticker} />}
         {gif && <GifView gif={gif} onResolve={version?.gif?.status === 'loading' ? () => app.resolveGif(message.id, message.versionIndex) : undefined} />}
-        {text && <RichText text={text} highlight={highlight} />}
+        {voice && (
+          <VoiceNote
+            note={voice}
+            mine={mine}
+            voicemail={message.voicemail}
+            transcript={mine ? message.voiceNote?.transcript : text}
+            onNeed={() => app.renderVoiceNote(message.id, message.versionIndex)}
+          />
+        )}
+        {text && !voice && <RichText text={text} highlight={highlight} />}
         {version?.song && <SongCard song={version.song} mine={mine} />}
         {version?.location && <LocationCard location={version.location} />}
         <div className="meta">
@@ -374,6 +387,11 @@ export function MessageBubble({ message, mine, speaker, showSpeaker, highlight, 
             <button type="button" onClick={act(() => app.imagine(message.id))}>
               <span>🎨</span> Imagine
             </button>
+            {!mine && version?.photo?.status === 'sent' && (
+              <button type="button" onClick={act(() => setDialog({ kind: 'shot' }))} data-testid="menu-different-shot">
+                <span>📸</span> Ask for a different shot
+              </button>
+            )}
             <button type="button" onClick={act(() => setDialog({ kind: 'rewind' }))}>
               <span>⏪</span> Rewind to here
             </button>
@@ -471,6 +489,7 @@ export function MessageBubble({ message, mine, speaker, showSpeaker, highlight, 
         />
       )}
       {dialog?.kind === 'branch-name' && <BranchName message={message} onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'shot' && <DifferentShot message={message} onClose={() => setDialog(null)} />}
     </div>
   )
 }
@@ -615,9 +634,22 @@ function EditDialog({ message, text, onClose }) {
 
 function PhotoAttachment({ photo, message, vi, speaker }) {
   const app = useApp()
+  const [asking, setAsking] = useState(false)
   if (photo.status === 'sent') {
     const src = app.images.find((i) => i.id === photo.imageId)?.src
-    if (src) return <ViewableImage className="shot photo-shot" src={src} name={`${speaker ?? 'photo'}-photo`} alt={photo.brief} />
+    if (src)
+      return (
+        <>
+          <ViewableImage
+            className="shot photo-shot"
+            src={src}
+            name={`${speaker ?? 'photo'}-photo`}
+            alt={photo.brief}
+            actions={[{ label: '📸 Ask for a different shot', testId: 'image-different-shot', run: () => setAsking(true) }]}
+          />
+          {asking && <DifferentShot message={message} onClose={() => setAsking(false)} />}
+        </>
+      )
   }
   if (photo.status === 'failed')
     return (

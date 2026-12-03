@@ -141,29 +141,68 @@ export function speakableText(text, settings) {
   return t.replace(/[*_~`#]/g, '').replace(/\s+/g, ' ').trim()
 }
 
-function voiceDirection(character) {
-  if (!character) return 'Speak naturally, like a person sending a voice note.'
+function voiceDirection(character, tone) {
+  const how = tone ? ` Delivery: ${tone}.` : ''
+  if (!character) return `Speak naturally, like a person sending a voice note.${how}`
   const who = `${character.name}. ${character.description || ''}`.trim()
-  return `You are voicing ${who} Perform the line in character, with the emotion the words call for, like a real voice note. Do not read stage directions.`
+  return `You are voicing ${who} Perform the line in character, with the emotion the words call for, like a real voice note.${how} Do not read stage directions.`
 }
 
-async function elevenlabs(text, character, settings) {
+// How a line should sound, from its mood emoji and the *actions* around it.
+const TONES = [
+  [/whisper|murmur|under (?:my|her|his|their) breath|quietly/i, 'whispering, soft and close', 'whispers'],
+  [/laugh|giggl|snicker|chuckl|cackl|snort/i, 'laughing through the words', 'laughs'],
+  [/sob|cry|crying|tear|sniffl/i, 'tearful, voice wobbling', 'crying'],
+  [/sigh|exhaust|tired|yawn/i, 'tired, with a sigh', 'sighs'],
+  [/shout|yell|scream/i, 'loud, almost shouting', 'shouting'],
+  [/pant|breathless|out of breath|gasp/i, 'breathless', 'breathless'],
+  [/purr|sultry|husky|low voice/i, 'low and teasing', 'seductive'],
+]
+const MOOD_TONES = [
+  [/[😂🤣😆😹]/u, 'laughing, amused', 'laughs'],
+  [/[😡🤬😠😤🙄😒]/u, 'annoyed, clipped', 'annoyed'],
+  [/[😢😭🥺😔😞💔]/u, 'sad, close to tears', 'sad'],
+  [/[😍🥰😘💕💖❤🫶]/u, 'warm and affectionate', 'warmly'],
+  [/[😏😈🔥🥵💋]/u, 'flirty, low and teasing', 'flirtatiously'],
+  [/[😱😨😰😧]/u, 'scared, rushed', 'nervously'],
+  [/[🥳🎉🤩😁]/u, 'excited and bright', 'excited'],
+  [/[😴🥱😪]/u, 'sleepy and slow', 'sleepy'],
+  [/[😳]/u, 'flustered', 'nervously'],
+  [/[🤔🧐]/u, 'thoughtful', 'thoughtfully'],
+]
+export function toneOf(text, mood) {
+  const actions = [...String(text ?? '').matchAll(/\*([^*]+)\*/g)].map((m) => m[1]).join(' ')
+  for (const [re, tone, tag] of TONES) if (re.test(actions)) return { tone, tag }
+  for (const [re, tone, tag] of MOOD_TONES) if (re.test(mood ?? '')) return { tone, tag }
+  const plain = String(text ?? '')
+  if (/!{2,}/.test(plain) || /\b(omg|yay|wooo*)\b/i.test(plain)) return { tone: 'excited and bright', tag: 'excited' }
+  if (/\.{3,}|…/.test(plain) && plain.length < 160) return { tone: 'hesitant, trailing off', tag: 'hesitant' }
+  return null
+}
+
+async function elevenlabs(text, character, settings, tone) {
   const voice = voiceFor(character, 'elevenlabs')
   const model = settings.voiceModels?.elevenlabs || DEFAULT_VOICE_MODELS.elevenlabs
+  // v3 voices act out audio tags like [whispers]; older ones get steadier or
+  // livelier settings instead.
+  const v3 = /v3/.test(model)
+  const lively = tone && /laugh|excit|shout|flirt|annoy|scared|nervous/.test(tone.tone)
+  const calm = tone && /whisper|sad|tired|sleepy|tearful|hesitant/.test(tone.tone)
+  const voice_settings = { stability: lively ? 0.3 : calm ? 0.55 : 0.4, similarity_boost: 0.8, style: lively ? 0.6 : calm ? 0.25 : 0.35 }
   const res = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${voice}?output_format=mp3_44100_128`, {
     method: 'POST',
     headers: { 'xi-api-key': keyFor('elevenlabs', settings), 'Content-Type': 'application/json', Accept: 'audio/mpeg' },
-    body: JSON.stringify({ text, model_id: model, voice_settings: { stability: 0.4, similarity_boost: 0.8, style: 0.35 } }),
+    body: JSON.stringify({ text: v3 && tone ? `[${tone.tag}] ${text}` : text, model_id: model, voice_settings: v3 ? { stability: 0.5, similarity_boost: 0.8 } : voice_settings }),
     signal: AbortSignal.timeout(45000),
   })
   if (!res.ok) throw new Error(`ElevenLabs ${res.status}: ${(await res.text().catch(() => '')).slice(0, 160)}`)
   return res.blob()
 }
 
-async function openai(text, character, settings) {
+async function openai(text, character, settings, tone) {
   const model = settings.voiceModels?.openai || DEFAULT_VOICE_MODELS.openai
   const body = { model, voice: voiceFor(character, 'openai'), input: text, response_format: 'mp3' }
-  if (!/^tts-1/.test(model)) body.instructions = voiceDirection(character)
+  if (!/^tts-1/.test(model)) body.instructions = voiceDirection(character, tone?.tone)
   const res = await fetch('https://api.openai.com/v1/audio/speech', {
     method: 'POST',
     headers: { Authorization: `Bearer ${keyFor('openai', settings)}`, 'Content-Type': 'application/json' },
@@ -194,13 +233,13 @@ function pcmToWav(bytes, rate = 24000) {
   return new Blob([header, bytes], { type: 'audio/wav' })
 }
 
-async function gemini(text, character, settings) {
+async function gemini(text, character, settings, tone) {
   const model = settings.voiceModels?.gemini || DEFAULT_VOICE_MODELS.gemini
   const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-goog-api-key': keyFor('gemini', settings) },
     body: JSON.stringify({
-      contents: [{ parts: [{ text: `${voiceDirection(character)}\n\nSay this:\n${text}` }] }],
+      contents: [{ parts: [{ text: `${voiceDirection(character, tone?.tone)}\n\n${tone ? `Say this, ${tone.tone}` : 'Say this'}:\n${text}` }] }],
       generationConfig: {
         responseModalities: ['AUDIO'],
         speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voiceFor(character, 'gemini') } } },
@@ -220,9 +259,9 @@ async function gemini(text, character, settings) {
   return pcmToWav(raw, rate)
 }
 
-async function pollinations(text, character) {
+async function pollinations(text, character, settings, tone) {
   const voice = voiceFor(character, 'pollinations')
-  const prompt = `Read the following text aloud exactly as written. Say nothing else:\n${text}`
+  const prompt = `Read the following text aloud exactly as written${tone ? `, ${tone.tone}` : ''}. Say nothing else:\n${text}`
   const res = await fetch(`https://text.pollinations.ai/${encodeURIComponent(prompt)}?model=openai-audio&voice=${voice}&private=true`, {
     signal: AbortSignal.timeout(45000),
   })
@@ -246,7 +285,8 @@ async function remember(id, blob) {
     const db = await getDb()
     await db.put('audio', { id, blob, at: Date.now() })
     if (Math.random() < 0.05) {
-      const all = await db.getAll('audio')
+      // Voice notes are kept; only the read-aloud cache is trimmed.
+      const all = (await db.getAll('audio')).filter((a) => !a.keep)
       if (all.length > 300) {
         all.sort((a, b) => a.at - b.at)
         for (const old of all.slice(0, all.length - 300)) await db.delete('audio', old.id)
@@ -258,8 +298,10 @@ async function remember(id, blob) {
 }
 
 // Renders text to an audio Blob, trying each engine in order.
-export async function synthesize(text, character, settings, onlyEngine) {
+// opts.tone (from toneOf) shapes the delivery when emotional voices are on.
+export async function synthesize(text, character, settings, onlyEngine, opts = {}) {
   proxyBase = settings.proxyBase?.trim() ?? ''
+  const tone = settings.voiceEmotion === false ? null : opts.tone ?? null
   const order = onlyEngine ? [onlyEngine] : engineOrder(settings).filter((e) => e !== 'browser')
   let lastError = null
   for (const engine of order) {
@@ -267,11 +309,11 @@ export async function synthesize(text, character, settings, onlyEngine) {
     if (!fn || !engineReady(engine, settings)) continue
     const voice = voiceFor(character, engine)
     const model = settings.voiceModels?.[engine] || DEFAULT_VOICE_MODELS[engine] || ''
-    const id = `${engine}:${model}:${voice}:${hash(text)}:${text.length}`
+    const id = `${engine}:${model}:${voice}:${hash(text)}:${text.length}${tone ? `:${tone.tag}` : ''}`
     const hit = await cached(id)
     if (hit) return { blob: hit, engine }
     try {
-      const blob = await fn(text, character, settings)
+      const blob = await fn(text, character, settings, tone)
       remember(id, blob)
       return { blob, engine }
     } catch (err) {
@@ -315,6 +357,16 @@ export function stopVoice() {
   current = null
 }
 
+export function setVoiceVolume(v) {
+  const p = getPlayer()
+  if (p) p.volume = Math.max(0, Math.min(1, v))
+}
+export function playBlob(blob, volume = 1) {
+  const p = getPlayer()
+  if (p) p.volume = volume
+  return play(blob)
+}
+
 function play(blob) {
   const p = getPlayer()
   if (!p) return Promise.resolve()
@@ -342,13 +394,13 @@ function play(blob) {
 // Speaks a message in the character's voice. Resolves when playback ends.
 // onError gets a short reason when every AI voice failed and the device voice
 // was used instead.
-export async function speak(text, character, settings, onError) {
+export async function speak(text, character, settings, onError, mood) {
   const spoken = speakableText(text, settings)
   if (!spoken) return
   const order = engineOrder(settings)
   if (order[0] !== 'browser') {
     try {
-      const { blob } = await synthesize(spoken, character, settings)
+      const { blob } = await synthesize(spoken, character, settings, undefined, { tone: toneOf(text, mood) })
       await play(blob)
       return
     } catch (err) {
@@ -384,4 +436,68 @@ export async function listEngineVoices(engine, settings) {
     }
   }
   return VOICES[engine] ?? []
+}
+
+// ---------- ElevenLabs extras ----------
+// Sound effects from a description ("rain on a tin roof"), for the Hear
+// sense and ambient sound. Cached like spoken lines.
+export function canMakeSounds(settings) {
+  return engineReady('elevenlabs', settings)
+}
+export async function soundEffect(settings, text, { seconds, loop = false } = {}) {
+  proxyBase = settings.proxyBase?.trim() ?? ''
+  const id = `sfx:${hash(text)}:${text.length}:${seconds ?? ''}:${loop ? 1 : 0}`
+  const hit = await cached(id)
+  if (hit) return hit
+  const body = { text: text.slice(0, 450), prompt_influence: 0.45, model_id: 'eleven_text_to_sound_v2', ...(seconds ? { duration_seconds: seconds } : {}), ...(loop ? { loop: true } : {}) }
+  const res = await fetch('https://api.elevenlabs.io/v1/sound-generation', {
+    method: 'POST',
+    headers: { 'xi-api-key': keyFor('elevenlabs', settings), 'Content-Type': 'application/json', Accept: 'audio/mpeg' },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(90000),
+  })
+  if (!res.ok) throw new Error(`ElevenLabs ${res.status}: ${(await res.text().catch(() => '')).slice(0, 160)}`)
+  const blob = await res.blob()
+  remember(id, blob)
+  return blob
+}
+
+// Design a voice from a description: three previews to pick from, then the
+// chosen one is saved to your ElevenLabs voices.
+export async function designVoices(settings, description, sample) {
+  proxyBase = settings.proxyBase?.trim() ?? ''
+  const headers = { 'xi-api-key': keyFor('elevenlabs', settings), 'Content-Type': 'application/json' }
+  const text = sample && sample.length >= 100 ? sample.slice(0, 1000) : undefined
+  let res = await fetch('https://api.elevenlabs.io/v1/text-to-voice/design', {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ voice_description: description, model_id: 'eleven_multilingual_ttv_v2', ...(text ? { text } : { auto_generate_text: true }) }),
+    signal: AbortSignal.timeout(120000),
+  })
+  if (res.status === 404 || res.status === 405)
+    res = await fetch('https://api.elevenlabs.io/v1/text-to-voice/create-previews', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ voice_description: description, ...(text ? { text } : { auto_generate_text: true }) }),
+      signal: AbortSignal.timeout(120000),
+    })
+  if (!res.ok) throw new Error(`ElevenLabs ${res.status}: ${(await res.text().catch(() => '')).slice(0, 200)}`)
+  const json = await res.json()
+  return (json.previews ?? []).map((p) => ({
+    id: p.generated_voice_id,
+    blob: new Blob([Uint8Array.from(atob(p.audio_base_64), (c) => c.charCodeAt(0))], { type: p.media_type || 'audio/mpeg' }),
+    seconds: p.duration_secs,
+  }))
+}
+export async function saveDesignedVoice(settings, name, description, generatedId) {
+  proxyBase = settings.proxyBase?.trim() ?? ''
+  const headers = { 'xi-api-key': keyFor('elevenlabs', settings), 'Content-Type': 'application/json' }
+  const body = JSON.stringify({ voice_name: name.slice(0, 60), voice_description: description, generated_voice_id: generatedId })
+  let res = await fetch('https://api.elevenlabs.io/v1/text-to-voice', { method: 'POST', headers, body, signal: AbortSignal.timeout(60000) })
+  if (res.status === 404 || res.status === 405)
+    res = await fetch('https://api.elevenlabs.io/v1/text-to-voice/create-voice-from-preview', { method: 'POST', headers, body, signal: AbortSignal.timeout(60000) })
+  if (!res.ok) throw new Error(`ElevenLabs ${res.status}: ${(await res.text().catch(() => '')).slice(0, 200)}`)
+  const json = await res.json()
+  if (!json.voice_id) throw new Error('ElevenLabs did not return a voice')
+  return json.voice_id
 }

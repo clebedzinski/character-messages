@@ -6,6 +6,7 @@ import { useApp } from '../store.js'
 import { Avatar, IconBack, ViewableImage, isRealPerson } from '../main.js'
 import { LABELS, bondLevel, bondUnlocks, DEFAULT_BOND } from '../life.js'
 import { Confirm } from './Floating.jsx'
+import { LookSection } from './MediaWindows.jsx'
 
 // Three thin arcs around a photo: closeness, trust and tension.
 export function BondRing({ bond, size = 48, children, onClick, testId, hidden }) {
@@ -259,9 +260,16 @@ export function ContactCard({ id }) {
           )}
         </section>
 
+        <LookSection c={c} first={first} sharedPhotos={shared.photos} />
+
         {(shared.photos.length > 0 || shared.songs.length > 0 || shared.places.length > 0) && (
           <section className="cc-section" data-testid="cc-shared">
             <h2>Shared with you</h2>
+            {shared.photos.length > 0 && (
+              <button type="button" className="text-action cc-all-photos" onClick={() => app.go({ name: 'gallery', id: c.id })} data-testid="cc-all-photos">
+                All photos of {first} ›
+              </button>
+            )}
             {shared.photos.length > 0 && (
               <div className="cc-photos">
                 {shared.photos.slice(0, 9).map((p) => (

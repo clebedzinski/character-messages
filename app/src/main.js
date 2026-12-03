@@ -2272,6 +2272,16 @@ function retryTemperature(base, attempt) {
   let t = base ?? 0.95;
   return attempt <= 1 ? t : Math.min(1.25, t + 0.06 * (attempt - 1));
 }
+// Models that just said "busy" or "too many requests" sit out for a little
+// while. This is kept in memory only, never saved to settings.
+var resting = new Map();
+function rest(m, ms) {
+  resting.set(modelKey(m), Date.now() + ms);
+}
+function isResting(m) {
+  let until = resting.get(modelKey(m));
+  return !!until && until > Date.now();
+}
 async function completeWithRetries(o) {
   let settings = o.settings;
   if (!hasUsableModel(settings))
@@ -2297,10 +2307,20 @@ async function completeWithRetries(o) {
         !authFailed.has(m.provider),
     );
     if (!usable.length) break;
-    let pool = usable.filter((m) => !refused.has(modelKey(m)));
+    let pool = usable.filter((m) => !refused.has(modelKey(m)) && !isResting(m));
     if (!pool.length) {
       refused.clear();
-      pool = usable;
+      pool = usable.filter((m) => !isResting(m));
+    }
+    if (!pool.length) {
+      // Everyone is busy or rate-limited: wait for the first one to be free.
+      let soonest = Math.min(...usable.map((m) => resting.get(modelKey(m)) ?? 0));
+      await new Promise((r) =>
+        setTimeout(r, Math.max(1000, Math.min(12e3, soonest - Date.now()))),
+      );
+      pool = [...usable].sort(
+        (a, b) => (resting.get(modelKey(a)) ?? 0) - (resting.get(modelKey(b)) ?? 0),
+      );
     }
     let model = pool[0];
     attempt += 1;
@@ -2344,9 +2364,14 @@ async function completeWithRetries(o) {
         attempt -= 1;
       } else if (isSkippableError(kind)) {
         let others = usable.filter((m) => m !== model).length;
-        if (kind === `not_found` || others > 0) {
+        if (kind === `not_found`) {
+          // Gone for good (retired or not on this key): uncheck it.
           model.enabled = !1;
           model.failed = !0;
+        } else if (others > 0) {
+          // Busy, rate-limited or a network hiccup: skip it for a while,
+          // but leave it checked.
+          rest(model, kind === `rate_limit` ? 60e3 : 20e3);
         } else {
           // Last model standing: wait it out instead of giving up.
           await new Promise((r) =>
@@ -2933,6 +2958,11 @@ function geminiText(e) {
     s = String(o?.blockReason ?? r?.finishReason ?? ``);
   if (/SAFETY|BLOCK|PROHIBITED|RECITATION/i.test(s))
     throw new ProviderError(`blocked`, `Gemini blocked the reply (${s})`);
+  if (s === `MAX_TOKENS`)
+    throw new ProviderError(
+      `thinking`,
+      `Gemini used its whole length limit thinking and wrote nothing`,
+    );
   return ``;
 }
 function chatText(e, t) {
@@ -2960,6 +2990,32 @@ function chatText(e, t) {
           .trim()
       : ``;
 }
+// Gemini 2.5 and later think before they answer, and the thinking counts
+// against maxOutputTokens: a 200-token reply limit can be spent entirely on
+// thinking, leaving an empty reply. Keep thinking short and leave room for it.
+function geminiVersion(id) {
+  let m = /gemini-(\d+(?:\.\d+)?)/.exec(id ?? ``);
+  return m ? parseFloat(m[1]) : 0;
+}
+function geminiGeneration(id, maxTokens, temperature, seed, plain) {
+  let v = geminiVersion(id),
+    special = /image|tts|audio|live|embed/.test(id),
+    g = {
+      maxOutputTokens: maxTokens,
+      ...(seed == null ? {} : { seed }),
+    };
+  // Gemini 3 and later work best at their default temperature.
+  if (v < 3 || special) g.temperature = temperature;
+  if (special || plain) return g;
+  if (v >= 3) {
+    g.thinkingConfig = { thinkingLevel: `low` };
+    g.maxOutputTokens = Math.max(4096, maxTokens + 3072);
+  } else if (v >= 2.5) {
+    g.thinkingConfig = { thinkingBudget: /pro/.test(id) ? 128 : 0 };
+    if (/pro/.test(id)) g.maxOutputTokens = maxTokens + 1024;
+  }
+  return g;
+}
 async function callModel(e, t, n) {
   let r = e.keys[t.provider]?.trim();
   if (!r) throw new ProviderError(`auth`, `Missing API key`);
@@ -2967,22 +3023,31 @@ async function callModel(e, t, n) {
   let i = e.proxyBase,
     a = clampTemperature(t.provider, n.temperature ?? 0.95),
     o = n.seed;
-  for (let e = 0; e < 2; e += 1)
+  let opts = { ...n };
+  for (let e = 0; e < 3; e += 1)
     try {
-      return await callModelOnce(t, n, r, i, a, o);
-    } catch (t) {
-      let n =
-        t instanceof ProviderError
-          ? t
+      return await callModelOnce(t, opts, r, i, a, o);
+    } catch (err) {
+      let x =
+        err instanceof ProviderError
+          ? err
           : new ProviderError(
               `network`,
-              t instanceof Error ? t.message : `network`,
+              err instanceof Error ? err.message : `network`,
             );
-      if (e === 0 && n.status === 400 && (o != null || a > 1)) {
+      if (e < 2 && x.status === 400 && /thinking/i.test(x.message) && !opts.plain) {
+        opts = { ...opts, plain: !0 };
+        continue;
+      }
+      if (e < 2 && x.kind === `thinking`) {
+        opts = { ...opts, maxTokens: (opts.maxTokens ?? 400) * 4 + 6000 };
+        continue;
+      }
+      if (e < 2 && x.status === 400 && (o != null || a > 1)) {
         (o = void 0), (a = Math.min(1, a));
         continue;
       }
-      throw n;
+      throw x;
     }
   throw new ProviderError(`other`, `Empty response`);
 }
@@ -3008,15 +3073,7 @@ async function callModelOnce(e, t, n, r, i, a) {
               ],
             },
             contents: toGeminiContents(t.messages),
-            generationConfig: {
-              maxOutputTokens: t.maxTokens,
-              temperature: i,
-              ...(a == null
-                ? {}
-                : {
-                    seed: a,
-                  }),
-            },
+            generationConfig: geminiGeneration(e.id, t.maxTokens, i, a, t.plain),
           }),
         },
       ),
@@ -3352,7 +3409,7 @@ async function runConnectionTest(e) {
     );
   } catch (e) {
     let i = e instanceof ProviderError ? e.kind : `network`;
-    isSkippableError(i) &&
+    i === `not_found` &&
       (t[n] = {
         ...r,
         failed: !0,
@@ -3595,7 +3652,7 @@ function parseRoute(hash) {
       name: `edit`,
       id: id ? decodeURIComponent(id) : void 0,
     };
-  if ([`new`, `contacts`, `settings`, `import`, `search`, `achievements`, `feed`].includes(head))
+  if ([`new`, `contacts`, `settings`, `import`, `search`, `achievements`, `feed`, `diagnostics`].includes(head))
     return {
       name: head,
     };
@@ -3618,6 +3675,7 @@ function routeHash(r) {
     case `search`:
     case `achievements`:
     case `feed`:
+    case `diagnostics`:
       return `#/${r.name}`;
     default:
       return `#/list`;
@@ -3701,7 +3759,15 @@ function loadSettings() {
         ...e.keyStatus,
         ...n.keyStatus,
       },
-      models: mergeModels(n.models),
+      // Older versions unchecked a model for good after any hiccup (busy, rate
+      // limit, network). Give those models back once; ones that really are
+      // gone get unchecked again on their first "not found".
+      models: n.modelsHealedV1
+        ? mergeModels(n.models)
+        : mergeModels(n.models).map((m) =>
+            m.failed ? { ...m, enabled: !0, failed: !1 } : m,
+          ),
+      modelsHealedV1: !0,
       displayName: n.displayName?.trim() || `You`,
       autoRemoveCharacters: n.autoRemoveCharacters !== !1,
       imagesPerRequest: Math.min(

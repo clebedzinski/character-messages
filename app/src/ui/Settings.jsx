@@ -146,6 +146,15 @@ export function SettingsScreen() {
           ))}
         </div>
 
+        <button type="button" className="diag-link" onClick={() => app.go({ name: 'diagnostics' })} data-testid="open-diagnostics">
+          <span>🩺</span>
+          <span>
+            <b>Diagnostics</b>
+            <small>Not getting replies? See what the app sends, what comes back, and run checks.</small>
+          </span>
+          <span aria-hidden="true">›</span>
+        </button>
+
         <Section title="You" id="set-you">
           <label className="field" data-keywords="me profile display persona">
             Your name
@@ -718,8 +727,12 @@ export function SettingsScreen() {
         <Section title="Advanced">
           <label className="field">
             Optional proxy prefix
-            <input value={s.proxyBase} placeholder="Leave blank" onChange={(e) => set({ proxyBase: e.target.value })} />
+            <input value={s.proxyBase} placeholder="Leave blank" onChange={(e) => set({ proxyBase: e.target.value })} data-testid="proxy-base" />
+            <small className="hint">Most people leave this empty. Every AI request goes to this address first, so a wrong one stops all replies. The SIC relay can't be used here.</small>
           </label>
+          <button type="button" className="key-panel-btn" onClick={() => app.go({ name: 'diagnostics' })}>
+            🩺 Diagnostics
+          </button>
         </Section>
       </div>
     </div>

@@ -39,6 +39,7 @@ import {
   clip,
   ProviderError,
 } from './main.js'
+import { diag } from './diagnostics.js'
 import { speak, stopVoice, unlockAudio } from './voice.js'
 import { makeImage, makePhoto, imageRecordSrc } from './images.js'
 import { guessMood } from './mood.js'
@@ -1121,9 +1122,11 @@ Each note under 15 words. Only new information that is not already kept. "outdat
           onModels,
         })
       } catch (err) {
+        diag('error', `No reply from ${character.name}`, { kind: err?.kind, status: err?.status, error: String(err?.message ?? err), mode: opts.mode })
         if (live()) fail(err)
         return null
       }
+      diag('ok', `${character.name} replied`, { model: result.modelId, attempts: result.attempts, mode: opts.mode, chars: result.text?.length })
       if (!live()) return null
       const final = await finalizeReply(convId, result.text)
       const texting = situationOf(convId, characterId) === 'texting'
@@ -1195,10 +1198,38 @@ Each note under 15 words. Only new information that is not already kept. "outdat
       await speakIfOn(convId, characterId, final.text)
       if (currentChatId() === convId) suggestReplies(convId)
       return created
+    } catch (err) {
+      // The AI answered but something after that broke: say so instead of going quiet.
+      diag('error', `Reply from ${character.name} broke after the AI answered`, { error: String(err?.message ?? err), stack: String(err?.stack ?? '').slice(0, 1500) })
+      if (live()) fail(`${character.name}'s reply couldn't be shown: ${err?.message ?? err}. Details in Settings → Diagnostics.`)
+      return created
     } finally {
       setTyping((t) => (t?.convId === convId ? null : t))
       if (live() && !opts.noBanter) scheduleBanter(convId)
     }
+  }
+
+  // Diagnostics: build the real prompt for a chat and ask for a reply, without saving anything.
+  async function dryRunReply(convId) {
+    const conv = findConversation(convId)
+    const characterId = conv?.characterIds.find((id) => !findCharacter(id)?.blocked)
+    const character = findCharacter(characterId)
+    if (!character) throw new Error('That chat has nobody who can reply.')
+    const ctx = promptContext(convId, characterId)
+    const t0 = Date.now()
+    let attempts = 0
+    const result = await generateReply({
+      settings: settingsRef.current,
+      character,
+      characters: charactersRef.current,
+      userName: userNameFor(convId),
+      history: recentHistory(convId),
+      mode: 'reply',
+      ...ctx,
+      onAttempt: (n) => (attempts = n),
+      onModels: () => {},
+    })
+    return { name: character.name, text: result.text, modelId: result.modelId, attempts: result.attempts ?? attempts, ms: Date.now() - t0 }
   }
 
   // A slip of the thumb, then the fix: an "*word" text or a quiet edit.
@@ -2863,6 +2894,7 @@ Each note under 15 words. Only new information that is not already kept. "outdat
     setNotice,
     setFocus,
     updateSettings: (patch) => commitSettings({ ...settingsRef.current, ...patch }),
+    dryRunReply,
     send,
     continueChat,
     regenerate,

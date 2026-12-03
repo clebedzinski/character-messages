@@ -25,8 +25,19 @@ Live app: https://clebedzinski.github.io/character-messages/
   - `src/life.js`: characters' lives and the story around them (relationship meter and labels, characters who change, personas in prompts, scene cards, narrator, "Previously on…", chapters, scenarios, dates, story map, games in a chat)
   - `src/social.js`: 24-hour stories and the social feed
   - `src/chatgames.js`: rules and computer players for truth or dare, 20 questions, trivia, tic-tac-toe and chess
+  - `src/diagnostics.js`: the request/error log behind Settings → Diagnostics (keys are never logged)
   - `src/ui/`: screens and windows
 - `site/` is the built app that GitHub Pages publishes. Don't edit it by hand.
+
+## When replies stop
+
+Open **Settings → Diagnostics** (or tap an error message, then **Diagnostics ›**).
+
+- **Run checks** tests each key, lists which checked models the key actually offers, tries the proxy prefix, asks a few models for a test reply, and builds a real reply from one of your chats without saving it.
+- The **log** shows every AI request: model, status, time, tokens (including thinking tokens), and a plain-words hint when something fails.
+- **Copy report** gives a text with no API keys in it, ready to paste into a conversation with Claude.
+
+The proxy prefix (Settings → Advanced) should normally be empty. The SIC relay only answers the SIC app, so this app can't use it as a prefix.
 
 ## Build
 

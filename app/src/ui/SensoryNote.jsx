@@ -5,7 +5,6 @@ import { useEffect, useRef, useState } from 'react'
 import { buzz } from '../haptics.js'
 import { useApp, SENSES, normalizeNote, signed } from '../store.js'
 import { PointMenu } from './Floating.jsx'
-import { playSoundOf, stopSound } from '../ambience.js'
 
 async function copy(text) {
   try {
@@ -30,30 +29,6 @@ export function SensoryNote({ message, note: raw, index }) {
   const [menu, setMenu] = useState(null)
   const [drag, setDrag] = useState(0)
   const [open, setOpen] = useState(null)
-  const [sound, setSound] = useState(null) // 'loading' | 'playing'
-  const soundRun = useRef(0)
-  useEffect(() => () => soundRun.current && stopSound(), [])
-  async function hear() {
-    if (sound) {
-      soundRun.current = 0
-      stopSound()
-      return setSound(null)
-    }
-    const run = (soundRun.current = Date.now())
-    setSound('loading')
-    try {
-      const p = playSoundOf(version?.text ?? '', app.settings)
-      window.setTimeout(() => soundRun.current === run && setSound('playing'), 300)
-      await p
-    } catch (e) {
-      if (soundRun.current === run) app.showToast(`Couldn't make that sound: ${e.message ?? e}`)
-    } finally {
-      if (soundRun.current === run) {
-        soundRun.current = 0
-        setSound(null)
-      }
-    }
-  }
   const g = useRef({ id: null, x: 0, y: 0, dx: 0, dy: 0, timer: 0, long: false, swiping: false, type: '' })
   useEffect(() => () => window.clearTimeout(g.current.timer), [])
 
@@ -84,11 +59,6 @@ export function SensoryNote({ message, note: raw, index }) {
           )}
         </span>
         <span className="sensory-tools">
-          {note.sense === 'hear' && version?.text && (
-            <button type="button" className={`sense-play ${sound ?? ''}`} aria-label={sound ? 'Stop sound' : 'Hear it for real'} title="Hear it for real" onClick={hear} data-testid="sense-play">
-              {sound === 'loading' ? '…' : sound ? '■' : '▶'}
-            </button>
-          )}
           {note.versions.length > 1 && (
             <span className="sensory-count" data-testid="sensory-version">
               {note.versionIndex + 1}/{note.versions.length}

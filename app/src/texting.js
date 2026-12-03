@@ -14,7 +14,7 @@ function take(text, name) {
 
 export function extractTextingTags(raw) {
   let text = String(raw ?? '')
-  let react, song, location, gif, later, seen, unsend, voice, call
+  let react, song, location, gif, later, seen, unsend
   ;[text, react] = take(text, 'REACT')
   ;[text, song] = take(text, 'SONG')
   ;[text, location] = take(text, 'LOCATION')
@@ -22,11 +22,7 @@ export function extractTextingTags(raw) {
   ;[text, later] = take(text, 'LATER')
   ;[text, seen] = take(text, '(?:SEEN|LEAVE_ON_READ)')
   ;[text, unsend] = take(text, 'UNSEND')
-  ;[text, voice] = take(text, '(?:VOICE|VOICE_NOTE)')
-  ;[text, call] = take(text, '(?:CALL|PHONE_CALL)')
   const out = { text }
-  if (voice) out.voice = true
-  if (call) out.call = true
   if (typeof react === 'string') {
     const e = react.match(/\p{Extended_Pictographic}(?:️|‍\p{Extended_Pictographic})*/u)?.[0]
     if (e) out.react = e
@@ -167,7 +163,7 @@ export function makeTypo(text, seed = Date.now()) {
 }
 
 // ---------- instructions for the model ----------
-export function textingInstructions({ userName, bursts = true, gifs = true, voiceNotes = 'sometimes', calls = true }) {
+export function textingInstructions({ userName, bursts = true, gifs = true }) {
   return [
     `Texting extras (all optional, use them like a real person would, not every message):`,
     bursts ? `- You may send a few short texts in a row instead of one long one: separate them with a blank line.` : '',
@@ -178,10 +174,6 @@ export function textingInstructions({ userName, bursts = true, gifs = true, voic
     `- Promise to text later and mean it: [[LATER: time like 8pm or "in 2 hours" | what you will text about]]. You will be reminded when it is time.`,
     `- If ${userName} genuinely hurt or angered you, you may leave them on read: reply with only [[SEEN: minutes]] and no text, or answer with one cold word.`,
     `- Rarely, at a dramatic moment, send something and regret it: add [[UNSEND]] and it disappears a few seconds after they see it.`,
-    voiceNotes !== 'off'
-      ? `- ${voiceNotes === 'often' ? 'Often' : 'Now and then'}, send a voice note instead of typing (telling a story, big feelings, laughing too hard to type, hands busy): start with [[VOICE]] and write exactly the words you say out loud, no *actions*.`
-      : '',
-    calls ? `- If you would rather talk than type right now (big news, you miss their voice, something urgent), add [[CALL]] and you will phone ${userName}. Rarely, and never twice in a row.` : '',
     `These tags are hidden from everyone and handled automatically.`,
   ]
     .filter(Boolean)

@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useApp } from '../store.js'
 import { Avatar, IconBack, BLANK_CHARACTER, listVoices, imagePrompt, fileToDataUrl, isRealPerson } from '../main.js'
-import { VOICE_ENGINES, activeEngine, listEngineVoices, voiceFor, speak, canMakeSounds } from '../voice.js'
-import { VoiceDesigner } from './MediaWindows.jsx'
+import { VOICE_ENGINES, activeEngine, listEngineVoices, voiceFor, speak } from '../voice.js'
 import { Confirm } from './Floating.jsx'
 import { ConsentChoice } from './ConsentChoice.jsx'
 import { PhotoPicker } from './PhotoPicker.jsx'
@@ -22,7 +21,6 @@ export function EditCharacter({ id }) {
   const [previewing, setPreviewing] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [picker, setPicker] = useState(false)
-  const [designing, setDesigning] = useState(false)
   const patch = (p) => setC((x) => ({ ...x, ...p }))
 
   useEffect(() => {
@@ -177,21 +175,6 @@ export function EditCharacter({ id }) {
         >
           {previewing ? 'Speaking…' : '🔊 Preview voice'}
         </button>
-        {engine === 'elevenlabs' && canMakeSounds(app.settings) && !isRealPerson(c) && (
-          <button type="button" className="key-panel-btn" onClick={() => setDesigning(true)} data-testid="design-voice">
-            ✨ Design a voice from a description
-          </button>
-        )}
-        {designing && (
-          <VoiceDesigner
-            c={c}
-            onClose={() => setDesigning(false)}
-            onSaved={(v) => {
-              setAiVoices((list) => [{ id: v.id, name: v.name, g: 'any' }, ...list.filter((x) => x.id !== v.id)])
-              patch({ aiVoices: { ...(c.aiVoices ?? {}), elevenlabs: v.id } })
-            }}
-          />
-        )}
         <details className="fold">
           <summary>Device voice (fallback)</summary>
           <label className="field">

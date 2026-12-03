@@ -174,39 +174,3 @@ export async function transcribeFile(settings, file, onStatus) {
   if (openaiKey(settings)) return toSource(file.name, await openaiDiarize(settings, file, onStatus), file.name)
   throw new Error('Transcribing needs a Gemini or OpenAI key (Settings → API keys).')
 }
-
-// A short voice clip (a voice note, a turn in a call) as plain text.
-export async function transcribeClip(settings, blob) {
-  const mime = (blob.type || 'audio/webm').split(';')[0]
-  if (geminiKey(settings)) {
-    const res = await fetch(`${GEMINI}/v1beta/models/${encodeURIComponent(geminiModel(settings))}:generateContent`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': geminiKey(settings) },
-      body: JSON.stringify({
-        contents: [{ parts: [{ inline_data: { mime_type: mime, data: toBase64(await blob.arrayBuffer()) } }, { text: 'Transcribe exactly what is said in this clip. Reply with the words only. If nothing is said, reply with nothing.' }] }],
-        generationConfig: { temperature: 0 },
-      }),
-      signal: AbortSignal.timeout(60000),
-    })
-    if (res.ok) {
-      const json = await res.json()
-      return (json.candidates?.[0]?.content?.parts ?? []).map((p) => p.text ?? '').join('').trim()
-    }
-    if (!openaiKey(settings)) throw new Error(`Gemini ${res.status}`)
-  }
-  if (openaiKey(settings)) {
-    const ext = /mp4|m4a|aac/.test(mime) ? 'm4a' : /ogg/.test(mime) ? 'ogg' : /wav/.test(mime) ? 'wav' : /mpeg|mp3/.test(mime) ? 'mp3' : 'webm'
-    const form = new FormData()
-    form.set('file', new File([blob], `clip.${ext}`, { type: mime }))
-    form.set('model', 'gpt-4o-mini-transcribe')
-    const res = await fetch('https://api.openai.com/v1/audio/transcriptions', {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${openaiKey(settings)}` },
-      body: form,
-      signal: AbortSignal.timeout(60000),
-    })
-    if (!res.ok) throw new Error(`OpenAI ${res.status}`)
-    return String((await res.json()).text ?? '').trim()
-  }
-  throw new Error('No transcription key')
-}

@@ -370,6 +370,79 @@ export function SettingsScreen() {
           <p className="hint">The narrator, scenarios, dates, games and the story map are in each chat's ⋮ menu.</p>
         </Section>
 
+        <Section title="Voice & calls" id="set-voice-calls">
+          <label className="field" data-keywords="voice note message audio">
+            Voice messages from characters
+            <select value={s.voiceNotes ?? 'sometimes'} onChange={(e) => set({ voiceNotes: e.target.value })} data-testid="set-voice-notes">
+              <option value="off">Never</option>
+              <option value="sometimes">Now and then</option>
+              <option value="often">Often</option>
+            </select>
+            <small className="hint">They talk instead of typing when it fits. Hold the mic button to send your own.</small>
+          </label>
+          <Toggle
+            label="Voices follow the mood"
+            hint="Whispering, laughing, annoyed or breathless, from the mood and *actions* of each message. Works best with OpenAI, Gemini or an ElevenLabs v3 voice."
+            checked={s.voiceEmotion !== false}
+            onChange={(v) => set({ voiceEmotion: v })}
+          />
+          <Toggle label="They can call you" hint="Now and then a character phones you. Miss it and they leave a voicemail." checked={s.incomingCalls !== false} onChange={(v) => set({ incomingCalls: v })} testId="toggle-incoming-calls" />
+          <label className="field" data-keywords="live realtime voice call interrupt openai gemini">
+            Live voice on calls
+            <select value={s.liveVoice ?? 'auto'} onChange={(e) => set({ liveVoice: e.target.value })} data-testid="set-live-voice">
+              <option value="auto">Automatic (OpenAI, then Gemini)</option>
+              <option value="openai">OpenAI Realtime</option>
+              <option value="gemini">Gemini Live</option>
+              <option value="off">Off (take turns)</option>
+            </select>
+            <small className="hint">Live voice hears you all the time and stops talking the moment you interrupt. It needs an OpenAI or Gemini key. Without one, calls take turns: you talk, then they answer in their AI voice.</small>
+          </label>
+          {(s.liveVoice ?? 'auto') !== 'off' && (
+            <>
+              <label className="field">
+                OpenAI live model
+                <input value={s.liveModels?.openai ?? ''} placeholder="gpt-realtime" onChange={(e) => set({ liveModels: { ...(s.liveModels ?? {}), openai: e.target.value } })} />
+              </label>
+              <label className="field">
+                Gemini live model
+                <input value={s.liveModels?.gemini ?? ''} placeholder="gemini-2.5-flash-native-audio-preview-09-2025" onChange={(e) => set({ liveModels: { ...(s.liveModels ?? {}), gemini: e.target.value } })} />
+              </label>
+            </>
+          )}
+          <Toggle label="Captions on calls" hint="What each of you says, written along the bottom of the call." checked={s.callCaptions !== false} onChange={(v) => set({ callCaptions: v })} />
+          <Toggle label="Silent ringtone" hint="Incoming calls only vibrate." checked={!!s.muteRingtone} onChange={(v) => set({ muteRingtone: v })} />
+          <Toggle
+            label="Living profile pictures"
+            hint="Photos in the chat header and on video calls gently breathe. With an image service that can edit pictures (Gemini, OpenAI, fal or Replicate), they blink too. Not for photos of real people."
+            checked={s.livingPhotos !== false}
+            onChange={(v) => set({ livingPhotos: v })}
+            testId="toggle-living"
+          />
+          <label className="field" data-keywords="ambient ambience background sound rain cafe scene">
+            Ambient sound
+            <select value={s.ambience ?? 'menu'} onChange={(e) => set({ ambience: e.target.value })} data-testid="set-ambience">
+              <option value="menu">When I turn it on in a chat</option>
+              <option value="auto">Always, when the chat has a scene</option>
+              <option value="off">Off</option>
+            </select>
+            <small className="hint">Rain, a busy café, waves, a crackling fire… matched to the scene you're in. Turn it on from a chat's ⋮ menu.</small>
+          </label>
+          {(s.ambience ?? 'menu') !== 'off' && (
+            <>
+              <label className="field">
+                Ambient volume · {s.ambienceVolume ?? 35}%
+                <input type="range" min="5" max="100" step="5" value={s.ambienceVolume ?? 35} onChange={(e) => set({ ambienceVolume: Number(e.target.value) })} data-testid="set-ambience-volume" />
+              </label>
+              <Toggle
+                label="Generated sounds"
+                hint="With an ElevenLabs key, ambient sounds and the ▶ on Hear notes are made by ElevenLabs. Off, or without a key, the built-in sounds are used."
+                checked={s.ambienceEngine !== 'builtin'}
+                onChange={(v) => set({ ambienceEngine: v ? 'auto' : 'builtin' })}
+              />
+            </>
+          )}
+        </Section>
+
         <Section title="Satisfaction games" id="set-games">
           <Toggle
             label="Satisfaction games"

@@ -40,7 +40,7 @@ import {
   ProviderError,
 } from './main.js'
 import { diag } from './diagnostics.js'
-import { speak, stopVoice, unlockAudio } from './voice.js'
+import { speak, stopVoice, unlockAudio, playBlob } from './voice.js'
 import { makeImage, makePhoto, imageRecordSrc } from './images.js'
 import { guessMood } from './mood.js'
 import { closeTopmost } from './backstack.js'
@@ -54,6 +54,8 @@ import { extractTextingTags, splitBurst, burstGap, typoRate, makeTypo, textingIn
 import { findGif } from './gifs.js'
 import { newlyUnlocked } from './achievements.js'
 import { useLife, extractStoryTags } from './life.js'
+import { useMedia } from './media.js'
+import { loadAudio } from './voicenotes.js'
 import { keepsNonSexual, isRealPerson, BUNDLED_AVATARS, bundledAvatarUrl } from './main.js'
 
 export const AppContext = createContext(null)
@@ -128,7 +130,7 @@ export function extractPhoto(text) {
 }
 
 // Character fields that only change in the background or on the contact card.
-const LIVE_FIELDS = ['stories', 'storyAt', 'growth', 'growthAt', 'growthHistory', 'grows', 'label', 'memory']
+const LIVE_FIELDS = ['stories', 'storyAt', 'growth', 'growthAt', 'growthHistory', 'grows', 'label', 'memory', 'blink', 'look']
 const PHOTO_STYLE =
   'Photorealistic, real photograph taken on a smartphone camera, natural lighting, true-to-life skin and materials, slight phone-camera grain, candid and believable. Not an illustration, painting, anime or 3D render. No text, captions or watermarks. Any person shown is an adult.'
 
@@ -163,6 +165,7 @@ export function AppProvider({ children }) {
   const toastRef = useRef(null)
   toastRef.current = toast
   const lifeRef = useRef(null)
+  const mediaRef = useRef(null)
   const [busy, setBusyState] = useState({})
   const [route, setRoute] = useState(() => parseRoute(window.location.hash))
   const [focus, setFocus] = useState(null)
@@ -391,6 +394,9 @@ export function AppProvider({ children }) {
     const v = m.versions?.[m.versionIndex ?? 0] ?? {}
     const text = stripHiddenTags(messageText(m))
     if (m.gift) return `${m.gift.emoji ?? '🎁'} ${m.gift.name}${m.gift.note ? `: ${m.gift.note}` : ''}`
+    if (m.voicemail) return '📞 Voicemail'
+    if (m.voiceNote || v.voice?.status === 'ready') return `🎤 Voice message${(m.voiceNote ?? v.voice)?.duration ? ` (${Math.round((m.voiceNote ?? v.voice).duration)}s)` : ''}`
+    if (m.call) return text.split('.')[0]
     if (text) return text
     if (m.sticker) return `${m.sticker} Sticker`
     if (m.gif || v.gif) return 'GIF'
@@ -412,18 +418,31 @@ export function AppProvider({ children }) {
       .filter((m) => m.pinned)
       .map((m) => `${m.sender === 'user' ? names(null) : names(m.characterId)}: ${clip(stripHiddenTags(messageText(m)), 320)}`)
   }
-  function promptContext(convId, characterId) {
+  function promptContext(convId, characterId, opts = {}) {
     const ids = memberIds(convId)
     const st = settingsRef.current
     const userName = userNameFor(convId)
     const extras = []
-    if (characterId && situationOf(convId, characterId) === 'texting' && st.textingExtras !== false)
-      extras.push(textingInstructions({ userName, bursts: st.bursts !== false, gifs: st.gifsFromCharacters !== false }))
+    if (!opts.call && characterId && situationOf(convId, characterId) === 'texting' && st.textingExtras !== false)
+      extras.push(
+        textingInstructions({
+          userName,
+          bursts: st.bursts !== false,
+          gifs: st.gifsFromCharacters !== false,
+          voiceNotes: st.voiceNotes ?? 'sometimes',
+          calls: st.incomingCalls !== false && ids.length === 1,
+        }),
+      )
     const c = characterId ? findCharacter(characterId) : null
     const today = localDay().slice(5)
     if (c?.birthday && c.birthday.slice(-5) === today) extras.push('Today is your birthday.')
     if (st.userBirthday && st.userBirthday.slice(-5) === today) extras.push(`Today is ${userName}'s birthday.`)
     extras.push(...(lifeRef.current?.promptExtras(convId, characterId) ?? []))
+    const edit = !opts.call && characterId ? mediaRef.current?.editPromptLine(convId, characterId) : null
+    if (edit) extras.push(edit)
+    const lastSaid = conversationMessages(convId).filter((m) => m.sender !== 'system').at(-1)
+    if (!opts.call && lastSaid?.sender === 'user' && lastSaid.image)
+      extras.push(`${userName} just sent you a photo. Look at it closely and react to specific details you notice (what they're wearing, the food, the view, the mess, the expression), the way a real person texting back would. Never describe it like a caption.`)
     return {
       autoRemove: st.autoRemoveCharacters !== false,
       participants: ids.map((id) => findCharacter(id)).filter(Boolean),
@@ -483,12 +502,15 @@ export function AppProvider({ children }) {
       later: tags.later,
       seen: tags.seen,
       unsend: tags.unsend,
+      voice: tags.voice && !!text,
+      call: tags.call,
       scene: story.scene,
     }
   }
   // Song, place and GIF cards that ride along with a version of a message.
   function cardsOf(final) {
     return {
+      ...(final.voice && settingsRef.current.voiceNotes !== 'off' ? { voice: { status: 'pending' } } : {}),
       ...(final.song ? { song: final.song } : {}),
       ...(final.location ? { location: final.location } : {}),
       ...(final.gif ? { gif: { ...final.gif, status: 'loading' } } : {}),
@@ -558,10 +580,16 @@ export function AppProvider({ children }) {
     const kind = real ? 'photo' : v.photo.kind
     const userName = userNameFor(m?.conversationId)
     await setPhoto(messageId, vi, { status: 'developing', error: undefined })
+    if (v.photo.editOf) return developEdit(messageId, vi, m, v, c)
     try {
       let reference = null
       let appearance = c.appearance ?? ''
-      if (kind === 'selfie') {
+      // A locked look: every selfie starts from the same reference pictures.
+      const look = !real && c.look?.refs?.length ? c.look : null
+      if (kind === 'selfie' && look) {
+        reference = look.refs
+        appearance = look.description || appearance
+      } else if (kind === 'selfie') {
         // Pictures found on the internet usually show real people, so they
         // guide the look through a description instead of copying the face.
         const pic = await profilePicture(c)
@@ -626,7 +654,7 @@ export function AppProvider({ children }) {
       const result = await makePhoto(settingsRef.current, prompt, {
         reference,
         referencePrompt: reference
-          ? `Create a new photo of the person in the reference picture: keep the same face, features, hair colour and skin tone, but render them as a real person in a real photograph, not a drawing. ${prompt}`
+          ? `Create a new photo of the person in the reference ${Array.isArray(reference) && reference.length > 1 ? 'pictures (all the same person)' : 'picture'}: keep the same face, features, hair colour and skin tone, but render them as a real person in a real photograph, not a drawing. ${prompt}`
           : undefined,
         shape: shapeName,
       })
@@ -638,6 +666,7 @@ export function AppProvider({ children }) {
         from: c.id,
         kind: 'photo',
         prompt,
+        shape: shapeName,
         blob: result.blob,
         dataUrl: result.blob ? undefined : result.url,
         createdAt: Date.now(),
@@ -646,6 +675,51 @@ export function AppProvider({ children }) {
       await (await getDb()).put('images', record)
       setImages([...imagesRef.current, { ...record, src: imageRecordSrc(record) }])
       await setPhoto(messageId, vi, { status: 'sent', imageId: record.id, kind })
+    } catch (err) {
+      await setPhoto(messageId, vi, { status: 'failed', error: err instanceof Error ? err.message.slice(0, 200) : 'failed' })
+    }
+  }
+
+  // "Same photo, but at night": a new version made from the original.
+  async function imageDataUrl(id) {
+    const rec = imagesRef.current.find((i) => i.id === id)
+    if (!rec) return null
+    try {
+      if (rec.blob) return await fileToDataUrl(rec.blob)
+      if (rec.dataUrl?.startsWith('data:')) return rec.dataUrl
+      return await fileToDataUrl(await (await fetch(rec.src ?? rec.dataUrl)).blob())
+    } catch {
+      return null
+    }
+  }
+  async function developEdit(messageId, vi, m, v, c) {
+    try {
+      const orig = imagesRef.current.find((i) => i.id === v.photo.editOf)
+      const ref = await imageDataUrl(v.photo.editOf)
+      const ask = v.photo.ask ?? v.photo.brief
+      const base = orig?.prompt ?? v.photo.brief
+      const result = await makePhoto(settingsRef.current, `${base} Changed: ${ask}.`, {
+        reference: ref,
+        referencePrompt: `Edit this photo: ${ask}. Keep the same people, place, camera angle and style and change only what that asks for. It must still look like a real photo taken on a smartphone. Any person shown is an adult.`,
+        shape: orig?.shape ?? 'portrait',
+      })
+      if (result.demo) throw new Error(`No image service answered. ${(result.errors ?? []).slice(-2).join(' · ')}`)
+      const record = {
+        id: makeId('img'),
+        conversationId: m.conversationId,
+        messageId,
+        from: c.id,
+        kind: 'photo',
+        prompt: `${base} Changed: ${ask}.`,
+        editOf: v.photo.editOf,
+        blob: result.blob,
+        dataUrl: result.blob ? undefined : result.url,
+        createdAt: Date.now(),
+        provider: `📷 ${c.name.split(' ')[0]} · ${result.provider}`,
+      }
+      await (await getDb()).put('images', record)
+      setImages([...imagesRef.current, { ...record, src: imageRecordSrc(record) }])
+      await setPhoto(messageId, vi, { status: 'sent', imageId: record.id })
     } catch (err) {
       await setPhoto(messageId, vi, { status: 'failed', error: err instanceof Error ? err.message.slice(0, 200) : 'failed' })
     }
@@ -1091,9 +1165,13 @@ Each note under 15 words. Only new information that is not already kept. "outdat
       setTyping({ convId, name, attempt, label: attempt > 1 ? `${attemptLabel(attempt)}…` : '' })
     }
   }
-  async function speakIfOn(convId, characterId, text) {
+  async function speakIfOn(convId, characterId, text, mood, voice) {
     if (!settingsRef.current.ttsEnabled || !memberIds(convId).includes(characterId)) return
-    await speak(text, findCharacter(characterId), settingsRef.current, (why) => showToast(`AI voice failed, used device voice. ${why}`, 4000))
+    if (voice?.status === 'ready') {
+      const blob = await loadAudio(voice.audioId)
+      if (blob) return playBlob(blob)
+    }
+    await speak(text, findCharacter(characterId), settingsRef.current, (why) => showToast(`AI voice failed, used device voice. ${why}`, 4000), mood)
   }
 
   async function generateFor(convId, characterId, opts) {
@@ -1128,7 +1206,7 @@ Each note under 15 words. Only new information that is not already kept. "outdat
       }
       diag('ok', `${character.name} replied`, { model: result.modelId, attempts: result.attempts, mode: opts.mode, chars: result.text?.length })
       if (!live()) return null
-      const final = await finalizeReply(convId, result.text)
+      const final = mediaRef.current?.claimEdit(convId, characterId, await finalizeReply(convId, result.text)) ?? (await finalizeReply(convId, result.text))
       const texting = situationOf(convId, characterId) === 'texting'
       // Upset enough to leave you on read: no text now, an answer later.
       if (final.seen && !final.text && texting && opts.mode !== 'regen') {
@@ -1144,8 +1222,15 @@ Each note under 15 words. Only new information that is not already kept. "outdat
       const backdated = opts.at && opts.at < Date.now() - 30000 ? opts.at : null
       // The story moved somewhere new: a scene card comes first.
       if (final.scene && live()) await lifeRef.current?.addScene(convId, final.scene, (backdated ?? Date.now()) - 1)
-      const parts = texting && settingsRef.current.bursts !== false ? splitBurst(final.text) : [final.text]
-      const rate = texting ? typoRate(character) : 0
+      const asVoice = final.voice && settingsRef.current.voiceNotes !== 'off'
+      let voice = null
+      if (asVoice) {
+        setTyping({ convId, name: character.name, attempt: 1, label: '🎤 recording a voice note…' })
+        voice = await mediaRef.current.makeVoiceNote(final.text, character, final.mood)
+        if (!live()) return null
+      }
+      const parts = texting && settingsRef.current.bursts !== false && !asVoice ? splitBurst(final.text) : [final.text]
+      const rate = texting && !asVoice ? typoRate(character) : 0
       for (let i = 0; i < parts.length; i++) {
         const last = i === parts.length - 1
         if (i > 0) {
@@ -1175,6 +1260,7 @@ Each note under 15 words. Only new information that is not already kept. "outdat
               events: final.events,
               ...(last && final.photo ? { photo: { ...final.photo, status: 'developing' } } : {}),
               ...(last ? cardsOf(final) : {}),
+              ...(voice ? { voice } : {}),
             },
           ],
           versionIndex: 0,
@@ -1192,10 +1278,11 @@ Each note under 15 words. Only new information that is not already kept. "outdat
       maybeRemember(convId, characterId)
       maybeAutoTitle(convId)
       lifeRef.current?.afterReply(convId, characterId)
+      if (final.call && texting && opts.mode !== 'regen') window.setTimeout(() => mediaRef.current?.ringUser(convId, characterId, final.text), 2500 + Math.random() * 4000)
       if (!live()) return created
       preloadFor(created.id)
       setTyping((t) => (t?.convId === convId ? null : t))
-      await speakIfOn(convId, characterId, final.text)
+      await speakIfOn(convId, characterId, final.text, final.mood, voice)
       if (currentChatId() === convId) suggestReplies(convId)
       return created
     } catch (err) {
@@ -1278,15 +1365,16 @@ Each note under 15 words. Only new information that is not already kept. "outdat
   // extra: { gift, gif, sticker, at } for gifts, GIFs, stickers and scheduled texts.
   async function send(convId, text, image, quote, extra = {}) {
     const body = (text ?? '').trim()
-    if (!body && !image && !extra.gift && !extra.gif && !extra.sticker) return
+    if (!body && !image && !extra.gift && !extra.gif && !extra.sticker && !extra.voiceNote) return
     // Scheduled texts go out in the background without cutting off a reply
     // that is being written somewhere else.
     if (!extra.background) interrupt()
     if (!extra.background || currentChatId() === convId) clearSuggestions()
     const token = tokenRef.current
     const now = extra.at && extra.at < Date.now() ? extra.at : Date.now()
+    const sentId = makeId('m')
     await putMessage({
-      id: makeId('m'),
+      id: sentId,
       conversationId: convId,
       sender: 'user',
       versions: [{ text: body || (image ? 'Sent a photo.' : ''), createdAt: now }],
@@ -1298,9 +1386,12 @@ Each note under 15 words. Only new information that is not already kept. "outdat
       ...(extra.sticker ? { sticker: extra.sticker } : {}),
       ...(extra.at ? { scheduled: true } : {}),
       ...(extra.storyReply ? { storyReply: extra.storyReply } : {}),
+      ...(extra.voiceNote ? { voiceNote: extra.voiceNote } : {}),
+      ...(extra.voicemail ? { voicemail: true } : {}),
       ...(quote ? { replyTo: { id: quote.id, from: quote.from, text: clip(quote.text, 300) } } : {}),
     })
     if (quote && !extra.background) setReplyDraft(null)
+    if (image) captionPhoto(sentId)
     const conv = findConversation(convId)
     if (!conv) return
     lifeRef.current?.onUserSend(convId, extra, body)
@@ -1312,6 +1403,23 @@ Each note under 15 words. Only new information that is not already kept. "outdat
     if (settingsRef.current.simulatedTexting && body) await checkSituation(convId, body)
     if (simulating(convId)) return scheduleReplies(convId, body)
     await replyTo(convId, body, token)
+  }
+
+  // A one-line description of a photo you sent, so it can be remembered
+  // once it is too old to send along as a picture.
+  async function captionPhoto(messageId) {
+    const m = findMessage(messageId)
+    if (!m?.image || m.imageCaption || !hasUsableModel(settingsRef.current)) return
+    try {
+      const out = await completeOnce(settingsRef.current, 'Describe this photo in one short sentence for someone who cannot see it: who or what is in it, where, and the notable details. No preamble.', 'Describe the photo.', 120, {
+        image: m.image,
+        maxAttempts: 2,
+      })
+      const caption = clip(stripHiddenTags(out).replace(/\s+/g, ' ').trim(), 220)
+      if (caption) await updateMessage(messageId, (x) => ({ ...x, imageCaption: caption }))
+    } catch {
+      /* a caption is a nice-to-have */
+    }
   }
 
   // ---------- reply suggestions and ghost-writing ----------
@@ -2133,7 +2241,16 @@ Each note under 15 words. Only new information that is not already kept. "outdat
 
   // ---------- images (Storybook) ----------
   async function addImage(convId, prompt, index, messageId) {
-    const result = await makeImage(settingsRef.current, prompt, index)
+    // Characters with a locked look keep their faces in Storybook pictures.
+    const look = mediaRef.current?.lookRefsFor(convId)
+    const result = look?.refs.length
+      ? await makePhoto(settingsRef.current, prompt, {
+          reference: look.refs,
+          referencePrompt: `Illustrate this scene. The people in the reference pictures are in it: keep their faces, hair and features exactly as in the references (${look.who}). ${prompt}`,
+          shape: 'square',
+          raw: false,
+        })
+      : await makeImage(settingsRef.current, prompt, index)
     if (result.demo) {
       const why = (result.errors ?? []).slice(-3).join(' · ')
       throw new Error(`Couldn't make the picture. Image services didn't answer; a Gemini or OpenAI key in Settings → Images is most reliable.${why ? ` (${why})` : ''}`)
@@ -2818,8 +2935,36 @@ Each note under 15 words. Only new information that is not already kept. "outdat
   })
   lifeRef.current = life
 
+  const media = useMedia({
+    settingsRef,
+    charactersRef,
+    findCharacter,
+    findConversation,
+    findMessage,
+    putMessage,
+    updateMessage,
+    patchConversation,
+    send,
+    showToast,
+    noteEvent,
+    announce,
+    availabilityOf,
+    userNameFor,
+    storyContext,
+    promptContext,
+    recentHistory,
+    profilePicture,
+    patchCharacter,
+    afterCall: (convId, characterId) => {
+      maybeRemember(convId, characterId)
+      lifeRef.current?.afterReply(convId, characterId)
+    },
+  })
+  mediaRef.current = media
+
   const value = {
     ...life,
+    ...media,
     patchConversation,
     userNameFor,
     personaFor,

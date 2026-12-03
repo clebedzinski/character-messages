@@ -14,6 +14,8 @@ import { ContactCard } from './ContactCard.jsx'
 import { FeedScreen } from './Social.jsx'
 import { HeadsUp } from './HeadsUp.jsx'
 import { DiagnosticsScreen } from './Diagnostics.jsx'
+import { CallLayer } from './CallScreen.jsx'
+import { GalleryScreen } from './Gallery.jsx'
 
 function Router() {
   const app = useApp()
@@ -27,6 +29,7 @@ function Router() {
   return (
     <>
       {banner && <HeadsUp banner={banner} />}
+      <CallLayer />
       {notice && <FloatingNotice key={notice} text={notice} onDone={app.dismissNotice} onDiagnostics={() => app.go({ name: 'diagnostics' })} />}
       {route.name === 'list' && <ConversationList />}
       {route.name === 'chat' && <ChatScreen key={route.id} id={route.id} tab={route.tab} />}
@@ -39,6 +42,7 @@ function Router() {
       {route.name === 'feed' && <FeedScreen />}
       {route.name === 'diagnostics' && <DiagnosticsScreen />}
       {route.name === 'contact' && <ContactCard key={route.id} id={route.id} />}
+      {route.name === 'gallery' && <GalleryScreen key={route.id ?? 'all'} personId={route.id} />}
       {route.name === 'edit' && <EditCharacter key={route.id ?? 'new'} id={route.id} />}
       {toast && (
         <div className="toast" role="status" data-testid="toast" onClick={app.dismissToast}>

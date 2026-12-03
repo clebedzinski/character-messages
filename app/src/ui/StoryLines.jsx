@@ -30,7 +30,53 @@ export function SceneCard({ m }) {
   )
 }
 
+function CallCard({ m }) {
+  const app = useApp()
+  const [open, setOpen] = useState(false)
+  const call = m.call
+  const name = (id) => app.characters.find((c) => c.id === id)?.name?.split(' ')[0] ?? 'Them'
+  const conv = app.conversations.find((c) => c.id === m.conversationId)
+  const them = conv?.characterIds[0]
+  if (call.kind !== 'done')
+    return (
+      <div className={`system-line call-line ${call.kind}`} data-testid="call-line" data-mid={m.id}>
+        {messageText(m)}
+        {conv?.characterIds.length === 1 && (
+          <button type="button" className="link" onClick={() => app.startCall(m.conversationId)} data-testid="call-back">
+            Call back
+          </button>
+        )}
+      </div>
+    )
+  const mins = Math.max(0, Math.round(call.seconds ?? 0))
+  return (
+    <div className="call-card" data-testid="call-card" data-mid={m.id}>
+      <button type="button" className="call-card-head" onClick={() => setOpen(!open)} disabled={!call.lines?.length}>
+        <span className="call-card-icon">{call.video ? '🎥' : '📞'}</span>
+        <span>
+          <b>{call.video ? 'Video call' : 'Voice call'}</b>
+          <small>
+            {Math.floor(mins / 60)}:{String(mins % 60).padStart(2, '0')} · {call.direction === 'in' ? 'Incoming' : 'Outgoing'}
+            {call.engine && call.engine !== 'turns' ? ' · live' : ''}
+          </small>
+        </span>
+        {!!call.lines?.length && <span className="chev">{open ? '▾' : '▸'}</span>}
+      </button>
+      {open && (
+        <div className="call-transcript" data-testid="call-transcript">
+          {call.lines.map((l, i) => (
+            <p key={i} className={l.who === 'me' ? 'me' : ''}>
+              <b>{l.who === 'me' ? 'You' : name(them)}</b> {l.text}
+            </p>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
 export function StoryLine({ m }) {
+  if (m.call) return <CallCard m={m} />
   if (m.scene) return <SceneCard m={m} />
   if (m.narration)
     return (

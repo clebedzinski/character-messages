@@ -246,7 +246,7 @@ function ImageViewerProvider({ children: e }) {
     ],
   });
 }
-function ImageMenu({ x: e, y: t, src: n, name: r, onClose: i }) {
+function ImageMenu({ x: e, y: t, src: n, name: r, onClose: i, actions: extra = [] }) {
   useBackHandler(!0, i);
   let a = imageFileName(r, n),
     o = canShareFiles(),
@@ -288,12 +288,26 @@ function ImageMenu({ x: e, y: t, src: n, name: r, onClose: i }) {
               },
               children: `Share`,
             }),
+          ...extra.map((x) =>
+            jsx(
+              `button`,
+              {
+                type: `button`,
+                "data-testid": x.testId,
+                onPointerDown: (e) => {
+                  e.preventDefault(), e.stopPropagation(), i(), x.run();
+                },
+                children: x.label,
+              },
+              x.label,
+            ),
+          ),
         ],
       }),
     ],
   });
 }
-function ViewableImage({ src: e, name: t, alt: n, className: r }) {
+function ViewableImage({ src: e, name: t, alt: n, className: r, actions: extra }) {
   let { open: i } = useImageViewer(),
     [a, o] = useState(null),
     s = useRef(0),
@@ -360,6 +374,7 @@ function ViewableImage({ src: e, name: t, alt: n, className: r }) {
           y: a.y,
           src: e,
           name: t,
+          actions: extra,
           onClose: () => o(null),
         }),
     ],
@@ -2782,6 +2797,13 @@ function attachmentNote(n, who) {
 }
 function buildHistoryMessages(e) {
   let t = [];
+  // Only your two latest photos go along as pictures; older ones as captions.
+  let seeable = new Set(
+    e.history
+      .filter((m) => m.sender === `user` && m.image)
+      .slice(-2)
+      .map((m) => m.id),
+  );
   for (let n of e.history) {
     let r = messageText(n);
     if (n.sender === `sensory`) continue;
@@ -2797,10 +2819,14 @@ function buildHistoryMessages(e) {
       n.gif && (o = `[sends a GIF: ${n.gif.title || n.gif.query || `a reaction GIF`}]${i ? ` ${i}` : ``}`);
       n.sticker && (o = `[sends a sticker: ${n.sticker}]`);
       n.storyReply && (o = `[replying to your story${n.storyReply.caption ? ` "${n.storyReply.caption}"` : ``}] ${o}`);
+      n.voiceNote && (o = `[${n.voicemail ? `leaves you a voicemail` : `sends a voice note`}${n.voiceNote.transcript ? `` : `, too muffled to make out`}] ${n.voiceNote.transcript ?? ``}`.trim());
+      n.image &&
+        !seeable.has(n.id) &&
+        (o = `[sent a photo${n.imageCaption ? `: ${n.imageCaption}` : ``}]${o && o !== `Sent a photo.` ? ` ${o}` : ``}`);
       t.push({
         role: `user`,
         content: `${e.userName}: ${o}`,
-        image: n.image,
+        image: seeable.has(n.id) ? n.image : void 0,
       });
     } else if (n.sender === `system`)
       t.push({
@@ -2810,7 +2836,7 @@ function buildHistoryMessages(e) {
     else if (n.characterId === e.character.id)
       t.push({
         role: `assistant`,
-        content: `${r}${n.versions[n.versionIndex]?.photo ? `\n[you sent a photo: ${n.versions[n.versionIndex].photo.brief}]` : ``}${attachmentNote(n, `you`)}${n.unsent ? `\n[you unsent this a few seconds after sending it, but ${e.userName} may have seen it]` : ``}`.trim(),
+        content: `${n.versions[n.versionIndex]?.voice ? `[voice note] ` : ``}${r}${n.versions[n.versionIndex]?.photo ? `\n[you sent a photo: ${n.versions[n.versionIndex].photo.brief}]` : ``}${attachmentNote(n, `you`)}${n.unsent ? `\n[you unsent this a few seconds after sending it, but ${e.userName} may have seen it]` : ``}`.trim(),
       });
     else {
       let i =
@@ -3647,6 +3673,11 @@ function parseRoute(hash) {
       name: `contact`,
       id: decodeURIComponent(id),
     };
+  if (head === `gallery`)
+    return {
+      name: `gallery`,
+      id: id ? decodeURIComponent(id) : void 0,
+    };
   if (head === `edit`)
     return {
       name: `edit`,
@@ -3668,6 +3699,8 @@ function routeHash(r) {
       return r.id ? `#/edit/${encodeURIComponent(r.id)}` : `#/edit`;
     case `contact`:
       return `#/contact/${encodeURIComponent(r.id)}`;
+    case `gallery`:
+      return r.id ? `#/gallery/${encodeURIComponent(r.id)}` : `#/gallery`;
     case `new`:
     case `contacts`:
     case `settings`:
@@ -4544,6 +4577,7 @@ function NewChat() {
   });
 }
 export {
+  buildSystemPrompt,
   withProxy,
   isRealPerson,
   keepsNonSexual,

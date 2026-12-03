@@ -1,4 +1,4 @@
-// Chat export to TXT, XML, HTML and PDF.
+// Chat export to TXT, XML, HTML, PDF and an illustrated EPUB book (ebook.js).
 import { stripHiddenTags } from './main.js'
 
 const SENSE_LABEL = { see: 'See', smell: 'Smell', taste: 'Taste', touch: 'Touch', hear: 'Hear' }
@@ -237,6 +237,12 @@ export async function exportChat(format, data) {
   else if (format === 'xml') download(new Blob([toXml(data)], { type: 'application/xml;charset=utf-8' }), `${name}.xml`)
   else if (format === 'html') download(new Blob([toHtml(data)], { type: 'text/html;charset=utf-8' }), `${name}.html`)
   else if (format === 'pdf') download(await toPdf(data), `${name}.pdf`)
+  else if (format === 'epub') {
+    const { toEpub } = await import('./ebook.js')
+    const book = await toEpub(data)
+    download(book.blob, `${name}.epub`)
+    return book
+  }
 }
 
 export const _test = { toText, toXml, toHtml, latin1 }

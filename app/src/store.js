@@ -55,6 +55,7 @@ import { findGif } from './gifs.js'
 import { newlyUnlocked } from './achievements.js'
 import { useLife, extractStoryTags } from './life.js'
 import { useMedia } from './media.js'
+import { useArt } from './art.js'
 import { loadAudio } from './voicenotes.js'
 import { keepsNonSexual, isRealPerson, BUNDLED_AVATARS, bundledAvatarUrl } from './main.js'
 
@@ -2966,9 +2967,23 @@ Each note under 15 words. Only new information that is not already kept. "outdat
   })
   mediaRef.current = media
 
+  const art = useArt({
+    settingsRef,
+    imagesRef,
+    setImages,
+    findCharacter,
+    findConversation,
+    conversationMessages,
+    patchConversation,
+    userNameFor,
+    noteEvent,
+    lookRefsFor: (convId) => mediaRef.current?.lookRefsFor(convId),
+  })
+
   const value = {
     ...life,
     ...media,
+    ...art,
     patchConversation,
     userNameFor,
     personaFor,

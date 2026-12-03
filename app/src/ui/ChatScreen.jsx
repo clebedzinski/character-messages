@@ -15,6 +15,8 @@ import { StoryLine, ChapterDivider, RecapCard } from './StoryLines.jsx'
 import { DateBar } from './StoryWindows.jsx'
 import { ChatGamePanel } from './ChatGames.jsx'
 import { LivingPhoto } from './LivingPhoto.jsx'
+import { takeOff, useLanding } from '../flyin.js'
+import { WallpaperLayer } from './ArtWindows.jsx'
 import { AMBIENCES, sceneOfChat, startAmbience, stopAmbience, setAmbienceVolume } from '../ambience.js'
 
 function IconPhone() {
@@ -38,6 +40,7 @@ export function ChatScreen({ id, tab }) {
   const members = (conv?.characterIds ?? []).map((cid) => app.characters.find((c) => c.id === cid)).filter(Boolean)
   const names = members.map((c) => c?.name ?? 'Someone')
   const title = conversationTitle(conv?.title ?? '', names)
+  useLanding(conv && members.length ? conv.id : null)
   const messages = app.messages.filter((m) => m.conversationId === id).sort((a, b) => a.createdAt - b.createdAt)
   const endRef = useRef(null)
   const sheetRef = useRef(null)
@@ -187,9 +190,16 @@ export function ChatScreen({ id, tab }) {
   const chapterAt = new Map((conv.chapters ?? []).map((ch) => [ch.startId, ch]))
 
   return (
-    <div className={`screen chat-screen theme-${theme.id} ${themeClass}`} style={theme.vars} data-testid="chat-screen">
+    <div className={`screen chat-screen theme-${theme.id} ${themeClass} ${conv.wallpaper?.imageId && tab === 'chat' ? 'has-wallpaper' : ''}`} style={theme.vars} data-testid="chat-screen">
       <header className="topbar chat-top">
-        <button className="icon-btn" aria-label="Back" onClick={app.back}>
+        <button
+          className="icon-btn"
+          aria-label="Back"
+          onClick={(e) => {
+            takeOff(conv.id, e.currentTarget.parentElement.querySelector('[data-fly]'), app.settings.animations !== false && tab === 'chat')
+            app.back()
+          }}
+        >
           <IconBack />
         </button>
         {members[0] && (
@@ -198,7 +208,9 @@ export function ChatScreen({ id, tab }) {
             size={44}
             hidden={members.length !== 1 || app.settings.relationships === false}
           >
-            <LivingPhoto character={members[0]} press="view" testId="chat-avatar" size={36} />
+            <span className="fly-spot" data-fly={conv.id}>
+              <LivingPhoto character={members[0]} press="view" testId="chat-avatar" size={36} />
+            </span>
           </BondRing>
         )}
         <div className="who">
@@ -246,6 +258,7 @@ export function ChatScreen({ id, tab }) {
       ) : (
         <>
           <div className="sheet-wrap">
+            <WallpaperLayer conv={conv} />
             {sceneKey && !app.call && (
               <div className={`ambience-pill ${ambientFresh ? 'fresh' : ''}`} data-testid="ambience-pill" data-scene={sceneKey}>
                 <span className="bars" aria-hidden="true">

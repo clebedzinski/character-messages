@@ -1163,3 +1163,81 @@ html[data-theme='dark'] .map-road.main, html[data-theme='black'] .map-road.main 
 .vd-takes { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; }
 .vd-take { display: flex; align-items: center; gap: 10px; background: var(--surface-2); border-radius: 12px; padding: 6px 6px 6px 10px; }
 .vd-take > span { flex: 1; }
+
+/* Wallpapers */
+.chat-wallpaper { position: absolute; inset: 0; z-index: 0; overflow: hidden; border-radius: 28px 28px 0 0; pointer-events: none; }
+.chat-wallpaper img { width: 100%; height: 100%; object-fit: cover; display: block; filter: blur(var(--wp-blur, 0px)); }
+.chat-wallpaper.blurred img { transform: scale(1.08); }
+.chat-wallpaper::after { content: ''; position: absolute; inset: 0; background: color-mix(in srgb, var(--sheet-bg, var(--surface)) var(--wp-dim, 25%), transparent); }
+.chat-screen.has-wallpaper .sheet { background: transparent; position: relative; z-index: 1; }
+.chat-screen.has-wallpaper .day, .chat-screen.has-wallpaper .sub, .chat-screen.has-wallpaper .unread-divider span {
+  width: fit-content; margin-inline: auto; padding: 2px 10px; border-radius: 10px;
+  background: color-mix(in srgb, var(--sheet-bg, var(--surface)) 78%, transparent);
+}
+.wp-actions { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
+.wp-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.wp-tile { aspect-ratio: 3 / 4; border: 2px solid transparent; border-radius: 12px; overflow: hidden; padding: 0; background: var(--surface-2); color: var(--ink-2); font-size: 13px; display: flex; align-items: center; justify-content: center; text-align: center; cursor: pointer; }
+.wp-actions .wp-tile { aspect-ratio: auto; min-height: 64px; padding: 8px; }
+.wp-tile img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.wp-tile.on { border-color: var(--blue); }
+.wp-tile:disabled { opacity: 0.6; }
+.wp-sub { font-size: 13px; font-weight: 600; color: var(--ink-2); margin: 14px 0 6px; }
+.wp-sliders { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; }
+.wp-sliders input[type='range'] { width: 100%; }
+
+/* Avatar fly-in */
+.fly-spot { display: inline-flex; }
+.fly-ghost { will-change: transform; }
+
+/* Storybook: layout switch, comics, journal */
+.story-sub-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.segmented.small { display: inline-flex; background: var(--surface-2); border-radius: 18px; padding: 2px; }
+.segmented.small button { padding: 5px 12px; font-size: 13px; }
+.float-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+.comic-progress { color: var(--blue); font-size: 14px; margin: 0; }
+.comic-shelf { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }
+.comic { background: #fffaf0; color: #111; border-radius: 14px; padding: 10px; box-shadow: 0 1px 4px #0002; }
+.comic-title { margin: 2px 0 8px; text-align: center; font: 700 18px/1.2 'Comic Neue', 'Comic Sans MS', 'Chalkboard SE', system-ui, sans-serif; letter-spacing: 0.04em; text-transform: uppercase; }
+.comic-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.comic-panel { position: relative; aspect-ratio: 1; border: 3px solid #111; overflow: hidden; background: #e9e2d0; }
+.comic-panel.wide { grid-column: 1 / -1; aspect-ratio: 2 / 1; }
+.comic-panel img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.comic-missing { padding: 10px; font-size: 12px; font-style: italic; color: #6b6252; }
+.comic-bubble {
+  position: absolute; top: 6px; left: 6px; max-width: 72%; text-align: left; cursor: pointer;
+  background: #fff; color: #111; border: 2px solid #111; border-radius: 14px; padding: 5px 8px;
+  font: 700 11px/1.25 'Comic Neue', 'Comic Sans MS', 'Chalkboard SE', system-ui, sans-serif;
+}
+.comic-bubble.right { left: auto; right: 6px; }
+.comic-bubble b { display: block; font-size: 9px; color: #7b1fa2; text-transform: uppercase; letter-spacing: 0.03em; }
+.comic-bubble::after { content: ''; position: absolute; bottom: -9px; left: 22px; border: 7px solid transparent; border-top-color: #111; border-bottom: 0; }
+.comic-bubble.right::after { left: auto; right: 22px; }
+.comic-caption { position: absolute; left: 5px; bottom: 5px; max-width: 85%; background: #ffe680; color: #111; border: 2px solid #111; padding: 2px 6px; font: 700 10px/1.25 'Comic Neue', 'Comic Sans MS', system-ui, sans-serif; }
+.comic-actions { display: flex; justify-content: space-between; margin-top: 6px; }
+.comic-actions .text-action { color: #1a56c4; }
+.comic-actions .danger-text { color: #b3261e; }
+
+.journal { display: flex; flex-direction: column; gap: 22px; font-family: 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif; }
+.jr-tools { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-family: inherit; }
+.jr-tools .hint, .jr-tools .text-action { font-family: system-ui, sans-serif; }
+.jr-day { display: flex; flex-direction: column; gap: 12px; }
+.jr-date { border-bottom: 1px solid var(--ink-2); padding-bottom: 4px; display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.jr-date span { font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
+.jr-date h3 { margin: 0; font-size: 24px; font-weight: 600; font-style: italic; }
+.journal figure { margin: 0; display: flex; flex-direction: column; gap: 6px; }
+.journal figure img { width: 100%; display: block; border-radius: 4px; object-fit: cover; }
+.jr-feature img { aspect-ratio: 4 / 3; box-shadow: 0 2px 10px #0003; }
+.jr-feature .jr-caption { font-size: 18px; }
+.jr-caption { all: unset; display: block; cursor: text; font-size: 15px; line-height: 1.35; font-style: italic; color: var(--ink); }
+.jr-meta { display: block; font-family: system-ui, sans-serif; font-size: 11px; color: var(--muted); letter-spacing: 0.02em; }
+.jr-quote { margin: 2px 8px; padding: 8px 0 8px 14px; border-left: 3px solid var(--blue); font-size: 19px; line-height: 1.35; color: var(--ink); }
+.jr-quote cite { display: block; margin-top: 4px; font-size: 12px; font-style: normal; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+.jr-columns { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 12px; align-items: start; }
+.jr-tall img { aspect-ratio: 3 / 4; }
+.jr-small img { aspect-ratio: 1; }
+.jr-chapter { position: relative; grid-column: 1 / -1; }
+.jr-chapter img { aspect-ratio: 16 / 9; }
+.jr-chapter figcaption { display: flex; flex-direction: column; gap: 2px; text-align: center; }
+.jr-chapter figcaption span { font-size: 12px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--muted); }
+.jr-chapter figcaption strong { font-size: 22px; }
+.jr-chapter figcaption em { font-size: 14px; color: var(--ink-2); }

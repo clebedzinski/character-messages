@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { buzz } from '../haptics.js'
 import { VoiceNote } from './VoiceNote.jsx'
 import { DifferentShot } from './MediaWindows.jsx'
+import { ComicMaker } from './ArtWindows.jsx'
 import { useApp, SENSES } from '../store.js'
 import { messageText, ViewableImage, stripHiddenTags, EMOJIS, Avatar, conversationTitle } from '../main.js'
 import { Floating, Confirm, PromptDialog, PointMenu } from './Floating.jsx'
@@ -387,6 +388,9 @@ export function MessageBubble({ message, mine, speaker, showSpeaker, highlight, 
             <button type="button" onClick={act(() => app.imagine(message.id))}>
               <span>🎨</span> Imagine
             </button>
+            <button type="button" onClick={act(() => setDialog({ kind: 'comic' }))} data-testid="menu-comic">
+              <span>💬</span> Comic from here
+            </button>
             {!mine && version?.photo?.status === 'sent' && (
               <button type="button" onClick={act(() => setDialog({ kind: 'shot' }))} data-testid="menu-different-shot">
                 <span>📸</span> Ask for a different shot
@@ -490,6 +494,7 @@ export function MessageBubble({ message, mine, speaker, showSpeaker, highlight, 
       )}
       {dialog?.kind === 'branch-name' && <BranchName message={message} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'shot' && <DifferentShot message={message} onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'comic' && <ComicMaker convId={message.conversationId} fromId={message.id} onClose={() => setDialog(null)} />}
     </div>
   )
 }

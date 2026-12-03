@@ -2,6 +2,7 @@
 // swipe a row to archive (with Undo), long-press a row for its menu.
 import { useMemo, useRef, useState } from 'react'
 import { useApp } from '../store.js'
+import { takeOff, useLandingAny } from '../flyin.js'
 import { Avatar, IconSearch, IconPeople, IconPencil, conversationTitle, formatListDate } from '../main.js'
 import { useBackHandler } from '../backstack.js'
 import { PointMenu, Confirm, PromptDialog } from './Floating.jsx'
@@ -14,6 +15,7 @@ const COLORS = ['#4285f4', '#ea4335', '#fbbc05', '#4285f4', '#34a853', '#ea4335'
 
 export function ConversationList() {
   const app = useApp()
+  useLandingAny()
   const { conversations, characters, settings } = app
   const [menuOpen, setMenuOpen] = useState(false)
   const [showArchived, setShowArchived] = useState(false)
@@ -392,11 +394,12 @@ function ConversationRow({ conv, characters, onMenu }) {
             swiped.current = false
             return
           }
+          takeOff(conv.id, e.currentTarget.querySelector('[data-fly]'), app.settings.animations !== false)
           app.go({ name: 'chat', id: conv.id, tab: 'chat' })
         }}
       >
         {first ? (
-          <span className="row-avatar">
+          <span className="row-avatar" data-fly={conv.id}>
             <Avatar id={first.id} name={first.name} description={first.description} category={first.category} gender={first.gender} override={first.avatarOverride} size={48} />
             {conv.characterIds.length === 1 && app.settings.showPresence !== false && app.presenceOf(first.id)?.online && <i className="online-dot" data-testid="online-dot" />}
           </span>

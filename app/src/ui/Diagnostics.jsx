@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { useApp } from '../store.js'
 import { IconBack, callModel, withProxy, PROVIDER_LABELS, ProviderError, conversationTitle } from '../main.js'
-import { diag, diagEntries, subscribeDiag, clearDiag, reportText, hintFor, redact, buildId } from '../diagnostics.js'
+import { diag, diagEntries, subscribeDiag, clearDiag, reportText, hintFor, redact, buildId, queueState, inflightNow } from '../diagnostics.js'
 import { saveBlob } from '../backup.js'
 
 const BASES = {
@@ -58,9 +58,15 @@ export function DiagnosticsScreen() {
   const [open, setOpen] = useState(null)
   const [convId, setConvId] = useState(() => [...app.conversations].sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0))[0]?.id ?? '')
   const [quota, setQuota] = useState(null)
+  const [, tick] = useState(0)
   useEffect(() => {
     navigator.storage?.estimate?.().then((q) => setQuota(q)).catch(() => {})
+    const t = window.setInterval(() => tick((x) => x + 1), 1000)
+    return () => window.clearInterval(t)
   }, [])
+  const queue = queueState()
+  const flying = inflightNow()
+  const extras = [s.autoMemory !== false && 'auto memory', s.replySuggestions !== false && 'reply ideas', s.dailyMoments !== false && 'daily moments', s.preloadSwipes && 'preloaded swipes', s.stories !== false && 'stories', s.feed !== false && 'feed'].filter(Boolean)
 
   const keyed = Object.entries(s.keys ?? {}).filter(([, k]) => String(k ?? '').trim())
   const enabled = s.models.filter((m) => m.enabled && s.keys[m.provider]?.trim())
@@ -86,6 +92,16 @@ export function DiagnosticsScreen() {
       else put('API keys', { status: 'ok', text: keyed.map(([p]) => PROVIDER_LABELS[p] ?? p).join(', ') })
       if (!enabled.length) put('Models', { status: 'fail', text: 'No model is checked for a provider that has a key, so nothing can reply.', fix: 'enable' })
       else put('Models', { status: 'ok', text: `${enabled.length} checked: ${enabled.slice(0, 4).map((m) => m.id).join(', ')}${enabled.length > 4 ? '…' : ''}${autoOff.length ? ` · ${autoOff.length} were switched off after errors` : ''}`, ...(autoOff.length ? { fix: 'enable' } : {}) })
+
+      const delay = s.minDelayMs ?? 0
+      put('Min delay', {
+        status: delay > 3000 ? 'warn' : 'ok',
+        text:
+          delay > 3000
+            ? `${(delay / 1000).toFixed(1)} s between AI requests. Replies now go ahead of background extras (${extras.join(', ') || 'none on'}), but each one still waits for the last request. Free Gemini keys allow about 10 requests a minute, so 6 s is the most that's ever needed; less is fine on a paid key.`
+            : `${delay} ms between AI requests.`,
+        ...(delay > 3000 ? { fix: 'delay' } : {}),
+      })
 
       if (proxy) {
         if (looksLikeSicRelay(proxy))
@@ -132,7 +148,7 @@ export function DiagnosticsScreen() {
         put(name, { status: 'running', text: 'Asking…' })
         const t0 = performance.now()
         try {
-          const text = await callModel(s, m, { system: 'You are a connection test. Reply with just: OK', messages: [{ role: 'user', content: 'Say OK' }], maxTokens: 200, temperature: 0.9 })
+          const text = await callModel(s, m, { system: 'You are a connection test. Reply with just: OK', messages: [{ role: 'user', content: 'Say OK' }], maxTokens: 200, temperature: 0.9, skipQueue: true, timeoutMs: 40000 })
           put(name, { status: text.trim() ? 'ok' : 'warn', text: `${Math.round(performance.now() - t0)} ms · "${text.slice(0, 80)}"` })
         } catch (e) {
           const kind = e instanceof ProviderError ? e.kind : 'network'
@@ -167,6 +183,9 @@ export function DiagnosticsScreen() {
           : s.models.map((m) => (keyedNow(m) ? { ...m, enabled: true, failed: false } : m)),
       })
       app.showToast('Models switched back on')
+    } else if (c.fix === 'delay') {
+      app.updateSettings({ minDelayMs: 1000 })
+      app.showToast('Min delay set to 1 s')
     } else if (c.fix === 'proxy') {
       app.updateSettings({ proxyBase: '' })
       app.showToast('Proxy prefix cleared')
@@ -238,6 +257,18 @@ export function DiagnosticsScreen() {
               </b>
             </div>
           )}
+          {queue && (
+            <div className="diag-row" data-testid="diag-queue">
+              <span>Request queue</span>
+              <b className={queue.replies + queue.background > 3 ? 'bad' : ''}>
+                {queue.replies} replies · {queue.background} background waiting · min delay {((queue.delayMs || s.minDelayMs || 0) / 1000).toFixed(1)} s
+              </b>
+            </div>
+          )}
+          <div className="diag-row" data-testid="diag-inflight">
+            <span>Waiting for answer</span>
+            <b className={flying.some((f) => f.seconds > 30) ? 'bad' : ''}>{flying.length ? flying.slice(0, 3).map((f) => `${f.label} · ${f.seconds} s`).join(', ') : 'nothing'}</b>
+          </div>
           <div className="diag-row">
             <span>Problems logged</span>
             <b className={problems.length ? 'bad' : ''}>{problems.length}</b>
@@ -282,7 +313,7 @@ export function DiagnosticsScreen() {
                     {c.offered?.length > 0 && <p className="diag-hint">Gemini models this key offers: {c.offered.join(', ')}</p>}
                     {c.fix && !c.fixed && c.status !== 'ok' && c.status !== 'running' && (
                       <button type="button" className="text-action" onClick={() => applyFix(c)} data-testid="diag-fix">
-                        {c.fix === 'enable' ? 'Switch those models back on' : c.fix === 'proxy' ? 'Clear the proxy prefix' : 'Uncheck the unavailable models'}
+                        {c.fix === 'enable' ? 'Switch those models back on' : c.fix === 'proxy' ? 'Clear the proxy prefix' : c.fix === 'delay' ? 'Set min delay to 1 s' : 'Uncheck the unavailable models'}
                       </button>
                     )}
                     {c.fix === 'enable' && c.status === 'ok' && !c.fixed && (

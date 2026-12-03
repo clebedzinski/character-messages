@@ -848,7 +848,7 @@ export function AppProvider({ children }) {
         'You classify a roleplay chat. Return only JSON.',
         `Recent chat:\n${storyContext(convId)}\n\nLatest message from ${userNameFor(convId)}: ${body}\n\nAre they texting each other on their phones, or physically together in person right now? Return {"situation":"texting"} or {"situation":"in_person"}.`,
         40,
-        { temperature: 0, validate: (v) => /texting|in_person/.test(v), maxAttempts: 3 },
+        { temperature: 0, validate: (v) => /texting|in_person/.test(v), maxAttempts: 3, priority: 'low' },
       )
       const next = /in_person/.test(out) ? 'in_person' : 'texting'
       if (next !== now) {
@@ -947,7 +947,7 @@ _chat = things true right now in this conversation only: what they are wearing, 
 Each note under 15 words. Only new information that is not already kept. "outdated" lists the ids of kept notes that are no longer true. Use empty arrays when there is nothing new.`,
         ].join('\n\n'),
         700,
-        { temperature: 0.2, validate: (v) => v.includes('{'), maxAttempts: 4 },
+        { temperature: 0.2, validate: (v) => v.includes('{'), maxAttempts: 4, priority: 'low' },
       )
       const j = JSON.parse(out.slice(out.indexOf('{'), out.lastIndexOf('}') + 1))
       const outdated = new Set(Array.isArray(j.outdated) ? j.outdated : [])
@@ -1001,7 +1001,7 @@ Each note under 15 words. Only new information that is not already kept. "outdat
         'You name chapters of an ongoing story told through text messages. Reply with the title only.',
         `Conversation so far:\n${storyContext(convId)}\n\nGive this conversation a short, evocative title of 2 to 5 words, like a TV episode name. No quotes, no emojis.`,
         40,
-        { temperature: 0.7, validate: (v) => v.trim().length > 1 && v.trim().length < 90, maxAttempts: 3 },
+        { temperature: 0.7, validate: (v) => v.trim().length > 1 && v.trim().length < 90, maxAttempts: 3, priority: 'low' },
       )
       const title = stripHiddenTags(out).split('\n')[0].replace(/^["'“”*#\s]+|["'“”*.\s]+$/g, '').slice(0, 60)
       if (title) await patchConversation(convId, { autoTitle: title, autoTitleStage: stage })
@@ -1120,6 +1120,8 @@ Each note under 15 words. Only new information that is not already kept. "outdat
           ...(opts.forceRemove ? { autoRemove: true } : {}),
           onAttempt: typingFor(convId, character.name),
           onModels,
+          // Daily moments and other unprompted texts wait behind replies you're waiting for.
+          priority: opts.priority ?? (opts.mode === 'spontaneous' && !opts.keep ? 'low' : 'high'),
         })
       } catch (err) {
         diag('error', `No reply from ${character.name}`, { kind: err?.kind, status: err?.status, error: String(err?.message ?? err), mode: opts.mode })
@@ -1351,7 +1353,7 @@ Each note under 15 words. Only new information that is not already kept. "outdat
               .filter(Boolean)
               .join('\n\n'),
             320,
-            { temperature: 0.95, validate: (v) => v.includes('{'), maxAttempts: 3 },
+            { temperature: 0.95, validate: (v) => v.includes('{'), maxAttempts: 3, priority: 'low' },
           )
           if (k !== suggestToken.current) return
           const j = JSON.parse(out.slice(out.indexOf('{'), out.lastIndexOf('}') + 1))
@@ -1628,6 +1630,7 @@ Each note under 15 words. Only new information that is not already kept. "outdat
           regen: plan,
           ...promptContext(latest.conversationId, latest.characterId),
           onModels,
+          priority: 'low',
         })
         await updateMessage(messageId, (cur) => ({
           ...cur,

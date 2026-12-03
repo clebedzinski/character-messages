@@ -258,7 +258,7 @@ export function useLife(core) {
           `You track the relationship between ${c.name} and ${user} in an ongoing roleplay. Reply with JSON only.`,
           `Current: closeness ${Math.round(cur.closeness)}, trust ${Math.round(cur.trust)}, tension ${Math.round(cur.tension)} (each 0 to 100).\n\nRecent conversation:\n${chatContext(convId, 14)}\n\nHow did these last messages change things, from ${c.name}'s side? Return {"closeness":-5..5,"trust":-5..5,"tension":-5..5,"why":"under 10 words"}. Small numbers for ordinary chat, bigger only for real moments. 0 when nothing changed.`,
           160,
-          { temperature: 0.2, validate: jsonWith(['closeness']), maxAttempts: 3 },
+          { temperature: 0.2, validate: jsonWith(['closeness']), maxAttempts: 3, priority: 'low' },
         )
         const j = json(out)
         const num = (x) => Math.max(-6, Math.min(6, Number(x) || 0))
@@ -296,7 +296,7 @@ export function useLife(core) {
             `Write updated notes, 3 to 6 short sentences, on how ${c.name} has changed: their feelings toward ${user}, things they learned, new habits, how they talk now, anything that shifted. Keep their core identity. If nothing meaningful changed, reply only UNCHANGED.`,
           ].join('\n\n'),
           400,
-          { temperature: 0.5, maxAttempts: 3 },
+          { temperature: 0.5, maxAttempts: 3, priority: 'low' },
         )
         const text = stripHiddenTags(out).trim()
         if (!text || /^UNCHANGED\b/i.test(text)) return
@@ -391,7 +391,7 @@ export function useLife(core) {
           `You are the narrator of an interactive story told through messages between ${user} and ${conv.characterIds.map((id) => core.findCharacter(id)?.name).filter(Boolean).join(', ')}. Reply with the narration only.`,
           `Story so far:\n${chatContext(convId, 12)}\n\nIn one or two sentences of vivid third-person present tense, narrate what is happening right now: the setting, body language, the atmosphere between them. Never decide ${user}'s actions or words, and never quote dialogue.`,
           160,
-          { temperature: 0.8, maxAttempts: 3 },
+          { temperature: 0.8, maxAttempts: 3, priority: 'low' },
         )
         const text = stripHiddenTags(out).replace(/^narrator:\s*/i, '').trim()
         if (text) await systemLine(convId, text, { narration: true })
@@ -422,7 +422,7 @@ export function useLife(core) {
         'You write "Previously on…" recaps for an ongoing story told in text messages. Reply with the recap only.',
         `${chapters ? `Earlier chapters:\n${chapters}\n\n` : ''}Most recent messages:\n${chatContext(convId, 30)}\n\nWrite a recap in 2 or 3 short sentences, present tense, addressing ${user} as "you", like the opening of a TV episode. End on exactly where things were left.`,
         220,
-        { temperature: 0.6, maxAttempts: 3 },
+        { temperature: 0.6, maxAttempts: 3, priority: 'low' },
       )
       const recap = { forId: last.id, text: stripHiddenTags(out).replace(/^previously on[^:]*:\s*/i, '').trim(), at: Date.now() }
       await core.patchConversation(convId, { recap })
@@ -446,7 +446,7 @@ export function useLife(core) {
       'You turn a stretch of a story told in text messages into a book chapter. Reply with JSON only.',
       `Chapter ${n} covers these messages:\n${slice.map((m) => `${who(m)}: ${clip(stripHiddenTags(messageText(m)), 300)}`).join('\n')}\n\nReturn {"title":"2 to 5 evocative words","summary":"2 or 3 sentences, past tense","cover":"a visual description of the chapter's defining moment or place for an illustrator, no names"}`,
       400,
-      { temperature: 0.6, validate: jsonWith(['title', 'summary']), maxAttempts: 3 },
+      { temperature: 0.6, validate: jsonWith(['title', 'summary']), maxAttempts: 3, priority: 'low' },
     )
     const j = json(out)
     const chapter = {

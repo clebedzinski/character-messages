@@ -8,6 +8,7 @@ import {
   StrictMode,
 } from "react";
 import { jsx, jsxs, Fragment } from "react/jsx-runtime";
+import { diag, setQueueProbe } from "./diagnostics.js";
 import "@fontsource/roboto/400.css";
 import "@fontsource/roboto/500.css";
 import "@fontsource/roboto/700.css";
@@ -2330,6 +2331,8 @@ async function completeWithRetries(o) {
         system: typeof o.system == `function` ? o.system(attempt) : o.system,
         messages: o.messages,
         maxTokens: o.maxTokens,
+        priority: o.priority,
+        skipQueue: o.skipQueue,
         temperature: retryTemperature(o.temperature, attempt),
         seed: attempt === 1 ? o.seed : void 0,
         images: o.images,
@@ -2881,14 +2884,48 @@ function addNudge(e, t) {
         },
       ];
 }
-var nextRequestAt = 0;
-async function throttle(e) {
-  if (e <= 0) return;
-  let t = Date.now(),
-    n = Math.max(0, nextRequestAt - t);
-  (nextRequestAt = Math.max(t, nextRequestAt) + e),
-    n && (await new Promise((e) => setTimeout(e, n)));
+// "Min delay" spaces AI requests apart. Two lanes: replies you are waiting
+// for go first; background extras (memory, reply ideas, daily moments,
+// preloaded swipes, stories…) wait behind them, so they can never hold a
+// reply up for minutes.
+var lanes = { high: [], low: [] },
+  lastSentAt = 0,
+  laneTimer = 0,
+  laneDelay = 0;
+function throttle(delay, priority = `high`) {
+  if (!(delay > 0)) return Promise.resolve();
+  laneDelay = delay;
+  return new Promise((resolve) => {
+    (priority === `low` ? lanes.low : lanes.high).push({ resolve, at: Date.now() });
+    pumpLanes();
+  });
 }
+function pumpLanes() {
+  if (laneTimer) return;
+  if (!lanes.high.length && !lanes.low.length) return;
+  let wait = Math.max(0, lastSentAt + laneDelay - Date.now());
+  laneTimer = setTimeout(() => {
+    laneTimer = 0;
+    let next = lanes.high.shift() ?? lanes.low.shift();
+    if (next) {
+      lastSentAt = Date.now();
+      let waited = lastSentAt - next.at;
+      if (waited > 4000)
+        diag(`info`, `Waited ${Math.round(waited / 1000)} s for "min delay"`, {
+          queuedReplies: lanes.high.length,
+          queuedBackground: lanes.low.length,
+        });
+      next.resolve();
+    }
+    pumpLanes();
+  }, wait);
+}
+setQueueProbe(() => ({
+  replies: lanes.high.length,
+  background: lanes.low.length,
+  delayMs: laneDelay,
+  nextInMs: Math.max(0, lastSentAt + laneDelay - Date.now()),
+}));
 function withProxy(e, t) {
   let n = t.trim();
   return n
@@ -3016,10 +3053,14 @@ function geminiGeneration(id, maxTokens, temperature, seed, plain) {
   }
   return g;
 }
+// A request that hangs should fail over to the next model, not wait forever.
+function requestTimeout(model, opts) {
+  return opts.timeoutMs ?? (/pro|opus|gpt-5|o\d|reason|think/i.test(model.id) ? 90e3 : 50e3);
+}
 async function callModel(e, t, n) {
   let r = e.keys[t.provider]?.trim();
   if (!r) throw new ProviderError(`auth`, `Missing API key`);
-  await throttle(e.minDelayMs);
+  n.skipQueue || (await throttle(e.minDelayMs, n.priority));
   let i = e.proxyBase,
     a = clampTemperature(t.provider, n.temperature ?? 0.95),
     o = n.seed;
@@ -3031,10 +3072,15 @@ async function callModel(e, t, n) {
       let x =
         err instanceof ProviderError
           ? err
-          : new ProviderError(
-              `network`,
-              err instanceof Error ? err.message : `network`,
-            );
+          : err?.name === `TimeoutError`
+            ? new ProviderError(
+                `overloaded`,
+                `No answer from ${t.id} within ${Math.round(requestTimeout(t, opts) / 1000)} s`,
+              )
+            : new ProviderError(
+                `network`,
+                err instanceof Error ? err.message : `network`,
+              );
       if (e < 2 && x.status === 400 && /thinking/i.test(x.message) && !opts.plain) {
         opts = { ...opts, plain: !0 };
         continue;
@@ -3060,6 +3106,7 @@ async function callModelOnce(e, t, n, r, i, a) {
         ),
         {
           method: `POST`,
+          signal: AbortSignal.timeout(requestTimeout(e, t)),
           headers: {
             "Content-Type": `application/json`,
             ...authHeaders(`gemini`, n),
@@ -3091,6 +3138,7 @@ async function callModelOnce(e, t, n, r, i, a) {
   if (e.provider === `anthropic`) {
     let a = await fetch(withProxy(`${providerBase(`anthropic`)}/messages`, r), {
         method: `POST`,
+          signal: AbortSignal.timeout(requestTimeout(e, t)),
         headers: {
           "Content-Type": `application/json`,
           ...authHeaders(`anthropic`, n),
@@ -3118,6 +3166,7 @@ async function callModelOnce(e, t, n, r, i, a) {
       withProxy(`${providerBase(e.provider)}/chat/completions`, r),
       {
         method: `POST`,
+          signal: AbortSignal.timeout(requestTimeout(e, t)),
         headers: {
           "Content-Type": `application/json`,
           ...authHeaders(e.provider, n),
@@ -3323,6 +3372,7 @@ async function generateReply(e) {
       clean: (raw) => stripNamePrefix(e.character.name, String(raw ?? ``)),
       onAttempt: e.onAttempt,
       onModels: e.onModels,
+      priority: e.priority,
     });
   return {
     text: r.value,
@@ -3348,6 +3398,7 @@ async function completeOnce(settings, system, user, maxTokens, extra = {}) {
       onAttempt: extra.onAttempt,
       validate: extra.validate,
       maxAttempts: extra.maxAttempts,
+      priority: extra.priority,
     })
   ).value;
 }

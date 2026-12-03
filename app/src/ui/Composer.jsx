@@ -8,6 +8,7 @@ import { IconEmoji, IconImage, IconMic, IconSend } from '../main.js'
 import { MediaSheet } from './MediaSheet.jsx'
 import { Floating } from './Floating.jsx'
 import { useBackHandler } from '../backstack.js'
+import { canRecord, startRecording, formatSeconds } from '../voicenotes.js'
 
 export function Composer({ conversationId }) {
   const app = useApp()
@@ -26,6 +27,60 @@ export function Composer({ conversationId }) {
   const [wanding, setWanding] = useState(false)
   const fileRef = useRef(null)
   const press = useRef({ timer: 0, long: false })
+  // Hold the mic to record a voice message; slide left to cancel.
+  const [rec, setRec] = useState(null)
+  const recRef = useRef(null)
+  const mic = useRef({ timer: 0, x: 0, held: false })
+  const [, tick] = useState(0)
+  useEffect(() => {
+    if (!rec) return
+    const id = window.setInterval(() => tick((n) => n + 1), 100)
+    return () => window.clearInterval(id)
+  }, [rec])
+  useEffect(() => () => recRef.current?.ctl?.cancel(), [])
+  function micDown(e) {
+    if (e.button > 0) return
+    mic.current = { timer: 0, x: e.clientX, held: false }
+    e.currentTarget.setPointerCapture?.(e.pointerId)
+    if (!canRecord()) return
+    mic.current.timer = window.setTimeout(async () => {
+      mic.current.held = true
+      buzz('menu')
+      try {
+        const ctl = await startRecording()
+        if (!mic.current.held) return ctl.cancel()
+        recRef.current = { ctl, dx: 0 }
+        setRec({ at: ctl.started })
+      } catch {
+        mic.current.held = false
+        app.setNotice('The microphone is blocked. Allow it in your browser to send voice messages.')
+      }
+    }, 350)
+  }
+  function micMove(e) {
+    if (!recRef.current) return
+    recRef.current.dx = Math.min(0, e.clientX - mic.current.x)
+    tick((n) => n + 1)
+  }
+  async function micUp() {
+    window.clearTimeout(mic.current.timer)
+    const held = mic.current.held
+    mic.current.held = false
+    const r = recRef.current
+    recRef.current = null
+    setRec(null)
+    if (!held) return app.toggleListen()
+    if (!r) return
+    if (r.dx < -90) {
+      r.ctl.cancel()
+      buzz('menu')
+      return
+    }
+    const out = await r.ctl.stop()
+    buzz('send')
+    const reply = app.replyDraft?.convId === conversationId ? app.replyDraft : undefined
+    await app.sendVoiceNote(conversationId, out, { quote: reply })
+  }
   const typingFor = app.typing?.convId === conversationId
   useBackHandler(app.replyDraft?.convId === conversationId, app.cancelReply)
   // A reply suggestion tapped above the bar lands here, ready to edit.
@@ -140,16 +195,41 @@ export function Composer({ conversationId }) {
         />
       )}
       <button
-        className={`mic left ${app.listening ? 'live' : ''}`}
+        className={`mic left ${app.listening ? 'live' : ''} ${rec ? 'recording' : ''}`}
         type="button"
-        aria-label={app.listening ? 'Stop listening' : 'Speak'}
+        aria-label={app.listening ? 'Stop listening' : 'Speak (hold to record a voice message)'}
+        title="Tap to talk, hold to record a voice message"
         aria-pressed={app.listening}
         data-testid="mic"
-        onClick={app.toggleListen}
+        onPointerDown={micDown}
+        onPointerMove={micMove}
+        onPointerUp={micUp}
+        onPointerCancel={micUp}
+        onContextMenu={(e) => e.preventDefault()}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault()
+            app.toggleListen()
+          }
+        }}
       >
         <IconMic />
       </button>
-      <div className="pill">
+      {rec && (
+        <div className={`rec-bar ${(recRef.current?.dx ?? 0) < -90 ? 'cancel' : ''}`} data-testid="rec-bar">
+          <span className="rec-dot" />
+          <span className="rec-time">{formatSeconds((Date.now() - rec.at) / 1000)}</span>
+          <span className="rec-level">
+            {[0, 1, 2, 3, 4].map((i) => (
+              <i key={i} style={{ height: `${20 + Math.round((recRef.current?.ctl.level() ?? 0) * 80 * (0.6 + ((i * 37) % 5) / 10))}%` }} />
+            ))}
+          </span>
+          <span className="rec-hint" style={{ transform: `translateX(${Math.max(-60, recRef.current?.dx ?? 0)}px)` }}>
+            {(recRef.current?.dx ?? 0) < -90 ? 'Release to cancel' : '‹ Slide to cancel'}
+          </span>
+        </div>
+      )}
+      <div className="pill" style={rec ? { visibility: 'hidden' } : undefined}>
         <textarea
           rows={1}
           placeholder="Text message"

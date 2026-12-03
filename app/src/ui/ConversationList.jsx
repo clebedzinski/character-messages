@@ -1,0 +1,418 @@
+// The conversation list: pinned chats on top, muted bells, drafts, folders,
+// swipe a row to archive (with Undo), long-press a row for its menu.
+import { useMemo, useRef, useState } from 'react'
+import { useApp } from '../store.js'
+import { Avatar, IconSearch, IconPeople, IconPencil, conversationTitle, formatListDate } from '../main.js'
+import { useBackHandler } from '../backstack.js'
+import { PointMenu, Confirm, PromptDialog } from './Floating.jsx'
+import { BackupReminder } from './Backup.jsx'
+import { buzz } from '../haptics.js'
+import { readDraft } from './drafts.js'
+
+const COLORS = ['#4285f4', '#ea4335', '#fbbc05', '#4285f4', '#34a853', '#ea4335', '#fbbc05', '#4285f4']
+
+export function ConversationList() {
+  const app = useApp()
+  const { conversations, characters, settings } = app
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [showArchived, setShowArchived] = useState(false)
+  const [folder, setFolder] = useState(() => {
+    try {
+      return sessionStorage.getItem('list-folder') || 'all'
+    } catch {
+      return 'all'
+    }
+  })
+  const [rowMenu, setRowMenu] = useState(null)
+  const [folderPick, setFolderPick] = useState(null)
+  const [newFolderFor, setNewFolderFor] = useState(null)
+  const [chipMenu, setChipMenu] = useState(null)
+  const [renaming, setRenaming] = useState(null)
+  const [deleting, setDeleting] = useState(null)
+  useBackHandler(menuOpen, () => setMenuOpen(false))
+  useBackHandler(showArchived, () => setShowArchived(false))
+
+  const folders = settings.folders ?? []
+  const archivedCount = conversations.filter((c) => c.archived).length
+  const unreadCount = conversations.filter((c) => !c.archived && c.unread > 0).length
+
+  function pickFolder(f) {
+    setFolder(f)
+    try {
+      sessionStorage.setItem('list-folder', f)
+    } catch {}
+  }
+
+  const rows = useMemo(() => {
+    const list = conversations.filter((c) => {
+      if (!!c.archived !== showArchived) return false
+      if (showArchived) return true
+      if (folder === 'unread') return c.unread > 0
+      if (folder !== 'all') return c.folder === folder
+      return true
+    })
+    return list.sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || (b.pinned && a.pinned ? (a.pinnedAt ?? 0) - (b.pinnedAt ?? 0) : 0) || b.updatedAt - a.updatedAt)
+  }, [conversations, showArchived, folder])
+
+  const menuConv = rowMenu && conversations.find((c) => c.id === rowMenu.id)
+
+  return (
+    <div className="screen list-screen" data-testid="conversation-list">
+      <header className="topbar list-top">
+        <h1 className="wordmark" aria-label="Messages">
+          {'Messages'.split('').map((ch, i) => (
+            <span key={i} style={{ color: COLORS[i] }}>
+              {ch}
+            </span>
+          ))}
+        </h1>
+        <button className="icon-btn" aria-label="Search" data-testid="open-search" onClick={() => app.go({ name: 'search' })}>
+          <IconSearch />
+        </button>
+        <button className="icon-btn" aria-label="Contacts" onClick={() => app.go({ name: 'contacts' })}>
+          <IconPeople />
+        </button>
+        <button className="avatar-btn" aria-label="Account menu" onClick={() => setMenuOpen((v) => !v)}>
+          <span className="letter-avatar">{(settings.displayName || 'Y').slice(0, 1).toUpperCase()}</span>
+        </button>
+        {menuOpen && <button type="button" className="backdrop" aria-label="Close" onClick={() => setMenuOpen(false)} />}
+        {menuOpen && (
+          <div className="pop">
+            {[
+              ['Contacts', () => app.go({ name: 'contacts' })],
+              [`Archived${archivedCount ? ` (${archivedCount})` : ''}`, () => setShowArchived(true)],
+              ['Settings', () => app.go({ name: 'settings' }), 'open-settings'],
+            ].map(([label, run, testId]) => (
+              <button
+                key={label}
+                data-testid={testId}
+                onPointerDown={(e) => {
+                  e.preventDefault()
+                  e.stopPropagation()
+                  setMenuOpen(false)
+                  run()
+                }}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
+      </header>
+      <div className="list" data-testid="conv-list">
+        <BackupReminder />
+        {!showArchived && (folders.length > 0 || unreadCount > 0) && (
+          <div className="folder-chips" data-testid="folder-chips">
+            {[['all', 'All'], ...(unreadCount ? [['unread', `Unread · ${unreadCount}`]] : []), ...folders.map((f) => [f, f])].map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                className={`chip ${folder === id ? 'on' : ''}`}
+                onClick={() => pickFolder(id)}
+                onContextMenu={(e) => {
+                  if (id === 'all' || id === 'unread') return
+                  e.preventDefault()
+                  setChipMenu({ name: id, x: e.clientX, y: e.clientY })
+                }}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
+        {(archivedCount > 0 || showArchived) && (
+          <button type="button" className="archived-row" data-testid="archived-toggle" onClick={() => setShowArchived((v) => !v)}>
+            {showArchived ? (
+              '← Back to chats'
+            ) : (
+              <>
+                🗄️ Archived<span>{archivedCount}</span>
+              </>
+            )}
+          </button>
+        )}
+        {rows.length === 0 && (
+          <div className="empty">
+            <p>{folder !== 'all' && !showArchived ? 'Nothing in here yet' : 'No conversations yet'}</p>
+            <button className="text-action" onClick={() => app.go({ name: 'new' })}>
+              Start a chat
+            </button>
+          </div>
+        )}
+        {rows.map((conv) => (
+          <ConversationRow key={conv.id} conv={conv} characters={characters} onMenu={(x, y) => setRowMenu({ id: conv.id, x, y })} />
+        ))}
+      </div>
+      <button className="fab" aria-label="Start chat" onClick={() => app.go({ name: 'new' })}>
+        <IconPencil />
+      </button>
+
+      {menuConv && (
+        <PointMenu x={rowMenu.x} y={rowMenu.y} onClose={() => setRowMenu(null)} className="row-menu">
+          {[
+            [menuConv.pinned ? '📌 Unpin' : '📌 Pin to top', () => app.togglePinConversation(menuConv.id), 'row-pin'],
+            [menuConv.muted ? '🔔 Unmute' : '🔕 Mute', () => app.toggleMuteConversation(menuConv.id), 'row-mute'],
+            [menuConv.unread > 0 ? '✓ Mark as read' : '● Mark as unread', () => app.setUnread(menuConv.id, !(menuConv.unread > 0)), 'row-read'],
+            ['📁 Move to folder…', () => setFolderPick(menuConv.id), 'row-folder'],
+            [menuConv.archived ? '↩️ Unarchive' : '🗄️ Archive', () => app.archiveWithUndo(menuConv.id), 'row-archive'],
+            ['🗑️ Delete', () => setDeleting(menuConv.id), 'row-delete'],
+          ].map(([label, run, testId]) => (
+            <button
+              key={testId}
+              type="button"
+              role="menuitem"
+              data-testid={testId}
+              onClick={() => {
+                setRowMenu(null)
+                run()
+              }}
+            >
+              {label}
+            </button>
+          ))}
+        </PointMenu>
+      )}
+      {folderPick && (
+        <PointMenu x={window.innerWidth / 2} y={window.innerHeight / 3} onClose={() => setFolderPick(null)} className="row-menu">
+          {folders.map((f) => (
+            <button
+              key={f}
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                app.moveToFolder(folderPick, f)
+                setFolderPick(null)
+              }}
+            >
+              📁 {f}
+              {conversations.find((c) => c.id === folderPick)?.folder === f ? ' ✓' : ''}
+            </button>
+          ))}
+          <button
+            type="button"
+            role="menuitem"
+            data-testid="new-folder"
+            onClick={() => {
+              setNewFolderFor(folderPick)
+              setFolderPick(null)
+            }}
+          >
+            ➕ New folder…
+          </button>
+          {conversations.find((c) => c.id === folderPick)?.folder && (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                app.moveToFolder(folderPick, '')
+                setFolderPick(null)
+              }}
+            >
+              ✕ Take out of folder
+            </button>
+          )}
+        </PointMenu>
+      )}
+      {newFolderFor && (
+        <PromptDialog
+          title="New folder"
+          placeholder="Family, Work, Story…"
+          confirmLabel="Create"
+          onCancel={() => setNewFolderFor(null)}
+          onSubmit={(name) => {
+            if (name.trim()) app.moveToFolder(newFolderFor, name)
+            setNewFolderFor(null)
+          }}
+        />
+      )}
+      {chipMenu && (
+        <PointMenu x={chipMenu.x} y={chipMenu.y} onClose={() => setChipMenu(null)} className="row-menu">
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setRenaming(chipMenu.name)
+              setChipMenu(null)
+            }}
+          >
+            ✏️ Rename folder
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              app.deleteFolder(chipMenu.name)
+              if (folder === chipMenu.name) pickFolder('all')
+              setChipMenu(null)
+            }}
+          >
+            🗑️ Delete folder (keeps the chats)
+          </button>
+        </PointMenu>
+      )}
+      {renaming && (
+        <PromptDialog
+          title="Rename folder"
+          initial={renaming}
+          onCancel={() => setRenaming(null)}
+          onSubmit={(name) => {
+            app.renameFolder(renaming, name)
+            if (folder === renaming && name.trim()) pickFolder(name.trim())
+            setRenaming(null)
+          }}
+        />
+      )}
+      {deleting && (
+        <Confirm
+          title="Delete this conversation?"
+          text="All its messages and photos will be gone for good."
+          confirmLabel="Delete"
+          danger
+          onCancel={() => setDeleting(null)}
+          onConfirm={() => {
+            app.trashConversation(deleting, { leave: false })
+            setDeleting(null)
+          }}
+        />
+      )}
+    </div>
+  )
+}
+
+function ConversationRow({ conv, characters, onMenu }) {
+  const app = useApp()
+  const members = conv.characterIds.map((id) => characters.find((c) => c.id === id)).filter(Boolean)
+  const title = conversationTitle(conv.title, members.map((c) => c.name))
+  const first = members[0]
+  const draft = readDraft(conv.id)
+  const typing = app.typing?.convId === conv.id
+  const [dx, setDx] = useState(0)
+  const [leaving, setLeaving] = useState(0)
+  const drag = useRef(null)
+  const pressTimer = useRef(0)
+  const longPressed = useRef(false)
+  const swiped = useRef(false)
+
+  const unread = conv.unread > 0
+  const preview = typing ? (
+    <span className="row-typing">typing…</span>
+  ) : draft ? (
+    <>
+      <span className="row-draft">Draft:</span> {draft}
+    </>
+  ) : (
+    conv.preview || 'Say hello'
+  )
+
+  function down(e) {
+    if (e.button > 0) return
+    drag.current = { x: e.clientX, y: e.clientY, active: false, id: e.pointerId }
+    longPressed.current = false
+    swiped.current = false
+    window.clearTimeout(pressTimer.current)
+    pressTimer.current = window.setTimeout(() => {
+      if (drag.current && !drag.current.active) {
+        longPressed.current = true
+        if (app.settings.vibrate !== false) buzz('menu')
+        onMenu(drag.current.x, drag.current.y + 10)
+        drag.current = null
+      }
+    }, app.settings.longPressMs ?? 450)
+  }
+  function move(e) {
+    const d = drag.current
+    if (!d) return
+    const mx = e.clientX - d.x
+    const my = e.clientY - d.y
+    if (!d.active) {
+      if (Math.abs(my) > 10) {
+        window.clearTimeout(pressTimer.current)
+        drag.current = null
+        return
+      }
+      if (Math.abs(mx) > 12 && Math.abs(mx) > Math.abs(my) * 1.5) {
+        d.active = true
+        swiped.current = true
+        window.clearTimeout(pressTimer.current)
+        e.currentTarget.setPointerCapture?.(e.pointerId)
+      } else return
+    }
+    setDx(mx)
+  }
+  function up(e) {
+    window.clearTimeout(pressTimer.current)
+    const d = drag.current
+    drag.current = null
+    if (!d?.active) return
+    const width = e.currentTarget.offsetWidth || 360
+    if (Math.abs(dx) > width * 0.33) {
+      buzz('swipe')
+      setLeaving(dx > 0 ? 1 : -1)
+      window.setTimeout(() => {
+        app.archiveWithUndo(conv.id)
+        setLeaving(0)
+        setDx(0)
+      }, 180)
+    } else setDx(0)
+  }
+
+  const offset = leaving ? leaving * 520 : dx
+  return (
+    <div className={`row-shell ${dx || leaving ? 'swiping' : ''}`} data-testid="conv-row" data-conv={conv.id}>
+      <div className={`row-under ${offset > 0 ? 'left' : 'right'}`} aria-hidden>
+        <span>{conv.archived ? '↩️ Unarchive' : '🗄️ Archive'}</span>
+      </div>
+      <button
+        className={`row ${unread ? 'unread' : ''} ${conv.pinned ? 'pinned' : ''}`}
+        style={{ transform: offset ? `translateX(${offset}px)` : undefined, transition: drag.current?.active ? 'none' : undefined }}
+        onPointerDown={down}
+        onPointerMove={move}
+        onPointerUp={up}
+        onPointerCancel={() => {
+          window.clearTimeout(pressTimer.current)
+          drag.current = null
+          setDx(0)
+        }}
+        onContextMenu={(e) => e.preventDefault()}
+        onClick={(e) => {
+          if (longPressed.current || swiped.current) {
+            e.preventDefault()
+            longPressed.current = false
+            swiped.current = false
+            return
+          }
+          app.go({ name: 'chat', id: conv.id, tab: 'chat' })
+        }}
+      >
+        {first ? (
+          <Avatar id={first.id} name={first.name} description={first.description} category={first.category} gender={first.gender} override={first.avatarOverride} size={48} />
+        ) : (
+          <span className="letter-avatar lg">{title.slice(0, 1)}</span>
+        )}
+        <span className="row-copy">
+          <span className="row-name">
+            <span className="row-title">{title}</span>
+            {conv.muted && (
+              <span className="row-flag" title="Muted" data-testid="muted-flag">
+                🔕
+              </span>
+            )}
+          </span>
+          <span className="row-preview">{preview}</span>
+        </span>
+        <span className="row-side">
+          <span className="row-date">{formatListDate(conv.updatedAt)}</span>
+          <span className="row-badges">
+            {conv.pinned && (
+              <span className="row-pin" title="Pinned" data-testid="pinned-flag">
+                📌
+              </span>
+            )}
+            {unread && <span className={`badge ${conv.muted ? 'quiet' : ''}`}>{conv.unread}</span>}
+          </span>
+        </span>
+      </button>
+    </div>
+  )
+}
+

@@ -1,0 +1,63 @@
+{
+  "name": "Notes",
+  "short_name": "Notes",
+  "description": "Notes",
+  "start_url": "/character-messages/",
+  "scope": "/character-messages/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#fbbc04",
+  "theme_color": "#fbbc04",
+  "icons": [
+    {
+      "src": "/character-messages/notes-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/character-messages/notes-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/character-messages/notes-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "share_target": {
+    "action": "/character-messages/share-target",
+    "method": "POST",
+    "enctype": "multipart/form-data",
+    "params": {
+      "title": "title",
+      "text": "text",
+      "url": "url",
+      "files": [
+        {
+          "name": "files",
+          "accept": [
+            "text/plain",
+            ".txt",
+            ".zip",
+            "application/zip",
+            ".json",
+            "application/json",
+            ".xml",
+            ".csv",
+            ".eml",
+            ".mbox",
+            ".html",
+            "image/*",
+            "video/*",
+            "audio/*"
+          ]
+        }
+      ]
+    }
+  },
+  "id": "/character-messages/"
+}

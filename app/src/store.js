@@ -43,9 +43,12 @@ import { speak, stopVoice, unlockAudio } from './voice.js'
 import { makeImage, makePhoto, imageRecordSrc } from './images.js'
 import { guessMood } from './mood.js'
 import { closeTopmost } from './backstack.js'
+import { applyAppearance, applyDiscreet, watchSystemTheme } from './appearance.js'
+import { setHapticsLevel } from './haptics.js'
 import { GAMES } from './games/engine.js'
 import { availability, replyPlan, spontaneousChance, defaultSchedule, generateSchedule, niceTime } from './schedule.js'
-import { messageTone, systemNotification, askPermission, setBadge } from './notify.js'
+import { messageTone, systemNotification, askPermission, setBadge, inQuietHours, VIBES } from './notify.js'
+import { buzz } from './haptics.js'
 import { keepsNonSexual, isRealPerson, BUNDLED_AVATARS, bundledAvatarUrl } from './main.js'
 
 export const AppContext = createContext(null)
@@ -198,10 +201,11 @@ export function AppProvider({ children }) {
     busyRef.current = next
     setBusyState(next)
   }
-  function showToast(text, ms = 2600) {
+  // A toast can carry one action, like Undo.
+  function showToast(text, ms = 2600, action = null) {
     window.clearTimeout(toastTimerRef.current)
-    setToastState(text)
-    if (text) toastTimerRef.current = window.setTimeout(() => setToastState(null), ms)
+    setToastState(text && action ? { text, action } : text)
+    if (text) toastTimerRef.current = window.setTimeout(() => setToastState(null), action ? Math.max(ms, 5000) : ms)
   }
   function fail(err, fallback = 'Something went wrong.') {
     const msg = err instanceof Error ? err.message : typeof err === 'string' ? err : fallback
@@ -588,18 +592,32 @@ export function AppProvider({ children }) {
   async function announce(convId, characterId, msg) {
     const c = findCharacter(characterId)
     if (!c || !msg) return
+    const s = settingsRef.current
+    const conv = findConversation(convId)
     const text = stripHiddenTags(messageText(msg)) || (msg.versions?.[msg.versionIndex]?.photo ? '📷 Photo' : '')
     const visible = document.visibilityState === 'visible'
     if (visible && currentChatId() === convId) return
+    // Muted chats stay quiet: no banner, no sound, no notification. The unread count still shows.
+    if (conv?.muted) return
+    const quiet = inQuietHours(s)
+    const tone = c.notifySound || s.notifySound || 'classic'
+    const vibe = (VIBES[c.notifyVibe || s.notifyVibe || 'default'] ?? VIBES.default).pattern
+    const discreet = !!s.discreet
     if (visible) {
-      setBanner({ convId, characterId, name: c.name, text, at: Date.now() })
-      messageTone()
-      if (settingsRef.current.vibrate !== false && navigator.vibrate) navigator.vibrate([90, 70, 90])
+      setBanner({ convId, characterId, name: c.name, text, at: Date.now(), discreet })
+      if (!quiet) {
+        messageTone(tone)
+        if (s.vibrate !== false && vibe.length) buzz('receive', vibe)
+      }
       return
     }
-    const unread = findConversation(convId)?.unread ?? 1
+    const unread = conv?.unread ?? 1
     const icon = c.avatarOverride?.startsWith('data:') || c.avatarOverride?.startsWith('http') ? c.avatarOverride : BUNDLED_AVATARS.has(c.id) ? new URL(bundledAvatarUrl(c.id, '/character-messages/'), location.href).href : undefined
-    await systemNotification({ convId, title: c.name, body: text, icon, count: unread, at: msg.createdAt })
+    await systemNotification(
+      discreet
+        ? { convId, title: 'Notes', body: 'You have a new note', icon: './notes-192.png', at: msg.createdAt, silent: quiet, vibrate: vibe, generic: true }
+        : { convId, title: c.name, body: text, icon, count: unread, at: msg.createdAt, silent: quiet, vibrate: vibe },
+    )
   }
 
   // Your text goes out; each person answers on their own clock.
@@ -848,6 +866,33 @@ Each note under 15 words. Only new information that is not already kept. "outdat
     if (since >= 6) rememberNow(convId, characterId, { quiet: true })
   }
 
+  // Histories name themselves: a short episode-style title after 8 messages,
+  // refreshed once more at 40. Renaming by hand always wins.
+  const titling = useRef(new Set())
+  async function maybeAutoTitle(convId) {
+    const conv = findConversation(convId)
+    if (!conv || conv.title || settingsRef.current.autoTitles === false || !hasUsableModel(settingsRef.current)) return
+    const n = conversationMessages(convId).filter((m) => m.sender !== 'system').length
+    const stage = n >= 40 ? 2 : n >= 8 ? 1 : 0
+    if (stage <= (conv.autoTitleStage ?? 0) || titling.current.has(convId)) return
+    titling.current.add(convId)
+    try {
+      const out = await completeOnce(
+        settingsRef.current,
+        'You name chapters of an ongoing story told through text messages. Reply with the title only.',
+        `Conversation so far:\n${storyContext(convId)}\n\nGive this conversation a short, evocative title of 2 to 5 words, like a TV episode name. No quotes, no emojis.`,
+        40,
+        { temperature: 0.7, validate: (v) => v.trim().length > 1 && v.trim().length < 90, maxAttempts: 3 },
+      )
+      const title = stripHiddenTags(out).split('\n')[0].replace(/^["'“”*#\s]+|["'“”*.\s]+$/g, '').slice(0, 60)
+      if (title) await patchConversation(convId, { autoTitle: title, autoTitleStage: stage })
+    } catch {
+      /* a title is a nicety */
+    } finally {
+      titling.current.delete(convId)
+    }
+  }
+
   // ---------- satisfaction games ----------
   function gameAllowed(convId, characterId) {
     const st = settingsRef.current
@@ -991,6 +1036,7 @@ Each note under 15 words. Only new information that is not already kept. "outdat
       if (final.photo) developPhoto(created.id, 0)
       if (final.game) created = await offerGame(created, final.game)
       maybeRemember(convId, characterId)
+      maybeAutoTitle(convId)
       if (!live()) return created
       preloadFor(created.id)
       setTyping((t) => (t?.convId === convId ? null : t))
@@ -1308,7 +1354,15 @@ Each note under 15 words. Only new information that is not already kept. "outdat
     await refreshPreview(m.conversationId)
   }
   async function setReaction(messageId, emoji) {
+    const m = findMessage(messageId)
+    if (m && m.reaction !== emoji) rememberEmoji(emoji)
+    buzz('tap')
     await updateMessage(messageId, (m) => ({ ...m, reaction: m.reaction === emoji ? undefined : emoji }))
+  }
+  // Most recent first, used to fill the quick reaction bar and the picker.
+  function rememberEmoji(emoji) {
+    const recent = [emoji, ...(settingsRef.current.recentReactions ?? []).filter((e) => e !== emoji)].slice(0, 16)
+    commitSettings({ ...settingsRef.current, recentReactions: recent })
   }
   async function togglePin(messageId) {
     const m = findMessage(messageId)
@@ -1715,6 +1769,49 @@ Each note under 15 words. Only new information that is not already kept. "outdat
     go({ name: 'chat', id: conv.id, tab: 'chat' })
     showToast(keep ? 'Saved to Histories. Carry on from here.' : 'New chat from here')
   }
+  // Conversation list actions: pin, mute, read state, folders and archive with undo.
+  async function togglePinConversation(convId) {
+    const conv = findConversation(convId)
+    if (!conv) return
+    await patchConversation(convId, { pinned: !conv.pinned, pinnedAt: conv.pinned ? 0 : Date.now() })
+    showToast(conv.pinned ? 'Unpinned' : 'Pinned to the top')
+  }
+  async function toggleMuteConversation(convId) {
+    const conv = findConversation(convId)
+    if (!conv) return
+    await patchConversation(convId, { muted: !conv.muted })
+    showToast(conv.muted ? 'Notifications on' : 'Muted. No banners, sounds or notifications from this chat.')
+  }
+  async function setUnread(convId, unread) {
+    const conv = findConversation(convId)
+    if (conv) await putConversation({ ...conv, unread: unread ? Math.max(1, conv.unread || 0) : 0 })
+  }
+  async function moveToFolder(convId, folder) {
+    const name = folder?.trim() || ''
+    const conv = findConversation(convId)
+    if (!conv) return
+    if (name && !(settingsRef.current.folders ?? []).includes(name)) commitSettings({ ...settingsRef.current, folders: [...(settingsRef.current.folders ?? []), name] })
+    await putConversation({ ...conv, folder: name || undefined })
+    showToast(name ? `Moved to ${name}` : 'Removed from folder')
+  }
+  function renameFolder(from, to) {
+    const name = to?.trim()
+    if (!name || name === from) return
+    commitSettings({ ...settingsRef.current, folders: [...new Set((settingsRef.current.folders ?? []).map((f) => (f === from ? name : f)))] })
+    for (const c of conversationsRef.current.filter((c) => c.folder === from)) putConversation({ ...c, folder: name })
+  }
+  function deleteFolder(name) {
+    commitSettings({ ...settingsRef.current, folders: (settingsRef.current.folders ?? []).filter((f) => f !== name) })
+    for (const c of conversationsRef.current.filter((c) => c.folder === name)) putConversation({ ...c, folder: undefined })
+  }
+  async function archiveWithUndo(convId) {
+    const conv = findConversation(convId)
+    if (!conv) return
+    const was = !!conv.archived
+    await patchConversation(convId, { archived: !was, unread: was ? conv.unread : 0 })
+    showToast(was ? 'Moved back to chats' : 'Archived', 5000, { label: 'Undo', run: () => patchConversation(convId, { archived: was, unread: conv.unread }) })
+  }
+
   async function archiveConversation(convId) {
     interrupt()
     await patchConversation(convId, { archived: true, unread: 0 })
@@ -2048,6 +2145,7 @@ Each note under 15 words. Only new information that is not already kept. "outdat
       setConversations(convs.sort((a, b) => b.updatedAt - a.updatedAt))
       setMessages(msgs)
       setImages(imgs.map((r) => ({ ...r, src: imageRecordSrc(r) })))
+      if (!settingsRef.current.firstRunAt) commitSettings({ ...settingsRef.current, firstRunAt: Date.now() })
       setReady(true)
     })
     return () => {
@@ -2113,10 +2211,18 @@ Each note under 15 words. Only new information that is not already kept. "outdat
     return () => navigator.serviceWorker?.removeEventListener?.('message', onMsg)
   }, [])
 
+  // Light / dark / black, text size and chat font follow the settings.
+  useEffect(() => {
+    applyAppearance(settings)
+    setHapticsLevel(settings.haptics ?? 'medium')
+  }, [settings.appearance, settings.textScale, settings.chatFont, settings.haptics])
+  useEffect(() => watchSystemTheme(() => settingsRef.current), [])
+  useEffect(() => applyDiscreet(!!settings.discreet), [settings.discreet])
+
   // Unread count on the app icon.
   useEffect(() => {
-    setBadge(conversations.reduce((n, c) => n + (c.archived ? 0 : c.unread || 0), 0))
-  }, [conversations])
+    setBadge(settings.discreet ? 0 : conversations.reduce((n, c) => n + (c.archived || c.muted ? 0 : c.unread || 0), 0))
+  }, [conversations, settings.discreet])
 
   textMeRef.current = async function textMe() {
     if (!hasUsableModel(settingsRef.current) || settingsRef.current.simulatedTexting) return
@@ -2189,6 +2295,14 @@ Each note under 15 words. Only new information that is not already kept. "outdat
     dismissBanner: () => setBanner(null),
     dismissNotice: () => setNotice(null),
     dismissToast: () => setToastState(null),
+    rememberEmoji,
+    togglePinConversation,
+    toggleMuteConversation,
+    setUnread,
+    moveToFolder,
+    renameFolder,
+    deleteFolder,
+    archiveWithUndo,
     showToast,
     setNotice,
     setFocus,

@@ -1,4 +1,5 @@
 {
+  "id": "/character-messages/",
   "name": "Messages",
   "short_name": "Messages",
   "description": "Character roleplay chats with a Messages look.",
@@ -6,7 +7,7 @@
   "scope": "/character-messages/",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#f7f2fa",
+  "background_color": "#6a3df0",
   "theme_color": "#f7f2fa",
   "icons": [
     {
@@ -22,7 +23,7 @@
       "purpose": "any"
     },
     {
-      "src": "/character-messages/icon-512.png",
+      "src": "/character-messages/icon-maskable-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"

@@ -1,5 +1,6 @@
 // Contacts: sort, filter, favourite, fast-scroll letter bar, import.
 import { useMemo, useRef, useState } from 'react'
+import { buzz } from '../haptics.js'
 import { useApp } from '../store.js'
 import { Avatar, IconBack, IconPencil } from '../main.js'
 import { Floating } from './Floating.jsx'
@@ -407,7 +408,7 @@ export function LetterBar({ listRef, labels }) {
         e.currentTarget.setPointerCapture(e.pointerId)
         window.clearTimeout(hideTimer.current)
         setActive(true)
-        if (navigator.vibrate) navigator.vibrate(8)
+        buzz('swipe')
         pick(e.clientY)
       }}
       onPointerMove={(e) => active && pick(e.clientY)}

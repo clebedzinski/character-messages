@@ -16,6 +16,9 @@ Live app: https://clebedzinski.github.io/character-messages/
   - `src/transcribe.js`: video/audio transcription with speakers kept apart
   - `src/games/`: the five satisfaction rhythm games
   - `src/exporters.js`: chat export to TXT, XML, HTML and PDF
+  - `src/backup.js`: backup & restore of everything as one .zip
+  - `src/appearance.js`: light / dark / black mode, text size, chat font, discreet mode
+  - `src/haptics.js`, `src/notify.js`: vibration, message tones, quiet hours, notifications
   - `src/ui/`: screens and windows
 - `site/` is the built app that GitHub Pages publishes. Don't edit it by hand.
 

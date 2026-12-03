@@ -1,26 +1,38 @@
 // Message bar: mic on the left, send on the right. Sending with an empty box
 // asks for another message.
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useApp } from '../store.js'
-import { EMOJIS, IconEmoji, IconImage, IconMic, IconSend } from '../main.js'
+import { readDraft, writeDraft } from './drafts.js'
+import { buzz } from '../haptics.js'
+import { IconEmoji, IconImage, IconMic, IconSend } from '../main.js'
+import { EmojiPicker } from './EmojiPicker.jsx'
 import { useBackHandler } from '../backstack.js'
 
 export function Composer({ conversationId }) {
   const app = useApp()
-  const [text, setText] = useState('')
+  // Unsent text stays as a draft for this chat, even after closing the app.
+  const [text, setText] = useState(() => readDraft(conversationId))
+  const textRef = useRef(text)
+  textRef.current = text
+  useEffect(() => {
+    const t = window.setTimeout(() => writeDraft(conversationId, text), 250)
+    return () => window.clearTimeout(t)
+  }, [text, conversationId])
+  useEffect(() => () => writeDraft(conversationId, textRef.current), [conversationId])
   const [image, setImage] = useState('')
   const [emoji, setEmoji] = useState(false)
   const fileRef = useRef(null)
   const typingFor = app.typing?.convId === conversationId
-  useBackHandler(emoji, () => setEmoji(false))
   useBackHandler(app.replyDraft?.convId === conversationId, app.cancelReply)
 
   async function submit() {
     const body = text
     const pic = image
     setText('')
+    writeDraft(conversationId, '')
     setImage('')
     setEmoji(false)
+    buzz('send')
     if (!body.trim() && !pic) {
       if (!typingFor) await app.continueChat(conversationId)
       return
@@ -58,16 +70,15 @@ export function Composer({ conversationId }) {
         </div>
       )}
       {emoji && (
-        <>
-          <button type="button" className="backdrop" aria-label="Close" onClick={() => setEmoji(false)} />
-          <div className="emoji-grid">
-            {EMOJIS.map((e) => (
-              <button key={e} type="button" onClick={() => setText((t) => t + e)}>
-                {e}
-              </button>
-            ))}
-          </div>
-        </>
+        <EmojiPicker
+          title="Emoji"
+          recents={app.settings.recentReactions ?? []}
+          onClose={() => setEmoji(false)}
+          onPick={(e) => {
+            setText((t) => t + e)
+            app.rememberEmoji(e)
+          }}
+        />
       )}
       <button
         className={`mic left ${app.listening ? 'live' : ''}`}

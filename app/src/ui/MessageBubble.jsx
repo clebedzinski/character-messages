@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { buzz } from '../haptics.js'
 import { useApp, SENSES } from '../store.js'
 import { messageText, ViewableImage, stripHiddenTags, EMOJIS, Avatar, conversationTitle } from '../main.js'
 import { Floating, Confirm, PromptDialog, PointMenu } from './Floating.jsx'
 import { SensoryNote } from './SensoryNote.jsx'
+import { EmojiPicker } from './EmojiPicker.jsx'
 import { GAMES } from '../games/engine.js'
 
 const QUICK_REACTIONS = ['❤️', '😂', '😮', '😢', '😡', '👍', '🔥', '🌶️']
@@ -81,7 +83,7 @@ export function MessageBubble({ message, mine, speaker, showSpeaker, highlight, 
   const g = useRef({ id: null, x: 0, y: 0, dx: 0, dy: 0, timer: 0, long: false, swiping: false })
 
   function openMenu(x, y) {
-    if (settings.vibrate !== false && navigator.vibrate) navigator.vibrate(18)
+    if (settings.vibrate !== false) buzz('menu')
     setSenseOpen(false)
     setAllEmoji(false)
     setMenu({ x, y })
@@ -94,6 +96,7 @@ export function MessageBubble({ message, mine, speaker, showSpeaker, highlight, 
     const dir = dx < 0 ? 'left' : 'right'
     if (dir === 'right' && message.versionIndex === 0) return setDrag(0)
     setDrag(0)
+    buzz('swipe')
     setAnim(`out-${dir}`)
     window.setTimeout(() => {
       if (dir === 'left') app.swipeNext(message.id)
@@ -168,30 +171,26 @@ export function MessageBubble({ message, mine, speaker, showSpeaker, highlight, 
     .filter(([k]) => k.endsWith(`:${message.id}`))
     .map(([, v]) => v)
 
+  // Your most-used reactions first, then the classics; ＋ opens the full picker.
+  const quick = [...new Set([...(settings.recentReactions ?? []), ...QUICK_REACTIONS])].slice(0, 7)
   const reactionBar = (at) => (
     <div
       className="reaction-bar"
+      data-testid="reaction-bar"
       style={{
         top: Math.max(8, at.top),
         left: Math.max(8, Math.min(at.left + at.width / 2 - 172, window.innerWidth - 352)),
       }}
       onPointerDown={(e) => e.stopPropagation()}
     >
-      {(allEmoji ? EMOJIS : QUICK_REACTIONS).map((emo) => (
-        <button
-          key={emo}
-          type="button"
-          className={message.reaction === emo ? 'on' : ''}
-          onClick={act(() => app.setReaction(message.id, emo))}
-        >
+      {quick.map((emo) => (
+        <button key={emo} type="button" className={message.reaction === emo ? 'on' : ''} onClick={act(() => app.setReaction(message.id, emo))}>
           {emo}
         </button>
       ))}
-      {!allEmoji && (
-        <button type="button" className="more" aria-label="More reactions" onClick={() => setAllEmoji(true)}>
-          ＋
-        </button>
-      )}
+      <button type="button" className="more" aria-label="More reactions" data-testid="more-reactions" onClick={act(() => setDialog({ kind: 'react' }))}>
+        ＋
+      </button>
     </div>
   )
 
@@ -309,7 +308,7 @@ export function MessageBubble({ message, mine, speaker, showSpeaker, highlight, 
       ))}
 
       {menu && (
-        <PointMenu x={menu.x} y={menu.y + 14} width={304} onClose={closeMenu} above={reactionBar} aboveHeight={allEmoji ? 170 : 50} className="msg-menu">
+        <PointMenu x={menu.x} y={menu.y + 14} width={304} onClose={closeMenu} above={reactionBar} aboveHeight={50} className="msg-menu">
           <div data-testid="message-menu">
             <button type="button" onClick={act(() => app.startReply(message.id))} data-testid="menu-reply">
               <span>↩️</span> Reply
@@ -372,6 +371,17 @@ export function MessageBubble({ message, mine, speaker, showSpeaker, highlight, 
         </PointMenu>
       )}
 
+      {dialog?.kind === 'react' && (
+        <EmojiPicker
+          recents={settings.recentReactions ?? []}
+          current={message.reaction}
+          onClose={() => setDialog(null)}
+          onPick={(e) => {
+            setDialog(null)
+            app.setReaction(message.id, e)
+          }}
+        />
+      )}
       {dialog?.kind === 'forward' && <ForwardDialog message={message} text={text} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'edit' && <EditDialog message={message} text={text} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'rewind' && (

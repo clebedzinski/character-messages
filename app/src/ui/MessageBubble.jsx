@@ -8,6 +8,22 @@ import { EmojiPicker } from './EmojiPicker.jsx'
 import { GAMES } from '../games/engine.js'
 import { SongCard, LocationCard, GifView, Sticker, GiftCard } from './Cards.jsx'
 
+// "Replied to their story": a small thumbnail of the story above your text.
+function StoryReplyThumb({ reply, mine }) {
+  const app = useApp()
+  const img = reply.imageId ? app.images.find((i) => i.id === reply.imageId) : null
+  const who = app.characters.find((c) => c.id === reply.characterId)?.name.split(' ')[0] ?? 'their'
+  return (
+    <div className="story-reply-thumb" data-testid="story-reply-thumb">
+      {img?.src && <img src={img.src} alt="" />}
+      <span>
+        <small>{mine ? `You replied to ${who === 'their' ? 'their' : `${who}'s`} story` : 'Replied to your story'}</small>
+        {reply.caption && <em>{reply.caption}</em>}
+      </span>
+    </div>
+  )
+}
+
 const QUICK_REACTIONS = ['❤️', '😂', '😮', '😢', '😡', '👍', '🔥', '🌶️']
 
 // Renders *actions* in italics and highlights a search term.
@@ -241,6 +257,7 @@ export function MessageBubble({ message, mine, speaker, showSpeaker, highlight, 
             <span>{message.replyTo.text}</span>
           </button>
         )}
+        {message.storyReply && <StoryReplyThumb reply={message.storyReply} mine={mine} />}
         {message.forward && (
           <div className="fwd">
             <div className="fwd-from">{message.forward.from} said:</div>

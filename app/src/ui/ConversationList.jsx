@@ -8,6 +8,7 @@ import { PointMenu, Confirm, PromptDialog } from './Floating.jsx'
 import { BackupReminder } from './Backup.jsx'
 import { buzz } from '../haptics.js'
 import { readDraft } from './drafts.js'
+import { StoriesRow, IconFeed } from './Social.jsx'
 
 const COLORS = ['#4285f4', '#ea4335', '#fbbc05', '#4285f4', '#34a853', '#ea4335', '#fbbc05', '#4285f4']
 
@@ -69,6 +70,12 @@ export function ConversationList() {
         <button className="icon-btn" aria-label="Search" data-testid="open-search" onClick={() => app.go({ name: 'search' })}>
           <IconSearch />
         </button>
+        {settings.feed !== false && (
+          <button className="icon-btn feed-btn" aria-label="Feed" data-testid="open-feed" onClick={() => app.go({ name: 'feed' })}>
+            <IconFeed />
+            {(app.feed?.posts ?? []).some((p) => p.authorId !== 'user' && p.at > (settings.feedSeenAt ?? 0)) && <i className="feed-dot" />}
+          </button>
+        )}
         <button className="icon-btn" aria-label="Contacts" onClick={() => app.go({ name: 'contacts' })}>
           <IconPeople />
         </button>
@@ -81,6 +88,7 @@ export function ConversationList() {
             {[
               ['Contacts', () => app.go({ name: 'contacts' })],
               [`Archived${archivedCount ? ` (${archivedCount})` : ''}`, () => setShowArchived(true)],
+              ['📰 Feed', () => app.go({ name: 'feed' }), 'menu-feed'],
               ['🏆 Achievements', () => app.go({ name: 'achievements' }), 'open-achievements'],
               ['Settings', () => app.go({ name: 'settings' }), 'open-settings'],
             ].map(([label, run, testId]) => (
@@ -102,6 +110,7 @@ export function ConversationList() {
       </header>
       <div className="list" data-testid="conv-list">
         <BackupReminder />
+        {!showArchived && <StoriesRow />}
         {!showArchived && (folders.length > 0 || unreadCount > 0) && (
           <div className="folder-chips" data-testid="folder-chips">
             {[['all', 'All'], ...(unreadCount ? [['unread', `Unread · ${unreadCount}`]] : []), ...folders.map((f) => [f, f])].map(([id, label]) => (

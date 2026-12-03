@@ -2,8 +2,9 @@ import { useMemo, useState } from 'react'
 import { useApp } from '../store.js'
 import { ViewableImage, imagePrompt, messageText, stripHiddenTags } from '../main.js'
 import { Confirm } from './Floating.jsx'
+import { ChapterList } from './StoryLines.jsx'
 
-export function Storybook({ id, names, messages }) {
+export function Storybook({ id, conv, names, messages }) {
   const app = useApp()
   const photos = app.images.filter((i) => i.conversationId === id).sort((a, b) => b.createdAt - a.createdAt)
   const suggested = useMemo(() => {
@@ -19,6 +20,8 @@ export function Storybook({ id, names, messages }) {
   const count = app.settings.imagesPerRequest || 1
   return (
     <div className="story" data-testid="storybook">
+      {conv && app.settings.chapters !== false && <ChapterList conv={conv} />}
+      <h2 className="story-sub">Photos</h2>
       <textarea value={prompt} onChange={(e) => setPrompt(e.target.value)} aria-label="Scene prompt" />
       <div className="story-actions">
         <button

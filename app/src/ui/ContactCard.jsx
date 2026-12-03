@@ -1,0 +1,300 @@
+// A character's contact card: cover, photo with the relationship ring, phone
+// number, birthday, socials, the relationship meter and label, how they have
+// changed (with roll back), and everything they've shared with you.
+import { useMemo, useState } from 'react'
+import { useApp } from '../store.js'
+import { Avatar, IconBack, ViewableImage, isRealPerson } from '../main.js'
+import { LABELS, bondLevel, bondUnlocks, DEFAULT_BOND } from '../life.js'
+import { Confirm } from './Floating.jsx'
+
+// Three thin arcs around a photo: closeness, trust and tension.
+export function BondRing({ bond, size = 48, children, onClick, testId, hidden }) {
+  if (hidden) return children
+  const b = { ...DEFAULT_BOND, ...(bond ?? {}) }
+  const r = size / 2 - 2
+  const c = 2 * Math.PI * r
+  const seg = c / 3
+  const gap = 6
+  const arcs = [
+    ['closeness', 'var(--bond-close, #e8457f)', b.closeness],
+    ['trust', 'var(--bond-trust, #1a73e8)', b.trust],
+    ['tension', 'var(--bond-tension, #f29900)', b.tension],
+  ]
+  return (
+    <span className={`bond-ring ${onClick ? 'tappable' : ''}`} style={{ width: size, height: size }} onClick={onClick} data-testid={testId} title={`${bondLevel(b)} · closeness ${Math.round(b.closeness)}, trust ${Math.round(b.trust)}, tension ${Math.round(b.tension)}`}>
+      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden="true">
+        {arcs.map(([k, color, v], i) => (
+          <g key={k} transform={`rotate(${-90 + i * 120} ${size / 2} ${size / 2})`}>
+            <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--line)" strokeWidth="2.5" strokeDasharray={`${seg - gap} ${c}`} strokeLinecap="round" />
+            <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={color} strokeWidth="2.5" strokeDasharray={`${Math.max(0.01, ((seg - gap) * v) / 100)} ${c}`} strokeLinecap="round" />
+          </g>
+        ))}
+      </svg>
+      <span className="bond-photo">{children}</span>
+    </span>
+  )
+}
+
+function hash(s) {
+  return [...String(s)].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7)
+}
+// A made-up number in the 555-01xx range, which is reserved for fiction.
+function fakeNumber(id) {
+  const h = hash(id)
+  const areas = [212, 310, 312, 415, 512, 617, 702, 818, 917, 206]
+  return `(${areas[h % areas.length]}) 555-01${String(h % 100).padStart(2, '0')}`
+}
+function handle(name) {
+  return `@${name.toLowerCase().replace(/[^a-z0-9]+/g, '.').replace(/^\.|\.$/g, '')}`
+}
+function birthdayLine(iso) {
+  if (!iso) return null
+  const [, m, d] = iso.split('-').map(Number)
+  const now = new Date()
+  let next = new Date(now.getFullYear(), m - 1, d)
+  if (next < new Date(now.toDateString())) next = new Date(now.getFullYear() + 1, m - 1, d)
+  const days = Math.round((next - new Date(now.toDateString())) / 86_400_000)
+  const label = next.toLocaleDateString([], { month: 'long', day: 'numeric' })
+  return `${label} · ${days === 0 ? 'today 🎂' : days === 1 ? 'tomorrow' : `in ${days} days`}`
+}
+
+export function ContactCard({ id }) {
+  const app = useApp()
+  const c = app.characters.find((x) => x.id === id)
+  const conv = c ? app.mainConvOf(c.id) : null
+  const bond = conv ? app.bondOf(conv.id, c.id) : DEFAULT_BOND
+  const [confirm, setConfirm] = useState(null)
+  const [growing, setGrowing] = useState(false)
+  const shared = useMemo(() => {
+    if (!c) return { photos: [], songs: [], places: [] }
+    const mine = app.messages.filter((m) => m.characterId === c.id)
+    const v = (m) => m.versions?.[m.versionIndex ?? 0] ?? {}
+    return {
+      photos: app.images.filter((i) => i.from === c.id && i.src).sort((a, b) => b.createdAt - a.createdAt),
+      songs: [...new Map(mine.filter((m) => v(m).song).map((m) => [`${v(m).song.artist}|${v(m).song.title}`, v(m).song])).values()].reverse(),
+      places: [...new Map(mine.filter((m) => v(m).location).map((m) => [v(m).location.name, v(m).location])).values()].reverse(),
+    }
+  }, [c, app.messages, app.images])
+  if (!c)
+    return (
+      <div className="screen">
+        <header className="topbar">
+          <button className="icon-btn" aria-label="Back" onClick={app.back}>
+            <IconBack />
+          </button>
+        </header>
+        <p className="hint">This contact no longer exists.</p>
+      </div>
+    )
+  const real = isRealPerson(c)
+  const first = c.name.split(' ')[0]
+  const av = (size, press) => <Avatar id={c.id} name={c.name} description={c.description} category={c.category} gender={c.gender} override={c.avatarOverride} size={size} press={press} />
+  const unlocks = bondUnlocks(bond)
+  const log = [...(bond.log ?? [])].reverse().slice(0, 6)
+  const history = [...(c.growthHistory ?? [])].reverse()
+  return (
+    <div className="screen contact-screen" data-testid="contact-card">
+      <div className="cc-cover" style={{ '--cc-h': hash(c.name) % 360 }}>
+        <button className="icon-btn cc-back" aria-label="Back" onClick={app.back}>
+          <IconBack />
+        </button>
+        <button type="button" className="cc-edit" onClick={() => app.go({ name: 'edit', id: c.id })} data-testid="cc-edit">
+          Edit
+        </button>
+      </div>
+      <div className="cc-body">
+        <div className="cc-head">
+          <BondRing bond={bond} size={112} testId="cc-ring">
+            {av(96, 'view')}
+          </BondRing>
+          <h1>{c.name}</h1>
+          <p className="cc-sub">
+            {c.label && <span className="cc-label">{LABELS.find(([k]) => k === c.label)?.[1]}</span>}
+            <span>{bondLevel(bond)}</span>
+          </p>
+          {c.description && <p className="cc-desc">{c.description}</p>}
+        </div>
+        <div className="cc-actions">
+          <button type="button" onClick={() => app.startChat([c.id])} data-testid="cc-message">
+            <span>💬</span>Message
+          </button>
+          {conv && (
+            <button type="button" onClick={() => app.openChatWindow(conv.id, 'date')} data-testid="cc-date">
+              <span>💘</span>Date
+            </button>
+          )}
+          {conv && (
+            <button type="button" onClick={() => app.openChatWindow(conv.id, 'games')}>
+              <span>🎲</span>Play
+            </button>
+          )}
+          {conv && (
+            <button type="button" onClick={() => app.openChatWindow(conv.id, 'scenario')}>
+              <span>🎬</span>Scenario
+            </button>
+          )}
+        </div>
+
+        <section className="cc-section cc-info">
+          <div>
+            <small>Mobile</small>
+            <b>{c.phone || fakeNumber(c.id)}</b>
+          </div>
+          {c.birthday && (
+            <div>
+              <small>Birthday</small>
+              <b>{birthdayLine(c.birthday)}</b>
+            </div>
+          )}
+          {!real && (
+            <div>
+              <small>Socials</small>
+              <b className="cc-handles">
+                <span>📸 {handle(c.name)}</span>
+                <span>𝕏 {handle(first)}</span>
+              </b>
+            </div>
+          )}
+        </section>
+
+        <section className="cc-section" data-testid="cc-relationship">
+          <h2>Relationship</h2>
+          {[
+            ['Closeness', 'close', bond.closeness],
+            ['Trust', 'trust', bond.trust],
+            ['Tension', 'tension', bond.tension],
+          ].map(([label, k, v]) => (
+            <div key={k} className={`cc-meter ${k}`}>
+              <span>{label}</span>
+              <i>
+                <b style={{ width: `${v}%` }} />
+              </i>
+              <small>{Math.round(v)}</small>
+            </div>
+          ))}
+          <label className="field cc-label-pick">
+            Label
+            <select value={c.label ?? ''} onChange={(e) => app.setLabel(c.id, e.target.value)} data-testid="cc-label">
+              {LABELS.map(([k, l]) => (
+                <option key={k} value={k}>
+                  {l}
+                </option>
+              ))}
+            </select>
+          </label>
+          <ul className="cc-unlocks">
+            {unlocks.map((u) => (
+              <li key={u.label} className={u.on ? 'on' : ''}>
+                <span>{u.on ? u.icon : '🔒'}</span> {u.label}
+              </li>
+            ))}
+          </ul>
+          {log.length > 0 && (
+            <ul className="cc-log">
+              {log.map((l, i) => (
+                <li key={i}>
+                  <span>
+                    {['closeness', 'trust', 'tension']
+                      .filter((k) => l.d?.[k])
+                      .map((k) => `${k === 'closeness' ? '💗' : k === 'trust' ? '🤝' : '⚡'}${l.d[k] > 0 ? '+' : ''}${l.d[k]}`)
+                      .join(' ')}
+                  </span>
+                  {l.why}
+                </li>
+              ))}
+            </ul>
+          )}
+          {!conv && <p className="hint">Start a chat with {first} to grow your relationship.</p>}
+        </section>
+
+        <section className="cc-section" data-testid="cc-growth">
+          <h2>How {first} has changed</h2>
+          {c.growth ? <p className="cc-growth">{c.growth}</p> : <p className="hint">Nothing yet. As your story goes on, {first} changes with it.</p>}
+          <label className="toggle-row">
+            <span className="toggle-copy">
+              <span>Grows over time</span>
+              <small>Every 50 or so messages, {first}&apos;s notes update from what happened between you.</small>
+            </span>
+            <input type="checkbox" className="switch" checked={c.grows !== false} onChange={(e) => app.patchCharacter(c.id, { grows: e.target.checked })} />
+          </label>
+          {conv && c.grows !== false && (
+            <button
+              type="button"
+              className="text-action"
+              disabled={growing}
+              data-testid="cc-grow-now"
+              onClick={() => {
+                setGrowing(true)
+                app.maybeGrow(conv.id, c.id, { force: true }).finally(() => setGrowing(false))
+              }}
+            >
+              {growing ? 'Thinking…' : 'Update now'}
+            </button>
+          )}
+          {history.length > 0 && (
+            <details className="fold">
+              <summary>History ({history.length})</summary>
+              <ul className="cc-history">
+                {history.map((h) => (
+                  <li key={h.id}>
+                    <small>
+                      {new Date(h.at).toLocaleDateString([], { month: 'short', day: 'numeric' })}
+                      {h.rollback ? ' · rolled back' : ''}
+                    </small>
+                    <p>{h.text || <em>Original persona</em>}</p>
+                    {h.text !== c.growth && (
+                      <button type="button" className="link" onClick={() => setConfirm(h)}>
+                        Roll back to this
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+              {c.growth && (
+                <button type="button" className="link danger-text" onClick={() => setConfirm({ id: null })}>
+                  Reset to original
+                </button>
+              )}
+            </details>
+          )}
+        </section>
+
+        {(shared.photos.length > 0 || shared.songs.length > 0 || shared.places.length > 0) && (
+          <section className="cc-section" data-testid="cc-shared">
+            <h2>Shared with you</h2>
+            {shared.photos.length > 0 && (
+              <div className="cc-photos">
+                {shared.photos.slice(0, 9).map((p) => (
+                  <ViewableImage key={p.id} src={p.src} name={`${first}-photo`} alt={p.prompt ?? ''} className="cc-photo" />
+                ))}
+              </div>
+            )}
+            {shared.songs.slice(0, 5).map((s) => (
+              <a key={`${s.artist}${s.title}`} className="cc-link" href={`https://music.youtube.com/search?q=${encodeURIComponent(`${s.artist} ${s.title}`)}`} target="_blank" rel="noreferrer">
+                🎵 {s.title}
+                {s.artist ? ` · ${s.artist}` : ''}
+              </a>
+            ))}
+            {shared.places.slice(0, 5).map((p) => (
+              <a key={p.name} className="cc-link" href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.name)}`} target="_blank" rel="noreferrer">
+                📍 {p.name}
+              </a>
+            ))}
+          </section>
+        )}
+      </div>
+      {confirm && (
+        <Confirm
+          title={confirm.id ? 'Roll back?' : 'Reset to original?'}
+          text={confirm.id ? `${first} goes back to how they were then. Nothing is deleted; you can roll forward again from the history.` : `${first} forgets how they've changed and is their original self again.`}
+          confirmLabel={confirm.id ? 'Roll back' : 'Reset'}
+          onCancel={() => setConfirm(null)}
+          onConfirm={() => {
+            app.rollbackGrowth(c.id, confirm.id)
+            setConfirm(null)
+          }}
+        />
+      )}
+    </div>
+  )
+}

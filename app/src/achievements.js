@@ -61,6 +61,14 @@ export const ACHIEVEMENTS = [
   ['perfect', '🎯', 'Perfectionist', 'Score 95% or more in a game.', (d) => [d.messages.some((m) => m.game?.result?.accuracy >= 95) ? 1 : 0, 1]],
   ['starred', '⭐', 'Keepsakes', 'Star 10 messages.', (d) => [d.messages.filter((m) => m.starred).length, 10]],
   ['storybook', '🖼️', 'Picture book', 'Collect 10 pictures in Storybooks.', (d) => [d.images.length, 10]],
+  ['inseparable', '💞', 'Inseparable', 'Grow so close to someone the meter says "Inseparable".', (d) => [Math.round(Math.max(0, ...d.conversations.flatMap((c) => Object.values(c.bonds ?? {}).map((b) => b?.closeness ?? 0)))), 80]],
+  ['first-date', '💘', 'First date', 'Go on a date with a character.', (d) => [d.events['first-date'] || d.messages.some((m) => m.dateEnd) ? 1 : 0, 1]],
+  ['scenario', '🎬', 'Plot twist', 'Start a scenario.', (d) => [d.conversations.some((c) => c.scenario) ? 1 : 0, 1]],
+  ['chapter', '📖', 'Chapter one', 'Reach the first chapter of a story.', (d) => [d.conversations.some((c) => c.chapters?.length) ? 1 : 0, 1]],
+  ['game-night', '🎲', 'Game night', 'Play a game in a chat (truth or dare, trivia, chess…).', (d) => [d.events['chat-game'] || d.messages.some((m) => m.gameLine) ? 1 : 0, 1]],
+  ['champion', '🏆', 'Champion', 'Beat a character at chess, trivia, tic-tac-toe or 20 questions.', (d) => [d.events['game-win'] ? 1 : 0, 1]],
+  ['story-reply', '📲', 'Slid into the DMs', "Reply to a character's story.", (d) => [userTexts(d).some((m) => m.storyReply) ? 1 : 0, 1]],
+  ['feed-post', '📰', 'Going public', 'Post something to the feed.', (d) => [d.events['feed-post'] ? 1 : 0, 1]],
 ].map(([id, icon, title, how, progress]) => ({ id, icon, title, how, progress }))
 
 export function progressOf(a, data) {

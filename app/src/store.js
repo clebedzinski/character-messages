@@ -52,6 +52,7 @@ import { buzz } from './haptics.js'
 import { extractTextingTags, splitBurst, burstGap, typoRate, makeTypo, textingInstructions } from './texting.js'
 import { findGif } from './gifs.js'
 import { newlyUnlocked } from './achievements.js'
+import { useLife, extractStoryTags } from './life.js'
 import { keepsNonSexual, isRealPerson, BUNDLED_AVATARS, bundledAvatarUrl } from './main.js'
 
 export const AppContext = createContext(null)
@@ -125,6 +126,8 @@ export function extractPhoto(text) {
   return { kind, brief: brief.slice(0, 600) }
 }
 
+// Character fields that only change in the background or on the contact card.
+const LIVE_FIELDS = ['stories', 'storyAt', 'growth', 'growthAt', 'growthHistory', 'grows', 'label', 'memory']
 const PHOTO_STYLE =
   'Photorealistic, real photograph taken on a smartphone camera, natural lighting, true-to-life skin and materials, slight phone-camera grain, candid and believable. Not an illustration, painting, anime or 3D render. No text, captions or watermarks. Any person shown is an adult.'
 
@@ -158,6 +161,7 @@ export function AppProvider({ children }) {
   const [toast, setToastState] = useState(null)
   const toastRef = useRef(null)
   toastRef.current = toast
+  const lifeRef = useRef(null)
   const [busy, setBusyState] = useState({})
   const [route, setRoute] = useState(() => parseRoute(window.location.hash))
   const [focus, setFocus] = useState(null)
@@ -254,8 +258,21 @@ export function AppProvider({ children }) {
     else if (routeHash(cur) !== routeHash(next)) navStack.current = [...navStack.current, cur].slice(-20)
     showRoute(next)
   }
+  // Open a chat with one of its windows already up (a date, a game, …).
+  const pendingOpen = useRef(null)
+  function openChatWindow(convId, win) {
+    pendingOpen.current = { convId, win, at: Date.now() }
+    go({ name: 'chat', id: convId, tab: 'chat' })
+  }
+  function takePendingOpen(convId) {
+    const p = pendingOpen.current
+    if (!p || p.convId !== convId || Date.now() - p.at > 5000) return null
+    pendingOpen.current = null
+    return p.win
+  }
   function parentOf(r) {
     if (r.name === 'chat') return { name: 'list' }
+    if (r.name === 'contact') return { name: 'contacts' }
     if (r.name === 'edit' || r.name === 'import') return { name: 'contacts' }
     return { name: 'list' }
   }
@@ -282,6 +299,15 @@ export function AppProvider({ children }) {
   function findCharacter(id) {
     return charactersRef.current.find((c) => c.id === id)
   }
+  // Your name in a chat: the persona picked for it, or your display name.
+  function personaFor(convId) {
+    const st = settingsRef.current
+    const id = (convId && findConversation(convId)?.personaId) || st.defaultPersonaId
+    return (st.personas ?? []).find((p) => p.id === id) ?? null
+  }
+  function userNameFor(convId) {
+    return personaFor(convId)?.name?.trim() || settingsRef.current.displayName || 'You'
+  }
   function findConversation(id) {
     return conversationsRef.current.find((c) => c.id === id)
   }
@@ -296,30 +322,33 @@ export function AppProvider({ children }) {
   }
 
   // ---------- persistence ----------
+  // The in-memory copy changes first, then it is saved, so a second change
+  // made while the first is still being written builds on it instead of
+  // overwriting it with an older copy.
   async function putCharacter(character) {
-    await (await getDb()).put('characters', character)
     const list = charactersRef.current.some((c) => c.id === character.id)
       ? charactersRef.current.map((c) => (c.id === character.id ? character : c))
       : [...charactersRef.current, character]
     setCharacters(list)
+    await (await getDb()).put('characters', character)
   }
   async function putConversation(conv) {
-    await (await getDb()).put('conversations', conv)
     const list = [conv, ...conversationsRef.current.filter((c) => c.id !== conv.id)]
     list.sort((a, b) => b.updatedAt - a.updatedAt)
     setConversations(list)
+    await (await getDb()).put('conversations', conv)
   }
   async function patchConversation(id, patch) {
     const conv = findConversation(id)
     if (conv) await putConversation({ ...conv, ...patch })
   }
   async function putMessage(message, touchConversation = true) {
-    await (await getDb()).put('messages', message)
     setMessages(
       messagesRef.current.some((m) => m.id === message.id)
         ? messagesRef.current.map((m) => (m.id === message.id ? message : m))
         : [...messagesRef.current, message],
     )
+    await (await getDb()).put('messages', message)
     if (!touchConversation) return
     const conv = findConversation(message.conversationId)
     if (!conv) return
@@ -377,7 +406,7 @@ export function AppProvider({ children }) {
       .slice(-40)
   }
   function pinnedNotes(convId) {
-    const names = (id) => (id ? findCharacter(id)?.name ?? 'Someone' : settingsRef.current.displayName || 'You')
+    const names = (id) => (id ? findCharacter(id)?.name ?? 'Someone' : userNameFor(convId))
     return conversationMessages(convId)
       .filter((m) => m.pinned)
       .map((m) => `${m.sender === 'user' ? names(null) : names(m.characterId)}: ${clip(stripHiddenTags(messageText(m)), 320)}`)
@@ -385,7 +414,7 @@ export function AppProvider({ children }) {
   function promptContext(convId, characterId) {
     const ids = memberIds(convId)
     const st = settingsRef.current
-    const userName = st.displayName || 'You'
+    const userName = userNameFor(convId)
     const extras = []
     if (characterId && situationOf(convId, characterId) === 'texting' && st.textingExtras !== false)
       extras.push(textingInstructions({ userName, bursts: st.bursts !== false, gifs: st.gifsFromCharacters !== false }))
@@ -393,6 +422,7 @@ export function AppProvider({ children }) {
     const today = localDay().slice(5)
     if (c?.birthday && c.birthday.slice(-5) === today) extras.push('Today is your birthday.')
     if (st.userBirthday && st.userBirthday.slice(-5) === today) extras.push(`Today is ${userName}'s birthday.`)
+    extras.push(...(lifeRef.current?.promptExtras(convId, characterId) ?? []))
     return {
       autoRemove: st.autoRemoveCharacters !== false,
       participants: ids.map((id) => findCharacter(id)).filter(Boolean),
@@ -425,7 +455,8 @@ export function AppProvider({ children }) {
   }
   // Pulls the hidden REMOVE and MOOD tags out of a reply and acts on them.
   async function finalizeReply(convId, rawIn) {
-    const tags = extractTextingTags(rawIn)
+    const story = extractStoryTags(rawIn)
+    const tags = extractTextingTags(story.text)
     const raw = tags.text
     const removal = extractRemoveTags(raw)
     if (settingsRef.current.autoRemoveCharacters !== false) {
@@ -451,6 +482,7 @@ export function AppProvider({ children }) {
       later: tags.later,
       seen: tags.seen,
       unsend: tags.unsend,
+      scene: story.scene,
     }
   }
   // Song, place and GIF cards that ride along with a version of a message.
@@ -523,7 +555,7 @@ export function AppProvider({ children }) {
     if (!v?.photo || !c) return
     const real = isRealPerson(c)
     const kind = real ? 'photo' : v.photo.kind
-    const userName = settingsRef.current.displayName || 'You'
+    const userName = userNameFor(m?.conversationId)
     await setPhoto(messageId, vi, { status: 'developing', error: undefined })
     try {
       let reference = null
@@ -714,7 +746,7 @@ export function AppProvider({ children }) {
     let speakers = active.filter((id) => mentions(body, findCharacter(id)?.name ?? ''))
     if (!speakers.length) speakers = active.length === 1 ? active : [active[Math.floor(Math.random() * active.length)]].filter(Boolean)
     const pending = [...(conv.pending ?? [])]
-    const userName = settingsRef.current.displayName || 'You'
+    const userName = userNameFor(convId)
     for (const id of speakers) {
       if (pending.some((p) => p.characterId === id)) continue
       const c = findCharacter(id)
@@ -813,7 +845,7 @@ export function AppProvider({ children }) {
       const out = await completeOnce(
         settingsRef.current,
         'You classify a roleplay chat. Return only JSON.',
-        `Recent chat:\n${storyContext(convId)}\n\nLatest message from ${settingsRef.current.displayName || 'You'}: ${body}\n\nAre they texting each other on their phones, or physically together in person right now? Return {"situation":"texting"} or {"situation":"in_person"}.`,
+        `Recent chat:\n${storyContext(convId)}\n\nLatest message from ${userNameFor(convId)}: ${body}\n\nAre they texting each other on their phones, or physically together in person right now? Return {"situation":"texting"} or {"situation":"in_person"}.`,
         40,
         { temperature: 0, validate: (v) => /texting|in_person/.test(v), maxAttempts: 3 },
       )
@@ -891,7 +923,7 @@ export function AppProvider({ children }) {
     const c = findCharacter(characterId)
     if (!c || !hasUsableModel(settingsRef.current) || remembering.current.has(`${convId}:${characterId}`)) return
     remembering.current.add(`${convId}:${characterId}`)
-    const userName = settingsRef.current.displayName || 'You'
+    const userName = userNameFor(convId)
     try {
       const mem = memoryOf(convId, characterId)
       const listing = (label, list) => `${label}:\n${list.map((n) => `- [${n.id}] ${n.text}`).join('\n') || '- (none)'}`
@@ -1008,7 +1040,7 @@ Each note under 15 words. Only new information that is not already kept. "outdat
     await updateMessage(messageId, (x) => ({ ...x, game: { ...x.game, status: 'played', result } }))
     const info = GAMES[m.game.type]
     const character = findCharacter(m.characterId)
-    const userName = settingsRef.current.displayName || 'You'
+    const userName = userNameFor(m.conversationId)
     const now = Date.now()
     await putMessage({
       id: makeId('m'),
@@ -1079,7 +1111,7 @@ Each note under 15 words. Only new information that is not already kept. "outdat
           settings: settingsRef.current,
           character,
           characters: charactersRef.current,
-          userName: settingsRef.current.displayName || 'You',
+          userName: userNameFor(convId),
           history: recentHistory(convId),
           mode: opts.mode,
           direction: opts.direction,
@@ -1107,6 +1139,8 @@ Each note under 15 words. Only new information that is not already kept. "outdat
       if (opts.humanTyping && currentChatId() === convId && document.visibilityState === 'visible')
         await new Promise((r) => setTimeout(r, Math.max(1200, Math.min(9000, (final.text?.length ?? 20) * 45))))
       const backdated = opts.at && opts.at < Date.now() - 30000 ? opts.at : null
+      // The story moved somewhere new: a scene card comes first.
+      if (final.scene && live()) await lifeRef.current?.addScene(convId, final.scene, (backdated ?? Date.now()) - 1)
       const parts = texting && settingsRef.current.bursts !== false ? splitBurst(final.text) : [final.text]
       const rate = texting ? typoRate(character) : 0
       for (let i = 0; i < parts.length; i++) {
@@ -1154,6 +1188,7 @@ Each note under 15 words. Only new information that is not already kept. "outdat
       if (final.game) created = await offerGame(created, final.game)
       maybeRemember(convId, characterId)
       maybeAutoTitle(convId)
+      lifeRef.current?.afterReply(convId, characterId)
       if (!live()) return created
       preloadFor(created.id)
       setTyping((t) => (t?.convId === convId ? null : t))
@@ -1202,7 +1237,7 @@ Each note under 15 words. Only new information that is not already kept. "outdat
   function startReply(messageId) {
     const m = findMessage(messageId)
     if (!m) return
-    const from = m.sender === 'user' ? settingsRef.current.displayName || 'You' : findCharacter(m.characterId)?.name ?? 'Someone'
+    const from = m.sender === 'user' ? userNameFor(m.conversationId) : findCharacter(m.characterId)?.name ?? 'Someone'
     setReplyDraft({ convId: m.conversationId, id: m.id, from, text: stripHiddenTags(messageText(m)) || (m.photo || m.image ? '📷 Photo' : '') })
   }
   function cancelReply() {
@@ -1231,11 +1266,13 @@ Each note under 15 words. Only new information that is not already kept. "outdat
       ...(extra.gif ? { gif: extra.gif } : {}),
       ...(extra.sticker ? { sticker: extra.sticker } : {}),
       ...(extra.at ? { scheduled: true } : {}),
+      ...(extra.storyReply ? { storyReply: extra.storyReply } : {}),
       ...(quote ? { replyTo: { id: quote.id, from: quote.from, text: clip(quote.text, 300) } } : {}),
     })
     if (quote && !extra.background) setReplyDraft(null)
     const conv = findConversation(convId)
     if (!conv) return
+    lifeRef.current?.onUserSend(convId, extra, body)
     // Texting again ends being left on read; they answer this instead.
     if (conv.seen || conv.promises?.some((p) => p.kind === 'after-read'))
       await putConversation({ ...findConversation(convId), seen: undefined, promises: (conv.promises ?? []).filter((p) => p.kind !== 'after-read') })
@@ -1269,7 +1306,7 @@ Each note under 15 words. Only new information that is not already kept. "outdat
         const last = msgs.at(-1)
         if (!last || last.sender !== 'character') return
         setSuggestions({ convId, forId: last.id, list: [], loading: true })
-        const userName = st.displayName || 'You'
+        const userName = userNameFor(convId)
         const voice = userVoice(convId)
         try {
           const out = await completeOnce(
@@ -1305,7 +1342,7 @@ Each note under 15 words. Only new information that is not already kept. "outdat
   // The wand in the message box: a few words become your full text, in your voice.
   async function writeMyReply(convId, draft) {
     const st = settingsRef.current
-    const userName = st.displayName || 'You'
+    const userName = userNameFor(convId)
     const voice = userVoice(convId, 12)
     const out = await completeOnce(
       st,
@@ -1386,6 +1423,7 @@ Each note under 15 words. Only new information that is not already kept. "outdat
         }
       }
       await celebrations()
+      await lifeRef.current?.tick()
     } finally {
       lifeBusy.current = false
     }
@@ -1552,7 +1590,7 @@ Each note under 15 words. Only new information that is not already kept. "outdat
           settings: settingsRef.current,
           character,
           characters: charactersRef.current,
-          userName: settingsRef.current.displayName || 'You',
+          userName: userNameFor(m.conversationId),
           history: recentHistory(latest.conversationId, latest.createdAt),
           mode: 'regen',
           priorVersions: latest.versions.map((v) => v.text),
@@ -1643,7 +1681,7 @@ Each note under 15 words. Only new information that is not already kept. "outdat
           settings: settingsRef.current,
           character,
           characters: charactersRef.current,
-          userName: settingsRef.current.displayName || 'You',
+          userName: userNameFor(m.conversationId),
           history: recentHistory(m.conversationId, m.createdAt),
           mode: 'regen',
           priorVersions: m.versions.map((v) => v.text),
@@ -1699,7 +1737,7 @@ Each note under 15 words. Only new information that is not already kept. "outdat
           settings: settingsRef.current,
           character,
           characters: charactersRef.current,
-          userName: settingsRef.current.displayName || 'You',
+          userName: userNameFor(m.conversationId),
           history: recentHistory(m.conversationId, m.createdAt),
           mode: 'redirect',
           redirectNote: note,
@@ -1822,7 +1860,7 @@ Each note under 15 words. Only new information that is not already kept. "outdat
   }
 
   function storyContext(convId, upTo) {
-    const userName = settingsRef.current.displayName || 'You'
+    const userName = userNameFor(convId)
     return conversationMessages(convId)
       .filter((m) => m.sender !== 'system' && (upTo == null || m.createdAt <= upTo))
       .slice(-12)
@@ -2022,7 +2060,7 @@ Each note under 15 words. Only new information that is not already kept. "outdat
   async function wandWrite({ convId, messageId, speakerId, instruction, draft }) {
     const m = messageId ? findMessage(messageId) : null
     const conversationId = convId ?? m?.conversationId
-    const userName = settingsRef.current.displayName || 'You'
+    const userName = userNameFor(convId ?? findMessage(messageId)?.conversationId)
     const speakerChar = speakerId ? findCharacter(speakerId) : m?.characterId ? findCharacter(m.characterId) : null
     const speaker = speakerChar ? speakerChar.name : userName
     const system = [
@@ -2386,7 +2424,12 @@ Each note under 15 words. Only new information that is not already kept. "outdat
   }
   async function saveCharacter(character, isNew = false, { stay = false } = {}) {
     const id = isNew ? uniqueCharacterId(character.name) : character.id
-    await putCharacter({ ...character, id, premade: !isNew && character.premade, createdAt: character.createdAt ?? Date.now() })
+    // Things that change on their own while the form is open (stories, how
+    // they've grown, memories, the label from their contact card) come from
+    // the latest copy, not from the form's snapshot.
+    const live = !isNew ? findCharacter(id) : null
+    const kept = live ? Object.fromEntries(LIVE_FIELDS.filter((k) => k in live).map((k) => [k, live[k]])) : {}
+    await putCharacter({ ...character, ...kept, id, premade: !isNew && character.premade, createdAt: character.createdAt ?? Date.now() })
     if (!stay) go({ name: 'contacts' })
     return id
   }
@@ -2704,7 +2747,51 @@ Each note under 15 words. Only new information that is not already kept. "outdat
     if (msg) announce(conv.id, c.id, msg)
   }
 
+  // Batch 3: characters' lives and the story around them (life.js).
+  const life = useLife({
+    settingsRef,
+    startChat,
+    conversationsRef,
+    messagesRef,
+    charactersRef,
+    imagesRef,
+    setImages,
+    commitSettings,
+    findCharacter,
+    findConversation,
+    findMessage,
+    conversationMessages,
+    putConversation,
+    patchConversation,
+    putMessage,
+    updateMessage,
+    putCharacter,
+    patchCharacter,
+    generateFor,
+    showToast,
+    fail,
+    go,
+    currentChatId,
+    announce,
+    setSituation,
+    situationOf,
+    userNameFor,
+    personaFor,
+    noteEvent,
+    availabilityOf,
+    send,
+    memberIds,
+    profilePicture,
+    interrupt,
+    tokenRef,
+  })
+  lifeRef.current = life
+
   const value = {
+    ...life,
+    patchConversation,
+    userNameFor,
+    personaFor,
     ready,
     route,
     characters,
@@ -2804,6 +2891,8 @@ Each note under 15 words. Only new information that is not already kept. "outdat
     setTheme,
     archiveConversation,
     openHistory,
+    openChatWindow,
+    takePendingOpen,
     newHistory,
     duplicateConversation,
     trashConversation,

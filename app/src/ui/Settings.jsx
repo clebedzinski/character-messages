@@ -10,6 +10,7 @@ import { BackupSection } from './Backup.jsx'
 import { SoundPicker, VibePicker } from './SoundPickers.jsx'
 import { inQuietHours } from '../notify.js'
 import { HAPTIC_LEVELS, buzz } from '../haptics.js'
+import { PersonaManager } from './Personas.jsx'
 
 function Section({ title, children, id }) {
   return (
@@ -127,9 +128,11 @@ export function SettingsScreen() {
         <div className="jump-chips" hidden={!!query}>
           {[
             ['set-look', 'Look'],
+            ['set-you', 'You'],
             ['set-backup', 'Backup'],
             ['set-chat', 'Chat'],
             ['set-texting', 'Texting'],
+            ['set-story', 'Story'],
             ['set-games', 'Games'],
             ['set-keys', 'API keys'],
             ['models', 'Models'],
@@ -143,10 +146,14 @@ export function SettingsScreen() {
           ))}
         </div>
 
-        <label className="field set-loose" data-keywords="me profile display">
-          Your name
-          <input value={s.displayName} onChange={(e) => set({ displayName: e.target.value })} />
-        </label>
+        <Section title="You" id="set-you">
+          <label className="field" data-keywords="me profile display persona">
+            Your name
+            <input value={s.displayName} onChange={(e) => set({ displayName: e.target.value })} />
+          </label>
+          <h3 className="sub-head" data-keywords="persona personas character versions of you backstory">Personas</h3>
+          <PersonaManager />
+        </Section>
 
         <Section title="Look & feel" id="set-look">
           <div className="field" data-keywords="theme dark mode light black oled night appearance colours colors">
@@ -314,6 +321,44 @@ export function SettingsScreen() {
             <small className="hint">Up to three of your favorite characters text you on the day. Chat anniversaries (one month, 100 days, every year) are celebrated too.</small>
           </label>
           <p className="hint">Hold the send button to schedule a text. Type a few words and tap 🪄 to have it written in your voice.</p>
+        </Section>
+
+        <Section title="Story & relationships" id="set-story">
+          <Toggle
+            label="Relationship meter"
+            hint="Closeness, trust and tension shift as you talk (a ring around their photo) and change how they act. Uses one small AI request every few messages."
+            checked={s.relationships !== false}
+            onChange={(v) => set({ relationships: v })}
+            testId="toggle-relationships"
+          />
+          <label className="field" data-keywords="grow growth change evolve persona">
+            Characters change every
+            <select value={s.growthEvery ?? 50} onChange={(e) => set({ growthEvery: Number(e.target.value) })}>
+              {[25, 50, 100, 200].map((n) => (
+                <option key={n} value={n}>
+                  {n} messages
+                </option>
+              ))}
+            </select>
+            <small className="hint">Their notes update from what happened between you. Turn it off or roll it back per character on their contact card.</small>
+          </label>
+          <Toggle label="Scene cards" hint="When the story moves somewhere new, a card with the place and time slides in." checked={s.sceneCards !== false} onChange={(v) => set({ sceneCards: v })} testId="toggle-scenes" />
+          <Toggle label="Pictures on scene cards" hint="Paints each new scene with your image service." checked={s.scenePictures !== false} onChange={(v) => set({ scenePictures: v })} />
+          <Toggle label="“Previously on…”" hint="Come back after six hours or more and get a short recap of where you left off." checked={s.recaps !== false} onChange={(v) => set({ recaps: v })} />
+          <Toggle label="Chapters" hint="Long chats are split into named chapters with a summary and a cover picture (Storybook tab)." checked={s.chapters !== false} onChange={(v) => set({ chapters: v })} />
+          <label className="field" data-keywords="chapter length">
+            Chapter length
+            <select value={s.chapterSize ?? 40} onChange={(e) => set({ chapterSize: Number(e.target.value) })}>
+              {[20, 40, 80, 150].map((n) => (
+                <option key={n} value={n}>
+                  {n} messages
+                </option>
+              ))}
+            </select>
+          </label>
+          <Toggle label="Stories" hint="Characters post 24-hour stories, photos from their day, at the top of your chats." checked={s.stories !== false} onChange={(v) => set({ stories: v })} testId="toggle-stories" />
+          <Toggle label="Social feed" hint="Characters post, comment on each other's posts and like yours." checked={s.feed !== false} onChange={(v) => set({ feed: v })} testId="toggle-feed" />
+          <p className="hint">The narrator, scenarios, dates, games and the story map are in each chat's ⋮ menu.</p>
         </Section>
 
         <Section title="Satisfaction games" id="set-games">

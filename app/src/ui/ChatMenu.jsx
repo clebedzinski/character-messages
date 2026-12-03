@@ -226,6 +226,7 @@ function ExportWindow({ conversation, title, members, messages, onClose }) {
         includeSensory: sensory,
         images: app.images.filter((i) => i.conversationId === conversation.id),
       })
+      if (format === 'epub') app.noteEvent?.('book')
       app.showToast(format === 'epub' ? 'Book ready: open it in Apple Books, Google Play Books or any e-reader.' : `Exported ${format.toUpperCase()}`, format === 'epub' ? 4000 : undefined)
       onClose()
     } catch (err) {

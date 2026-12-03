@@ -2284,10 +2284,13 @@ Each note under 15 words. Only new information that is not already kept. "outdat
     else if (failed.length) showToast(`${results.length - failed.length} of ${results.length} photos made it.`)
   }
   async function deleteImage(id) {
-    await (await getDb()).delete('images', id)
     const rec = imagesRef.current.find((i) => i.id === id)
-    if (rec?.src?.startsWith('blob:')) URL.revokeObjectURL(rec.src)
-    setImages(imagesRef.current.filter((i) => i.id !== id))
+    // A comic takes its panels with it.
+    const ids = rec?.kind === 'comic' ? [id, ...imagesRef.current.filter((i) => i.comicId === id).map((i) => i.id)] : [id]
+    const db = await getDb()
+    for (const x of ids) await db.delete('images', x)
+    for (const r of imagesRef.current.filter((i) => ids.includes(i.id))) if (r.src?.startsWith('blob:')) URL.revokeObjectURL(r.src)
+    setImages(imagesRef.current.filter((i) => !ids.includes(i.id)))
   }
 
   // ---------- conversations ----------
@@ -2984,6 +2987,7 @@ Each note under 15 words. Only new information that is not already kept. "outdat
     ...life,
     ...media,
     ...art,
+    noteEvent,
     patchConversation,
     userNameFor,
     personaFor,

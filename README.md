@@ -15,8 +15,8 @@ Live app: https://clebedzinski.github.io/character-messages/
   - `src/research.js`: the Auto button (Wikipedia/Wikidata, web search, profile photos)
   - `src/transcribe.js`: video/audio transcription with speakers kept apart
   - `src/games/`: the five satisfaction rhythm games
-  - `src/exporters.js`: chat export to TXT, XML, HTML and PDF
-  - `src/backup.js`: backup & restore of everything as one .zip
+  - `src/exporters.js`: chat export to TXT, XML, HTML, PDF and an illustrated book
+  - `src/backup.js`: backup & restore of everything (pictures and voice notes included) as one .zip
   - `src/appearance.js`: light / dark / black mode, text size, chat font, discreet mode
   - `src/haptics.js`, `src/notify.js`: vibration, message tones, quiet hours, notifications
   - `src/texting.js`: texting realism (hidden reply tags for tap-backs, songs, places, GIFs, promises, left on read, unsend; bursts; typos)
@@ -25,6 +25,12 @@ Live app: https://clebedzinski.github.io/character-messages/
   - `src/life.js`: characters' lives and the story around them (relationship meter and labels, characters who change, personas in prompts, scene cards, narrator, "Previously on…", chapters, scenarios, dates, story map, games in a chat)
   - `src/social.js`: 24-hour stories and the social feed
   - `src/chatgames.js`: rules and computer players for truth or dare, 20 questions, trivia, tic-tac-toe and chess
+  - `src/media.js`: voice notes, phone and video calls, voicemail, "same photo, but…", locked looks, the gallery's favourites and albums
+  - `src/voicenotes.js`, `src/calls.js`: recording and waveforms; phone and video call turns
+  - `src/ambience.js`: ambient sound for scenes and "hear it for real"
+  - `src/art.js`: chat wallpapers, comics and photo-journal captions
+  - `src/ebook.js`: the illustrated book export (EPUB)
+  - `src/flyin.js`: the avatar fly-in between the list and a chat
   - `src/diagnostics.js`: the request/error log behind Settings → Diagnostics (keys are never logged)
   - `src/ui/`: screens and windows
 - `site/` is the built app that GitHub Pages publishes. Don't edit it by hand.

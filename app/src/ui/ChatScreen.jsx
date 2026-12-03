@@ -179,6 +179,7 @@ export function ChatScreen({ id, tab }) {
     )
 
   const theme = themeById(conv.theme)
+  const hasWallpaper = !!conv.wallpaper?.imageId && app.images.some((i) => i.id === conv.wallpaper.imageId && i.src)
   // The plain theme follows the app's dark mode; light chat themes keep their own light colours.
   const appDark = isDark(app.settings)
   const themeClass = theme.dark || (appDark && theme.id === 'default') ? 'dark-theme' : appDark ? 'light-theme' : ''
@@ -190,7 +191,7 @@ export function ChatScreen({ id, tab }) {
   const chapterAt = new Map((conv.chapters ?? []).map((ch) => [ch.startId, ch]))
 
   return (
-    <div className={`screen chat-screen theme-${theme.id} ${themeClass} ${conv.wallpaper?.imageId && tab === 'chat' ? 'has-wallpaper' : ''}`} style={theme.vars} data-testid="chat-screen">
+    <div className={`screen chat-screen theme-${theme.id} ${themeClass} ${hasWallpaper && tab === 'chat' ? 'has-wallpaper' : ''}`} style={theme.vars} data-testid="chat-screen">
       <header className="topbar chat-top">
         <button
           className="icon-btn"

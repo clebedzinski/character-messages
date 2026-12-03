@@ -2275,7 +2275,8 @@ function retryTemperature(base, attempt) {
 }
 // Models that just said "busy" or "too many requests" sit out for a little
 // while. This is kept in memory only, never saved to settings.
-var resting = new Map();
+var resting = new Map(),
+  lastGoodModel = null;
 function rest(m, ms) {
   resting.set(modelKey(m), Date.now() + ms);
 }
@@ -2323,7 +2324,8 @@ async function completeWithRetries(o) {
         (a, b) => (resting.get(modelKey(a)) ?? 0) - (resting.get(modelKey(b)) ?? 0),
       );
     }
-    let model = pool[0];
+    // The model that answered last time goes first.
+    let model = pool.find((m) => modelKey(m) === lastGoodModel) ?? pool[0];
     attempt += 1;
     o.onAttempt?.(attempt, model);
     try {
@@ -2352,6 +2354,7 @@ async function completeWithRetries(o) {
         continue;
       }
       model.failed = !1;
+      lastGoodModel = modelKey(model);
       o.onModels?.(models, [...authFailed]);
       return {
         value,
@@ -2374,7 +2377,9 @@ async function completeWithRetries(o) {
         } else if (others > 0) {
           // Busy, rate-limited or a network hiccup: skip it for a while,
           // but leave it checked.
-          rest(model, kind === `rate_limit` ? 60e3 : 20e3);
+          // A model that didn't answer at all sits out much longer.
+          rest(model, err?.timedOut ? 10 * 60e3 : kind === `rate_limit` ? 60e3 : 20e3);
+          if (lastGoodModel === modelKey(model)) lastGoodModel = null;
         } else {
           // Last model standing: wait it out instead of giving up.
           await new Promise((r) =>
@@ -3055,7 +3060,10 @@ function geminiGeneration(id, maxTokens, temperature, seed, plain) {
 }
 // A request that hangs should fail over to the next model, not wait forever.
 function requestTimeout(model, opts) {
-  return opts.timeoutMs ?? (/pro|opus|gpt-5|o\d|reason|think/i.test(model.id) ? 90e3 : 50e3);
+  if (opts.timeoutMs) return opts.timeoutMs;
+  let slow = /pro|opus|gpt-5|o\d|reason|think/i.test(model.id);
+  // A reply you're waiting for gives up sooner and tries the next model.
+  return opts.priority === `low` ? (slow ? 90e3 : 60e3) : slow ? 60e3 : 30e3;
 }
 async function callModel(e, t, n) {
   let r = e.keys[t.provider]?.trim();
@@ -3073,9 +3081,12 @@ async function callModel(e, t, n) {
         err instanceof ProviderError
           ? err
           : err?.name === `TimeoutError`
-            ? new ProviderError(
-                `overloaded`,
-                `No answer from ${t.id} within ${Math.round(requestTimeout(t, opts) / 1000)} s`,
+            ? Object.assign(
+                new ProviderError(
+                  `overloaded`,
+                  `No answer from ${t.id} within ${Math.round(requestTimeout(t, opts) / 1000)} s`,
+                ),
+                { timedOut: !0 },
               )
             : new ProviderError(
                 `network`,

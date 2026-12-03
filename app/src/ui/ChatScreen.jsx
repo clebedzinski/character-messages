@@ -11,6 +11,9 @@ import { isDark } from '../appearance.js'
 import { buzz } from '../haptics.js'
 import { GameOverlay } from '../games/GameOverlay.jsx'
 import { BondRing } from './ContactCard.jsx'
+import { StoryLine, ChapterDivider, RecapCard } from './StoryLines.jsx'
+import { DateBar } from './StoryWindows.jsx'
+import { ChatGamePanel } from './ChatGames.jsx'
 
 export function ChatScreen({ id, tab }) {
   const app = useApp()
@@ -149,6 +152,7 @@ export function ChatScreen({ id, tab }) {
   const groups = !!app.settings.bubbleGroups
   const animate = app.settings.animations !== false
   const sub = conv.characterIds.length > 1 ? `Texting with ${title} (RCS)` : `Texting with ${title} (SMS/MMS)`
+  const chapterAt = new Map((conv.chapters ?? []).map((ch) => [ch.startId, ch]))
 
   return (
     <div className={`screen chat-screen theme-${theme.id} ${themeClass}`} style={theme.vars} data-testid="chat-screen">
@@ -203,7 +207,7 @@ export function ChatScreen({ id, tab }) {
         </button>
       </div>
       {tab === 'story' ? (
-        <Storybook id={id} names={names} messages={messages} />
+        <Storybook id={id} conv={conv} names={names} messages={messages} />
       ) : tab === 'histories' ? (
         <Histories conversation={conv} members={members} />
       ) : (
@@ -231,6 +235,7 @@ export function ChatScreen({ id, tab }) {
                 const showAvatar = !groups || pos === 'last' || pos === 'single'
                 return (
                   <div key={m.id}>
+                    {chapterAt.has(m.id) && <ChapterDivider chapter={chapterAt.get(m.id)} />}
                     {newDay && <div className="day">{formatDayStamp(m.createdAt)}</div>}
                     {m.id === unreadMark.current && (
                       <div className="unread-divider" data-testid="unread-divider">
@@ -238,9 +243,7 @@ export function ChatScreen({ id, tab }) {
                       </div>
                     )}
                     {m.sender === 'system' ? (
-                      <div className="system-line" data-testid="system-line" data-mid={m.id}>
-                        {messageText(m)}
-                      </div>
+                      <StoryLine m={m} />
                     ) : (
                       <div className={`msg-row ${m.sender === 'user' ? 'mine' : ''} grp-${pos} ${fresh ? 'fresh' : ''}`}>
                         {m.sender === 'character' &&
@@ -277,6 +280,7 @@ export function ChatScreen({ id, tab }) {
                   </div>
                 )
               })}
+              <RecapCard key={`recap-${id}`} conv={conv} messages={messages} />
               {app.typing?.convId === id && <TypingRow conv={conv} members={members} typing={app.typing} group={members.length > 1} />}
               {(conv.scheduled ?? []).map((item) => (
                 <ScheduledRow key={item.id} convId={id} item={item} />
@@ -298,6 +302,8 @@ export function ChatScreen({ id, tab }) {
             </div>
           ) : (
             <>
+              <DateBar conversation={conv} />
+              <ChatGamePanel conversation={conv} />
               {app.suggestions?.convId === id && <Suggestions convId={id} data={app.suggestions} />}
               <Composer conversationId={id} />
             </>

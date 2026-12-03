@@ -2740,6 +2740,7 @@ Each note under 15 words. Only new information that is not already kept. "outdat
   // Batch 3: characters' lives and the story around them (life.js).
   const life = useLife({
     settingsRef,
+    startChat,
     conversationsRef,
     messagesRef,
     charactersRef,

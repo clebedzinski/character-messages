@@ -5,6 +5,7 @@
 import { useRef } from 'react'
 import { completeOnce, stripHiddenTags, messageText, clip, makeId, hasUsableModel, getDb, isRealPerson } from './main.js'
 import { makeImage, imageRecordSrc } from './images.js'
+import { useSocial } from './social.js'
 import { CHAT_GAMES, gameTitle, gamePrompt, tttResult, tttMove, loadChess, chessMove, triviaPrompt, parseTrivia } from './chatgames.js'
 
 // ---------- relationship meter ----------
@@ -192,6 +193,8 @@ export function useLife(core) {
     core.setImages([...core.imagesRef.current, { ...record, src: imageRecordSrc(record) }])
     return record
   }
+
+  const social = useSocial(core, { saveImage, bumpBond, s, once, json })
 
   // ----- bonds -----
   function bondOf(convId, characterId) {
@@ -846,9 +849,11 @@ export function useLife(core) {
   async function tick() {
     const now = Date.now()
     for (const conv of [...core.conversationsRef.current]) for (const d of (conv.dates ?? []).filter((x) => x.at <= now)) await startDate(conv.id, d)
+    social.socialTick().catch(() => null)
   }
 
   return {
+    ...social,
     bondOf,
     mainConvOf,
     bumpBond,
@@ -882,7 +887,7 @@ export function useLife(core) {
     tttPlay,
     tttNextRound,
     chessPlay,
-    finishGame,
+    finishChatGame: finishGame,
     endChatGame,
     twentyGuessed,
     isReal: isRealPerson,

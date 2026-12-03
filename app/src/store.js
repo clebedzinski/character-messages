@@ -126,6 +126,8 @@ export function extractPhoto(text) {
   return { kind, brief: brief.slice(0, 600) }
 }
 
+// Character fields that only change in the background or on the contact card.
+const LIVE_FIELDS = ['stories', 'storyAt', 'growth', 'growthAt', 'growthHistory', 'grows', 'label', 'memory']
 const PHOTO_STYLE =
   'Photorealistic, real photograph taken on a smartphone camera, natural lighting, true-to-life skin and materials, slight phone-camera grain, candid and believable. Not an illustration, painting, anime or 3D render. No text, captions or watermarks. Any person shown is an adult.'
 
@@ -320,30 +322,33 @@ export function AppProvider({ children }) {
   }
 
   // ---------- persistence ----------
+  // The in-memory copy changes first, then it is saved, so a second change
+  // made while the first is still being written builds on it instead of
+  // overwriting it with an older copy.
   async function putCharacter(character) {
-    await (await getDb()).put('characters', character)
     const list = charactersRef.current.some((c) => c.id === character.id)
       ? charactersRef.current.map((c) => (c.id === character.id ? character : c))
       : [...charactersRef.current, character]
     setCharacters(list)
+    await (await getDb()).put('characters', character)
   }
   async function putConversation(conv) {
-    await (await getDb()).put('conversations', conv)
     const list = [conv, ...conversationsRef.current.filter((c) => c.id !== conv.id)]
     list.sort((a, b) => b.updatedAt - a.updatedAt)
     setConversations(list)
+    await (await getDb()).put('conversations', conv)
   }
   async function patchConversation(id, patch) {
     const conv = findConversation(id)
     if (conv) await putConversation({ ...conv, ...patch })
   }
   async function putMessage(message, touchConversation = true) {
-    await (await getDb()).put('messages', message)
     setMessages(
       messagesRef.current.some((m) => m.id === message.id)
         ? messagesRef.current.map((m) => (m.id === message.id ? message : m))
         : [...messagesRef.current, message],
     )
+    await (await getDb()).put('messages', message)
     if (!touchConversation) return
     const conv = findConversation(message.conversationId)
     if (!conv) return
@@ -2419,7 +2424,12 @@ Each note under 15 words. Only new information that is not already kept. "outdat
   }
   async function saveCharacter(character, isNew = false, { stay = false } = {}) {
     const id = isNew ? uniqueCharacterId(character.name) : character.id
-    await putCharacter({ ...character, id, premade: !isNew && character.premade, createdAt: character.createdAt ?? Date.now() })
+    // Things that change on their own while the form is open (stories, how
+    // they've grown, memories, the label from their contact card) come from
+    // the latest copy, not from the form's snapshot.
+    const live = !isNew ? findCharacter(id) : null
+    const kept = live ? Object.fromEntries(LIVE_FIELDS.filter((k) => k in live).map((k) => [k, live[k]])) : {}
+    await putCharacter({ ...character, ...kept, id, premade: !isNew && character.premade, createdAt: character.createdAt ?? Date.now() })
     if (!stay) go({ name: 'contacts' })
     return id
   }
@@ -2779,6 +2789,7 @@ Each note under 15 words. Only new information that is not already kept. "outdat
 
   const value = {
     ...life,
+    patchConversation,
     userNameFor,
     personaFor,
     ready,

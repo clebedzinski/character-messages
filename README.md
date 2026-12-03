@@ -22,6 +22,9 @@ Live app: https://clebedzinski.github.io/character-messages/
   - `src/texting.js`: texting realism (hidden reply tags for tap-backs, songs, places, GIFs, promises, left on read, unsend; bursts; typos)
   - `src/gifs.js`: GIF search through GIPHY or Tenor
   - `src/achievements.js`: milestones worked out from saved chats
+  - `src/life.js`: characters' lives and the story around them (relationship meter and labels, characters who change, personas in prompts, scene cards, narrator, "Previously on…", chapters, scenarios, dates, story map, games in a chat)
+  - `src/social.js`: 24-hour stories and the social feed
+  - `src/chatgames.js`: rules and computer players for truth or dare, 20 questions, trivia, tic-tac-toe and chess
   - `src/ui/`: screens and windows
 - `site/` is the built app that GitHub Pages publishes. Don't edit it by hand.
 

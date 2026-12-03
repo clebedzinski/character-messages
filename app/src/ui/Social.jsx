@@ -208,7 +208,7 @@ function PostCard({ post }) {
       <ul className="post-comments">
         {comments.map((cm) => (
           <li key={cm.id} data-testid="post-comment">
-            <b>{name(cm.authorId).split(' ')[0]}</b> {cm.text}
+            <b>{name(cm.authorId)}</b> {cm.text}
           </li>
         ))}
       </ul>

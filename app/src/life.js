@@ -3,7 +3,7 @@
 // narrator, "Previously on…", chapters, scenarios, dates and the story map.
 // useLife() runs inside the app store and gets the store's helpers as `core`.
 import { useRef } from 'react'
-import { completeOnce, stripHiddenTags, messageText, clip, makeId, hasUsableModel, getDb, isRealPerson } from './main.js'
+import { completeOnce, stripHiddenTags, messageText, clip, makeId, hasUsableModel, getDb, isRealPerson, keepsNonSexual } from './main.js'
 import { makeImage, imageRecordSrc } from './images.js'
 import { useSocial } from './social.js'
 import { CHAT_GAMES, gameTitle, gamePrompt, tttResult, tttMove, loadChess, chessMove, triviaPrompt, parseTrivia } from './chatgames.js'
@@ -57,15 +57,23 @@ const LABEL_PROMPTS = {
   coworker: (u) => `${u} is your coworker.`,
 }
 
-function bondPrompt(b, label, userName) {
+// Romantic labels a real person who hasn't agreed to romance doesn't act on.
+const ROMANTIC = new Set(['crush', 'partner', 'married', 'ex'])
+export function labelLine(label, userName, platonic) {
+  if (!label || !LABEL_PROMPTS[label]) return null
+  if (platonic && ROMANTIC.has(label)) return `${userName} is someone you care about; keep things friendly and platonic.`
+  return LABEL_PROMPTS[label](userName)
+}
+function bondPrompt(b, label, userName, platonic) {
   const v = { ...DEFAULT_BOND, ...(b ?? {}) }
   const lines = [
     `Your relationship with ${userName} right now: ${bondLevel(v).toLowerCase()} (closeness ${Math.round(v.closeness)}/100, trust ${Math.round(v.trust)}/100, tension ${Math.round(v.tension)}/100).`,
   ]
-  if (label && LABEL_PROMPTS[label]) lines.push(LABEL_PROMPTS[label](userName))
+  const l = labelLine(label, userName, platonic)
+  if (l) lines.push(l)
   if (v.closeness < 20) lines.push('You are still a little guarded and polite with them.')
-  else if (v.closeness >= 80) lines.push('You are deeply attached and say what you really feel.')
-  else if (v.closeness >= 60) lines.push('You are affectionate: inside jokes and pet names come naturally.')
+  else if (v.closeness >= 80) lines.push(platonic ? 'You are a devoted friend and say what you really think.' : 'You are deeply attached and say what you really feel.')
+  else if (v.closeness >= 60) lines.push(platonic ? 'You are close friends: inside jokes come naturally.' : 'You are affectionate: inside jokes and pet names come naturally.')
   else if (v.closeness >= 40) lines.push('You are warm and familiar with them.')
   if (v.trust >= 60) lines.push('You trust them enough to open up about your past and fears.')
   else if (v.trust < 25) lines.push('You hold things back; trust has to be earned.')
@@ -183,6 +191,14 @@ export function useLife(core) {
       .join('\n')
   }
   const json = (out) => JSON.parse(out.slice(out.indexOf('{'), out.lastIndexOf('}') + 1))
+  const jsonWith = (keys) => (v) => {
+    try {
+      const j = json(v)
+      return keys.every((k) => j[k] !== undefined && j[k] !== '')
+    } catch {
+      return false
+    }
+  }
   async function systemLine(convId, text, extra = {}, at = Date.now()) {
     const m = { id: makeId('m'), conversationId: convId, sender: 'system', versions: [{ text, createdAt: at }], versionIndex: 0, createdAt: at, ...extra }
     await core.putMessage(m, false)
@@ -242,7 +258,7 @@ export function useLife(core) {
           `You track the relationship between ${c.name} and ${user} in an ongoing roleplay. Reply with JSON only.`,
           `Current: closeness ${Math.round(cur.closeness)}, trust ${Math.round(cur.trust)}, tension ${Math.round(cur.tension)} (each 0 to 100).\n\nRecent conversation:\n${chatContext(convId, 14)}\n\nHow did these last messages change things, from ${c.name}'s side? Return {"closeness":-5..5,"trust":-5..5,"tension":-5..5,"why":"under 10 words"}. Small numbers for ordinary chat, bigger only for real moments. 0 when nothing changed.`,
           160,
-          { temperature: 0.2, validate: (v) => v.includes('{'), maxAttempts: 3 },
+          { temperature: 0.2, validate: jsonWith(['closeness']), maxAttempts: 3 },
         )
         const j = json(out)
         const num = (x) => Math.max(-6, Math.min(6, Number(x) || 0))
@@ -318,8 +334,12 @@ export function useLife(core) {
     const persona = core.personaFor(convId)
     if (persona?.about?.trim()) out.push(`About ${user}, the human you are talking to: ${persona.about.trim()}`)
     if (conv?.scenario?.setup) out.push(`The setup of this story: ${conv.scenario.setup}`)
-    if (c && s().relationships !== false && conv?.characterIds.length === 1) out.push(bondPrompt(conv.bonds?.[c.id], c.label, user))
-    else if (c?.label && LABEL_PROMPTS[c.label]) out.push(LABEL_PROMPTS[c.label](user))
+    const platonic = c ? keepsNonSexual(c) : false
+    if (c && s().relationships !== false && conv?.characterIds.length === 1) out.push(bondPrompt(conv.bonds?.[c.id], c.label, user, platonic))
+    else if (c?.label) {
+      const l = labelLine(c.label, user, platonic)
+      if (l) out.push(l)
+    }
     if (c?.growth && c.grows !== false) out.push(`How you have changed through your time with ${user} (this is who you are now, build on it):\n${c.growth}`)
     if (conv?.activeDate && c)
       out.push(
@@ -426,7 +446,7 @@ export function useLife(core) {
       'You turn a stretch of a story told in text messages into a book chapter. Reply with JSON only.',
       `Chapter ${n} covers these messages:\n${slice.map((m) => `${who(m)}: ${clip(stripHiddenTags(messageText(m)), 300)}`).join('\n')}\n\nReturn {"title":"2 to 5 evocative words","summary":"2 or 3 sentences, past tense","cover":"a visual description of the chapter's defining moment or place for an illustrator, no names"}`,
       400,
-      { temperature: 0.6, validate: (v) => v.includes('{'), maxAttempts: 3 },
+      { temperature: 0.6, validate: jsonWith(['title', 'summary']), maxAttempts: 3 },
     )
     const j = json(out)
     const chapter = {
@@ -467,18 +487,27 @@ export function useLife(core) {
     const conv = core.findConversation(convId)
     const msgs = core.conversationMessages(convId).filter((m) => m.sender !== 'system' && m.sender !== 'sensory')
     const lastEnd = conv?.chapters?.at(-1)?.endId
-    const from = lastEnd ? msgs.findIndex((m) => m.id === lastEnd) + 1 : 0
+    const fromId = lastEnd ?? conv?.chapterFrom
+    const from = fromId ? msgs.findIndex((m) => m.id === fromId) + (lastEnd ? 1 : 0) : 0
     return msgs.slice(Math.max(0, from))
   }
   async function maybeChapter(convId) {
     if (s().chapters === false || !hasUsableModel(s())) return
     const size = s().chapterSize ?? 40
-    const rest = unchaptered(convId)
+    const conv = core.findConversation(convId)
+    let rest = unchaptered(convId)
+    // A long chat from before chapters existed: chapters start from here on,
+    // instead of one catch-up chapter (and cover) after every reply.
+    if (!conv?.chapters?.length && !conv?.chapterFrom && rest.length > size * 2) {
+      await core.patchConversation(convId, { chapterFrom: rest.at(-1).id })
+      return
+    }
     if (rest.length < size) return
     await once(`chapter:${convId}`, () => makeChapter(convId, rest.slice(0, size)).catch(() => null))
   }
   async function chapterNow(convId) {
-    const rest = unchaptered(convId)
+    // At most the last 200 messages, so the request stays a sensible size.
+    const rest = unchaptered(convId).slice(-200)
     if (rest.length < 4) return core.showToast('Not enough new messages for a chapter yet')
     await once(`chapter:${convId}`, async () => {
       try {
@@ -523,7 +552,7 @@ export function useLife(core) {
           'You set up roleplay scenarios. Reply with JSON only.',
           `Scenario idea: ${scenario.setup}\n\nReturn {"title":"2 to 4 words","where":"in_person or texting","place":"where it starts (empty if texting)","time":"time of day (empty if texting)","scene":"one vivid visual line (empty if texting)"}`,
           250,
-          { temperature: 0.5, validate: (v) => v.includes('{'), maxAttempts: 3 },
+          { temperature: 0.5, validate: jsonWith(['title']), maxAttempts: 3 },
         )
         sc = { ...json(out), setup: scenario.setup, icon: '✨', id: 'custom' }
       } catch {

@@ -42,6 +42,15 @@ export function useSocial(core, { saveImage, bumpBond, s, once, json }) {
     await setFeed({ ...f, posts: f.posts.map((p) => (p.id === postId ? fn(p) : p)) })
   }
 
+  // A reply is usable only when it is JSON with these fields filled in.
+  const has = (keys) => (v) => {
+    try {
+      const j = json(v)
+      return keys.every((k) => (Array.isArray(j[k]) ? true : String(j[k] ?? '').trim()))
+    } catch {
+      return false
+    }
+  }
   // People you actually talk to one-on-one, who aren't blocked.
   function circle() {
     const ids = new Set(core.conversationsRef.current.filter((c) => c.characterIds.length === 1 && !c.archived).map((c) => c.characterIds[0]))
@@ -56,10 +65,10 @@ export function useSocial(core, { saveImage, bumpBond, s, once, json }) {
       'You write social media stories for characters. Reply with JSON only.',
       `${brief(c)}\nPersona: ${clip(c.persona ?? '', 800)}${c.growth ? `\nLately: ${c.growth}` : ''}\nIt's ${new Date().toLocaleString([], { weekday: 'long', hour: 'numeric', minute: '2-digit' })}.\n\nWhat would ${c.name} post to their 24-hour story right now, from their day? Return {"photo":"what the photo shows: a place, food, an object, a view, a pet; no people","caption":"short caption in their voice, emoji welcome, under 12 words"}. Keep it friendly and non-explicit.`,
       200,
-      { temperature: 0.95, validate: (v) => v.includes('{'), maxAttempts: 3 },
+      { temperature: 0.95, validate: has(['photo', 'caption']), maxAttempts: 3 },
     )
     const j = json(out)
-    const prompt = `${String(j.photo ?? '').slice(0, 300)}. ${SNAP_STYLE}`
+    const prompt = `${String(j.photo).slice(0, 300)}. ${SNAP_STYLE}`
     const r = await makePhoto(s(), prompt, { shape: 'portrait' })
     if (r.demo) throw new Error('No image service answered')
     const rec = await saveImage({ id: makeId('img'), from: c.id, kind: 'story', prompt, blob: r.blob, dataUrl: r.blob ? undefined : r.url, createdAt: Date.now(), provider: `📸 ${c.name.split(' ')[0]} · ${r.provider}` })
@@ -112,7 +121,7 @@ export function useSocial(core, { saveImage, bumpBond, s, once, json }) {
         .filter(Boolean)
         .join('\n\n'),
       500,
-      { temperature: 0.9, validate: (v) => v.includes('{'), maxAttempts: 3 },
+      { temperature: 0.9, validate: has(['reactions']), maxAttempts: 3 },
     )
     const j = json(out)
     const now = Date.now()
@@ -140,7 +149,7 @@ export function useSocial(core, { saveImage, bumpBond, s, once, json }) {
       'You write social media posts for characters. Reply with JSON only.',
       `${brief(c)}\nPersona: ${clip(c.persona ?? '', 800)}${c.growth ? `\nLately: ${c.growth}` : ''}\nIt's ${new Date().toLocaleString([], { weekday: 'long', hour: 'numeric' })}.\n\nWrite a post ${c.name} would share on their feed right now: a thought, news, a hot take, something from their day. Return {"text":"the post, 1 to 3 sentences, their voice","photo":"what an attached photo shows (no people), or empty for text only"}. Keep it non-explicit.`,
       300,
-      { temperature: 0.95, validate: (v) => v.includes('{'), maxAttempts: 3 },
+      { temperature: 0.95, validate: has(['text']), maxAttempts: 3 },
     )
     const j = json(out)
     let imageId = null
@@ -212,7 +221,7 @@ export function useSocial(core, { saveImage, bumpBond, s, once, json }) {
       const c = people.find((x) => now - (x.storyAt ?? 0) > STORY_EACH && (core.availabilityOf?.(x.id)?.state ?? 'free') !== 'asleep')
       if (c) {
         core.commitSettings({ ...s(), socialClock: { ...clock, story: now } })
-        await once(`story:${c.id}`, () => postStory(c).catch(() => null))
+        await once(`story:${c.id}`, () => postStory(c).catch((err) => console.warn('Story failed:', err)))
         return
       }
     }
@@ -220,7 +229,7 @@ export function useSocial(core, { saveImage, bumpBond, s, once, json }) {
       const c = people.find((x) => (core.availabilityOf?.(x.id)?.state ?? 'free') !== 'asleep')
       if (c) {
         core.commitSettings({ ...s(), socialClock: { ...(s().socialClock ?? {}), post: now } })
-        await once(`post:${c.id}`, () => characterPost(c).catch(() => null))
+        await once(`post:${c.id}`, () => characterPost(c).catch((err) => console.warn('Post failed:', err)))
       }
     }
   }

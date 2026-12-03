@@ -94,8 +94,7 @@ export function ContactCard({ id }) {
   const history = [...(c.growthHistory ?? [])].reverse()
   return (
     <div className="screen contact-screen" data-testid="contact-card">
-      <div className="cc-cover">
-        <div className="cc-cover-art">{av(420)}</div>
+      <div className="cc-cover" style={{ '--cc-h': hash(c.name) % 360 }}>
         <button className="icon-btn cc-back" aria-label="Back" onClick={app.back}>
           <IconBack />
         </button>

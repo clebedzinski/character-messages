@@ -2771,6 +2771,7 @@ function buildHistoryMessages(e) {
         (o = `[sends you a gift: ${n.gift.emoji} ${n.gift.name}${n.gift.note ? `, with a note: "${n.gift.note}"` : ``}]`);
       n.gif && (o = `[sends a GIF: ${n.gif.title || n.gif.query || `a reaction GIF`}]${i ? ` ${i}` : ``}`);
       n.sticker && (o = `[sends a sticker: ${n.sticker}]`);
+      n.storyReply && (o = `[replying to your story${n.storyReply.caption ? ` "${n.storyReply.caption}"` : ``}] ${o}`);
       t.push({
         role: `user`,
         content: `${e.userName}: ${o}`,
@@ -3584,12 +3585,17 @@ function parseRoute(hash) {
       id: decodeURIComponent(id),
       tab: [`story`, `histories`].includes(parts[2]) ? parts[2] : `chat`,
     };
+  if (head === `contact` && id)
+    return {
+      name: `contact`,
+      id: decodeURIComponent(id),
+    };
   if (head === `edit`)
     return {
       name: `edit`,
       id: id ? decodeURIComponent(id) : void 0,
     };
-  if ([`new`, `contacts`, `settings`, `import`, `search`, `achievements`].includes(head))
+  if ([`new`, `contacts`, `settings`, `import`, `search`, `achievements`, `feed`].includes(head))
     return {
       name: head,
     };
@@ -3603,12 +3609,15 @@ function routeHash(r) {
       return `#/chat/${encodeURIComponent(r.id)}${r.tab && r.tab !== `chat` ? `/${r.tab}` : ``}`;
     case `edit`:
       return r.id ? `#/edit/${encodeURIComponent(r.id)}` : `#/edit`;
+    case `contact`:
+      return `#/contact/${encodeURIComponent(r.id)}`;
     case `new`:
     case `contacts`:
     case `settings`:
     case `import`:
     case `search`:
     case `achievements`:
+    case `feed`:
       return `#/${r.name}`;
     default:
       return `#/list`;

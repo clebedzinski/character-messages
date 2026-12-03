@@ -10,6 +10,7 @@ import { EditCharacter } from './EditCharacter.jsx'
 import { ContactsScreen } from './Contacts.jsx'
 import { ImportContact } from './ImportContact.jsx'
 import { ChatScreen } from './ChatScreen.jsx'
+import { ContactCard } from './ContactCard.jsx'
 import { HeadsUp } from './HeadsUp.jsx'
 
 function Router() {
@@ -33,6 +34,7 @@ function Router() {
       {route.name === 'contacts' && <ContactsScreen />}
       {route.name === 'import' && <ImportContact />}
       {route.name === 'settings' && <SettingsScreen />}
+      {route.name === 'contact' && <ContactCard key={route.id} id={route.id} />}
       {route.name === 'edit' && <EditCharacter key={route.id ?? 'new'} id={route.id} />}
       {toast && (
         <div className="toast" role="status" data-testid="toast" onClick={app.dismissToast}>

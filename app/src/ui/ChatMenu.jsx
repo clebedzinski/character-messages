@@ -1,11 +1,14 @@
 // The ⋮ menu at the top right of a chat, and every window it opens.
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useApp } from '../store.js'
 import { Avatar, IconMore, messageText, stripHiddenTags, conversationTitle } from '../main.js'
 import { Floating, Confirm, PromptDialog, PointMenu } from './Floating.jsx'
 import { THEMES, themeById } from '../themes.js'
 import { exportChat } from '../exporters.js'
 import { MemoryWindow } from './Memory.jsx'
+import { PersonaWindow } from './Personas.jsx'
+import { ScenarioWindow, DateWindow, StoryMapWindow } from './StoryWindows.jsx'
+import { GamesWindow } from './ChatGames.jsx'
 
 function snippet(text, term, size = 120) {
   const t = stripHiddenTags(text).replace(/\s+/g, ' ')
@@ -26,6 +29,12 @@ export function ChatMenu({ conversation, members, messages }) {
   const title = conversationTitle(conversation.title ?? '', names)
   const single = members.length === 1 ? members[0] : null
   const close = () => setWin(null)
+  // Arriving from a contact card's Date / Play / Scenario button.
+  useEffect(() => {
+    const w = app.takePendingOpen(convId)
+    if (w) setWin(w)
+  }, [convId])
+  const persona = app.personaFor(convId)
 
   function item(icon, label, onClick, extra = {}) {
     return (
@@ -98,11 +107,23 @@ export function ChatMenu({ conversation, members, messages }) {
             })}
             <div className="menu-sep" />
             {item('🧠', 'Memory', () => setWin('memory'), { testId: 'menu-memory' })}
+            <div className="menu-sep" />
+            {item('🎭', persona ? `You as ${persona.name}` : 'You as…', () => setWin('persona'), { testId: 'menu-persona' })}
+            {item('🎬', 'New scenario', () => setWin('scenario'), { testId: 'menu-scenario' })}
+            {item('💘', conversation.activeDate ? 'On a date…' : 'Plan a date', () => setWin('date'), { testId: 'menu-date' })}
+            {item('🎲', 'Play a game', () => setWin('games'), { testId: 'menu-games' })}
+            {item('📜', 'Narrator', () => app.toggleNarrator(convId), { state: !!conversation.narrator, testId: 'menu-narrator' })}
+            {item('🗺️', 'Story map', () => setWin('map'), { testId: 'menu-map' })}
           </div>
         </PointMenu>
       )}
 
       {win === 'memory' && <MemoryWindow conversation={conversation} members={members} onClose={close} />}
+      {win === 'persona' && <PersonaWindow conversation={conversation} onClose={close} />}
+      {win === 'scenario' && <ScenarioWindow conversation={conversation} onClose={close} />}
+      {win === 'date' && <DateWindow conversation={conversation} members={members} onClose={close} />}
+      {win === 'games' && <GamesWindow conversation={conversation} members={members} onClose={close} />}
+      {win === 'map' && <StoryMapWindow conversation={conversation} onClose={close} />}
       {win === 'export' && <ExportWindow conversation={conversation} title={title} members={members} messages={messages} onClose={close} />}
       {win === 'people' && <PeopleWindow conversation={conversation} members={members} onClose={close} />}
       {win === 'pinned' && <MessageListWindow kind="pinned" messages={messages} onJump={jump} onClose={close} />}

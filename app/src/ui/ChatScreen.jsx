@@ -10,6 +10,7 @@ import { themeById } from '../themes.js'
 import { isDark } from '../appearance.js'
 import { buzz } from '../haptics.js'
 import { GameOverlay } from '../games/GameOverlay.jsx'
+import { BondRing } from './ContactCard.jsx'
 
 export function ChatScreen({ id, tab }) {
   const app = useApp()
@@ -156,20 +157,31 @@ export function ChatScreen({ id, tab }) {
           <IconBack />
         </button>
         {members[0] && (
-          <Avatar
-            press="view"
-            testId="chat-avatar"
-            id={members[0].id}
-            name={members[0].name}
-            description={members[0].description}
-            category={members[0].category}
-            gender={members[0].gender}
-            override={members[0].avatarOverride}
-            size={40}
-          />
+          <BondRing
+            bond={members.length === 1 && app.settings.relationships !== false ? app.bondOf(conv.id, members[0].id) : null}
+            size={44}
+            hidden={members.length !== 1 || app.settings.relationships === false}
+          >
+            <Avatar
+              press="view"
+              testId="chat-avatar"
+              id={members[0].id}
+              name={members[0].name}
+              description={members[0].description}
+              category={members[0].category}
+              gender={members[0].gender}
+              override={members[0].avatarOverride}
+              size={36}
+            />
+          </BondRing>
         )}
         <div className="who">
-          <button type="button" className="who-name" onClick={() => members.length === 1 && members[0] && app.go({ name: 'edit', id: members[0].id })}>
+          <button
+            type="button"
+            className="who-name"
+            data-testid="chat-who"
+            onClick={() => members.length === 1 && members[0] && app.go({ name: 'contact', id: members[0].id })}
+          >
             <strong>{title}</strong>
           </button>
           <StatusLine conv={conv} members={members} />

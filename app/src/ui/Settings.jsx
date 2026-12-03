@@ -1,10 +1,15 @@
 // Main settings. AI models are grouped per provider and fold away.
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useApp } from '../store.js'
 import { IconBack, IconCheck, IconKey, PROVIDERS, PROVIDER_LABELS, IMAGE_PROVIDERS } from '../main.js'
 import { VOICE_ENGINES, DEFAULT_VOICE_MODELS, activeEngine, speak, engineReady } from '../voice.js'
 import { GAMES } from '../games/engine.js'
 import { GameOverlay } from '../games/GameOverlay.jsx'
+import { APPEARANCES, CHAT_FONTS } from '../appearance.js'
+import { BackupSection } from './Backup.jsx'
+import { SoundPicker, VibePicker } from './SoundPickers.jsx'
+import { inQuietHours } from '../notify.js'
+import { HAPTIC_LEVELS, buzz } from '../haptics.js'
 
 function Section({ title, children, id }) {
   return (
@@ -40,6 +45,50 @@ export function SettingsScreen() {
   const [tryGame, setTryGame] = useState(null)
   const [tryResult, setTryResult] = useState('')
   const expanded = s.expandedProviders ?? {}
+  const [query, setQuery] = useState('')
+  const bodyRef = useRef(null)
+  const [noHits, setNoHits] = useState(false)
+
+  // Arriving from a shortcut (like the backup reminder) scrolls to that section.
+  useEffect(() => {
+    let jump = null
+    try {
+      jump = sessionStorage.getItem('settings-jump')
+      sessionStorage.removeItem('settings-jump')
+    } catch {}
+    if (jump) window.setTimeout(() => document.getElementById(jump)?.scrollIntoView({ block: 'start' }), 50)
+  }, [])
+
+  // Settings search: hides every row and section that does not mention the words typed.
+  useEffect(() => {
+    const body = bodyRef.current
+    if (!body) return
+    const words = query.toLowerCase().split(/\s+/).filter(Boolean)
+    const matches = (el) => {
+      const t = (el.textContent + ' ' + (el.dataset.keywords ?? '')).toLowerCase()
+      return words.every((w) => t.includes(w))
+    }
+    let any = false
+    body.querySelectorAll('.set-section').forEach((sec) => {
+      const rows = [...sec.children].filter((c) => c.tagName !== 'H2')
+      if (!words.length) {
+        sec.hidden = false
+        rows.forEach((r) => (r.hidden = false))
+        return
+      }
+      const titleHit = matches(sec.querySelector('h2'))
+      let hits = 0
+      rows.forEach((r) => {
+        const hit = titleHit || matches(r)
+        r.hidden = !hit
+        if (hit) hits++
+      })
+      sec.hidden = !hits
+      if (hits) any = true
+    })
+    body.querySelectorAll('.set-loose').forEach((el) => (el.hidden = words.length > 0 && !matches(el)))
+    setNoHits(words.length > 0 && !any)
+  }, [query, s])
 
   function moveModel(index, delta) {
     const models = [...s.models]
@@ -72,15 +121,20 @@ export function SettingsScreen() {
         </button>
         <h1 className="title">Settings</h1>
       </header>
-      <div className="settings-body">
-        <div className="jump-chips">
+      <div className="settings-body" ref={bodyRef}>
+        <input className="settings-search" type="search" placeholder="Search settings" value={query} onChange={(e) => setQuery(e.target.value)} data-testid="settings-search" />
+        {noHits && <p className="hint">No settings match “{query}”.</p>}
+        <div className="jump-chips" hidden={!!query}>
           {[
+            ['set-look', 'Look'],
+            ['set-backup', 'Backup'],
             ['set-chat', 'Chat'],
             ['set-games', 'Games'],
             ['set-keys', 'API keys'],
             ['models', 'Models'],
             ['set-voice', 'Voices'],
             ['set-images', 'Images'],
+            ['set-notify', 'Notifications'],
           ].map(([id, l]) => (
             <button key={id} type="button" className="chip" onClick={() => document.getElementById(id)?.scrollIntoView({ block: 'start', behavior: 'smooth' })}>
               {l}
@@ -88,10 +142,75 @@ export function SettingsScreen() {
           ))}
         </div>
 
-        <label className="field">
+        <label className="field set-loose" data-keywords="me profile display">
           Your name
           <input value={s.displayName} onChange={(e) => set({ displayName: e.target.value })} />
         </label>
+
+        <Section title="Look & feel" id="set-look">
+          <div className="field" data-keywords="theme dark mode light black oled night appearance colours colors">
+            Appearance
+            <div className="seg" role="radiogroup" data-testid="appearance">
+              {APPEARANCES.map(([id, label]) => (
+                <button key={id} type="button" role="radio" aria-checked={(s.appearance ?? 'system') === id} className={(s.appearance ?? 'system') === id ? 'on' : ''} onClick={() => set({ appearance: id })}>
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+          <label className="field" data-keywords="font size bigger smaller zoom accessibility">
+            <span className="slider-label">
+              Text size <b data-testid="text-size-value">{Math.round((s.textScale ?? 1) * 100)}%</b>
+            </span>
+            <input type="range" min={0.85} max={1.5} step={0.05} value={s.textScale ?? 1} onChange={(e) => set({ textScale: Number(e.target.value) })} data-testid="text-size" />
+            <span className="sample-bubble" style={{ fontSize: `calc(16px * ${s.textScale ?? 1})`, fontFamily: (CHAT_FONTS.find(([id]) => id === s.chatFont) ?? CHAT_FONTS[0])[2] }}>
+              Hey, are we still on for tonight?
+            </span>
+          </label>
+          <label className="field" data-keywords="typeface handwriting serif">
+            Chat font
+            <select value={s.chatFont ?? 'default'} onChange={(e) => set({ chatFont: e.target.value })} data-testid="chat-font">
+              {CHAT_FONTS.map(([id, label]) => (
+                <option key={id} value={id}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <div className="field" data-keywords="vibration vibrate buzz haptic feedback">
+            Haptics
+            <div className="seg" role="radiogroup">
+              {HAPTIC_LEVELS.map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  role="radio"
+                  aria-checked={(s.haptics ?? 'medium') === id}
+                  className={(s.haptics ?? 'medium') === id ? 'on' : ''}
+                  onClick={() => {
+                    set({ haptics: id })
+                    window.setTimeout(() => buzz('success'), 30)
+                  }}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            <small className="hint">Little buzzes when you send, receive, swipe and flip switches.</small>
+          </div>
+          <Toggle
+            label="Group messages close together"
+            hint="Back-to-back messages from the same person share one tail and sit closer together."
+            checked={!!s.bubbleGroups}
+            onChange={(v) => set({ bubbleGroups: v })}
+            testId="bubble-groups"
+          />
+          <Toggle label="Message animations" hint="New messages slide and pop in." checked={s.animations !== false} onChange={(v) => set({ animations: v })} />
+        </Section>
+
+        <Section title="Backup & restore" id="set-backup">
+          <BackupSection />
+        </Section>
 
         <Section title="Chat & gestures" id="set-chat">
           <label className="field">
@@ -455,9 +574,37 @@ export function SettingsScreen() {
           </ul>
         </Section>
 
-        <Section title="Text me">
-          <p className="hint">Turn Text me on for a character in their profile. While this app is open they may start a chat every minute or two, unless you blocked or unsubscribed from them.</p>
+        <Section title="Notifications" id="set-notify">
+          <p className="hint">Turn Text me on for a character in their profile. While this app is open they may start a chat every minute or two, unless you blocked or unsubscribed from them. Each character can have their own sound in their profile.</p>
           <button onClick={() => Notification?.requestPermission?.()}>Allow notifications</button>
+          <SoundPicker value={s.notifySound || 'classic'} onChange={(v) => set({ notifySound: v || 'classic' })} testId="app-sound" />
+          <VibePicker value={s.notifyVibe || 'default'} onChange={(v) => set({ notifyVibe: v || 'default' })} />
+          <Toggle
+            label="Quiet hours"
+            hint={s.quietHours?.on ? (inQuietHours(s) ? 'Quiet right now: texts arrive silently.' : 'Texts arrive silently during these hours.') : 'Texts arrive silently overnight. Banners and badges still show.'}
+            checked={!!s.quietHours?.on}
+            onChange={(v) => set({ quietHours: { from: '22:00', to: '07:00', ...(s.quietHours ?? {}), on: v } })}
+            testId="quiet-toggle"
+          />
+          {s.quietHours?.on && (
+            <div className="time-pair" data-keywords="quiet hours night silent">
+              <label className="field">
+                From
+                <input type="time" value={s.quietHours.from ?? '22:00'} onChange={(e) => set({ quietHours: { ...s.quietHours, from: e.target.value } })} />
+              </label>
+              <label className="field">
+                Until
+                <input type="time" value={s.quietHours.to ?? '07:00'} onChange={(e) => set({ quietHours: { ...s.quietHours, to: e.target.value } })} />
+              </label>
+            </div>
+          )}
+          <Toggle
+            label="Discreet mode"
+            hint="Notifications just say “New note” with no name or text, the app badge is hidden, and the browser tab reads Notes. To change the home-screen icon and name too, remove the app and add it to your home screen again while this is on."
+            checked={!!s.discreet}
+            onChange={(v) => set({ discreet: v })}
+            testId="discreet-toggle"
+          />
           <button onClick={() => app.restorePremades()}>Restore premade characters</button>
         </Section>
 

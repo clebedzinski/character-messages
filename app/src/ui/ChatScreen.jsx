@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useApp } from '../store.js'
 import { Avatar, IconBack, IconVoice, conversationTitle, formatDayStamp, messageText } from '../main.js'
 import { Composer } from './Composer.jsx'
@@ -7,6 +7,8 @@ import { ChatMenu } from './ChatMenu.jsx'
 import { Histories } from './Histories.jsx'
 import { Storybook } from './Storybook.jsx'
 import { themeById } from '../themes.js'
+import { isDark } from '../appearance.js'
+import { buzz } from '../haptics.js'
 import { GameOverlay } from '../games/GameOverlay.jsx'
 
 export function ChatScreen({ id, tab }) {
@@ -22,11 +24,89 @@ export function ChatScreen({ id, tab }) {
   const [flash, setFlash] = useState(null)
   const [highlight, setHighlight] = useState('')
 
+  // Unread texts when you opened the chat: a "New messages" line marks where they start.
+  const unreadMark = useRef(undefined)
+  if (unreadMark.current === undefined && conv && messages.length) {
+    const theirs = messages.filter((m) => m.sender === 'character')
+    unreadMark.current = conv.unread > 0 ? theirs[Math.max(0, theirs.length - conv.unread)]?.id ?? null : null
+  }
+  const mountedAt = useRef(Date.now())
+  const firstScroll = useRef(true)
+  const lastCount = useRef(messages.length)
+  const [away, setAway] = useState(false)
+  const [newCount, setNewCount] = useState(0)
+
   useEffect(() => {
     app.markRead(id)
+    if (tab !== 'chat') {
+      firstScroll.current = true
+      return
+    }
     if (Date.now() - focusAt.current < 2500) return
-    endRef.current?.scrollIntoView({ block: 'end' })
+    const sheet = sheetRef.current
+    const grew = messages.length > lastCount.current
+    lastCount.current = messages.length
+    if (firstScroll.current) {
+      firstScroll.current = false
+      const mark = sheet?.querySelector('.unread-divider')
+      if (mark) mark.scrollIntoView({ block: 'start' })
+      else endRef.current?.scrollIntoView({ block: 'end' })
+      return
+    }
+    // Stay put if you scrolled up to read; count what arrives instead.
+    const dist = sheet ? sheet.scrollHeight - sheet.scrollTop - sheet.clientHeight : 0
+    const mineLast = messages[messages.length - 1]?.sender === 'user'
+    if (grew && messages[messages.length - 1]?.sender === 'character') buzz('tap')
+    if (dist < 280 || (grew && mineLast)) {
+      endRef.current?.scrollIntoView({ block: 'end' })
+      setNewCount(0)
+    } else if (grew) setNewCount((n) => n + 1)
   }, [id, messages.length, app.typing, tab])
+
+  function onSheetScroll(e) {
+    const el = e.currentTarget
+    const dist = el.scrollHeight - el.scrollTop - el.clientHeight
+    const far = dist > 420
+    if (far !== away) setAway(far)
+    if (dist < 80 && newCount) setNewCount(0)
+  }
+  function jumpToEnd() {
+    endRef.current?.scrollIntoView({ block: 'end', behavior: 'smooth' })
+    setNewCount(0)
+  }
+
+  // Drag the chat sideways to peek at each message's time.
+  const reveal = useRef(null)
+  function revealDown(e) {
+    if (e.button > 0) return
+    if (e.target.closest('.bubble.in, button, a, img, input, textarea, .sensory, .game-chip')) return
+    reveal.current = { x: e.clientX, y: e.clientY, on: false }
+  }
+  function revealMove(e) {
+    const r = reveal.current
+    if (!r) return
+    const dx = e.clientX - r.x
+    const dy = e.clientY - r.y
+    if (!r.on) {
+      if (Math.abs(dy) > 12) return (reveal.current = null)
+      if (dx < -14 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+        r.on = true
+        sheetRef.current?.classList.add('revealing')
+      } else return
+    }
+    const px = Math.min(72, Math.max(0, -dx * 0.8))
+    sheetRef.current?.style.setProperty('--reveal', `${px}px`)
+    sheetRef.current?.style.setProperty('--reveal-o', String(Math.min(1, px / 56)))
+  }
+  function revealUp() {
+    const r = reveal.current
+    reveal.current = null
+    if (!r?.on) return
+    const el = sheetRef.current
+    el?.classList.remove('revealing')
+    el?.style.setProperty('--reveal', '0px')
+    el?.style.setProperty('--reveal-o', '0')
+  }
 
   useEffect(() => {
     const f = app.focus
@@ -60,12 +140,17 @@ export function ChatScreen({ id, tab }) {
     )
 
   const theme = themeById(conv.theme)
+  // The plain theme follows the app's dark mode; light chat themes keep their own light colours.
+  const appDark = isDark(app.settings)
+  const themeClass = theme.dark || (appDark && theme.id === 'default') ? 'dark-theme' : appDark ? 'light-theme' : ''
   const lastUserId = [...messages].reverse().find((m) => m.sender === 'user')?.id
   const blocked = members.length > 0 && members.every((c) => c.blocked)
+  const groups = !!app.settings.bubbleGroups
+  const animate = app.settings.animations !== false
   const sub = conv.characterIds.length > 1 ? `Texting with ${title} (RCS)` : `Texting with ${title} (SMS/MMS)`
 
   return (
-    <div className={`screen chat-screen theme-${theme.id} ${theme.dark ? 'dark-theme' : ''}`} style={theme.vars} data-testid="chat-screen">
+    <div className={`screen chat-screen theme-${theme.id} ${themeClass}`} style={theme.vars} data-testid="chat-screen">
       <header className="topbar chat-top">
         <button className="icon-btn" aria-label="Back" onClick={app.back}>
           <IconBack />
@@ -111,60 +196,83 @@ export function ChatScreen({ id, tab }) {
         <Histories conversation={conv} members={members} />
       ) : (
         <>
-          <div className="sheet" ref={sheetRef}>
-            {messages[0] && <div className="day">{formatDayStamp(messages[0].createdAt)}</div>}
-            <div className="sub">{sub}</div>
-            {messages.map((m, i) => {
-              const prev = messages[i - 1]
-              const newDay = prev && new Date(prev.createdAt).toDateString() !== new Date(m.createdAt).toDateString()
-              const speaker = app.characters.find((c) => c.id === m.characterId)
-              return (
-                <div key={m.id}>
-                  {newDay && <div className="day">{formatDayStamp(m.createdAt)}</div>}
-                  {m.sender === 'system' ? (
-                    <div className="system-line" data-testid="system-line" data-mid={m.id}>
-                      {messageText(m)}
-                    </div>
-                  ) : (
-                    <div className={`msg-row ${m.sender === 'user' ? 'mine' : ''}`}>
-                      {m.sender === 'character' && speaker && (
-                        <Avatar
-                          press="view"
-                          testId="thread-avatar"
-                          id={speaker.id}
-                          name={speaker.name}
-                          description={speaker.description}
-                          category={speaker.category}
-                          gender={speaker.gender}
-                          override={speaker.avatarOverride}
-                          size={28}
+          <div className="sheet-wrap">
+            <div
+              className={`sheet ${app.settings.bubbleGroups ? 'grouped' : ''}`}
+              ref={sheetRef}
+              onScroll={onSheetScroll}
+              onPointerDown={revealDown}
+              onPointerMove={revealMove}
+              onPointerUp={revealUp}
+              onPointerCancel={revealUp}
+              data-testid="sheet"
+            >
+              {messages[0] && <div className="day">{formatDayStamp(messages[0].createdAt)}</div>}
+              <div className="sub">{sub}</div>
+              {messages.map((m, i) => {
+                const prev = messages[i - 1]
+                const next = messages[i + 1]
+                const newDay = prev && new Date(prev.createdAt).toDateString() !== new Date(m.createdAt).toDateString()
+                const speaker = app.characters.find((c) => c.id === m.characterId)
+                const pos = groups ? groupPos(prev, m, next) : 'single'
+                const fresh = animate && m.createdAt >= mountedAt.current - 300 && Date.now() - m.createdAt < 2500
+                const showAvatar = !groups || pos === 'last' || pos === 'single'
+                return (
+                  <div key={m.id}>
+                    {newDay && <div className="day">{formatDayStamp(m.createdAt)}</div>}
+                    {m.id === unreadMark.current && (
+                      <div className="unread-divider" data-testid="unread-divider">
+                        <span>New messages</span>
+                      </div>
+                    )}
+                    {m.sender === 'system' ? (
+                      <div className="system-line" data-testid="system-line" data-mid={m.id}>
+                        {messageText(m)}
+                      </div>
+                    ) : (
+                      <div className={`msg-row ${m.sender === 'user' ? 'mine' : ''} grp-${pos} ${fresh ? 'fresh' : ''}`}>
+                        {m.sender === 'character' &&
+                          speaker &&
+                          (showAvatar ? (
+                            <Avatar
+                              press="view"
+                              testId="thread-avatar"
+                              id={speaker.id}
+                              name={speaker.name}
+                              description={speaker.description}
+                              category={speaker.category}
+                              gender={speaker.gender}
+                              override={speaker.avatarOverride}
+                              size={28}
+                            />
+                          ) : (
+                            <span className="avatar-gap" />
+                          ))}
+                        <MessageBubble
+                          receipt={m.id === lastUserId && app.simulating(id) ? receiptFor(conv, m) : null}
+                          message={m}
+                          mine={m.sender === 'user'}
+                          speaker={speaker?.name}
+                          showSpeaker={conv.characterIds.length > 1 && m.sender === 'character' && prev?.characterId !== m.characterId}
+                          highlight={highlight}
+                          flash={flash === m.id}
                         />
-                      )}
-                      <MessageBubble
-                        receipt={m.id === lastUserId && app.simulating(id) ? receiptFor(conv, m) : null}
-                        message={m}
-                        mine={m.sender === 'user'}
-                        speaker={speaker?.name}
-                        showSpeaker={conv.characterIds.length > 1 && m.sender === 'character' && prev?.characterId !== m.characterId}
-                        highlight={highlight}
-                        flash={flash === m.id}
-                      />
-                    </div>
-                  )}
-                </div>
-              )
-            })}
-            {app.typing?.convId === id && (
-              <div className="typing-row" data-testid="typing">
-                <div className="bubble in typing">
-                  <i />
-                  <i />
-                  <i />
-                </div>
-                {app.typing.label && <span className="attempt-label" data-testid="attempt-label">{app.typing.label}</span>}
-              </div>
+                        <span className="msg-time" aria-hidden>
+                          {new Date(m.createdAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                )
+              })}
+              {app.typing?.convId === id && <TypingRow conv={conv} members={members} typing={app.typing} group={members.length > 1} />}
+              <div ref={endRef} />
+            </div>
+            {(away || newCount > 0) && (
+              <button type="button" className={`jump-fab ${newCount ? 'has-new' : ''}`} onClick={jumpToEnd} data-testid="jump-fab" aria-label="Jump to newest">
+                {newCount ? `${newCount} new message${newCount > 1 ? 's' : ''} ↓` : '↓'}
+              </button>
             )}
-            <div ref={endRef} />
           </div>
           {blocked ? (
             <div className="blocked-bar">
@@ -192,6 +300,45 @@ export function ChatScreen({ id, tab }) {
           />
         )
       })()}
+    </div>
+  )
+}
+
+// Where a message sits in a run from the same person (for grouped bubbles).
+function sameRun(a, b) {
+  if (!a || !b || a.sender === 'system' || b.sender === 'system') return false
+  if (a.sender !== b.sender || a.characterId !== b.characterId) return false
+  if (new Date(a.createdAt).toDateString() !== new Date(b.createdAt).toDateString()) return false
+  return Math.abs(b.createdAt - a.createdAt) < 3 * 60_000
+}
+function groupPos(prev, m, next) {
+  const before = sameRun(prev, m)
+  const after = sameRun(m, next)
+  return before && after ? 'mid' : before ? 'last' : after ? 'first' : 'single'
+}
+
+// Typing dots that move with the mood: quick when excited or angry, slow and
+// hesitant when sad or sleepy. In group chats the name shows too.
+const FAST = /[😍🥰😘🔥😂🤣😡🤬😤🤩😳😱💋😈🥵🎉]/u
+const SLOW = /[😢😭😔😞😴🥱😪😩😕🫠😶]/u
+function TypingRow({ conv, members, typing, group }) {
+  const who = members.find((c) => c.name === typing.name) ?? members[0]
+  const mood = conv?.mood ?? ''
+  const speed = FAST.test(mood) ? 0.62 : SLOW.test(mood) ? 1.7 : 1.05
+  return (
+    <div className={`typing-row ${SLOW.test(mood) ? 'hesitant' : ''}`} data-testid="typing" style={{ '--dot-speed': `${speed}s` }}>
+      {who && <Avatar id={who.id} name={who.name} description={who.description} category={who.category} gender={who.gender} override={who.avatarOverride} size={28} />}
+      <div className="bubble in typing">
+        <i />
+        <i />
+        <i />
+      </div>
+      {group && who && !typing.label && <span className="typing-name">{who.name.split(' ')[0]} is typing…</span>}
+      {typing.label && (
+        <span className="attempt-label" data-testid="attempt-label">
+          {typing.label}
+        </span>
+      )}
     </div>
   )
 }

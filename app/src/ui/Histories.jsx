@@ -53,7 +53,7 @@ export function Histories({ conversation, members }) {
           last: lastReal ? { text: stripHiddenTags(messageText(lastReal)) || (lastReal.forward ? `Forwarded: ${lastReal.forward.text}` : 'Photo'), at: lastReal.createdAt, mine: lastReal.sender === 'user' } : null,
           mood: c.mood || v?.mood || guessed?.mood || '💬',
           events: c.events || v?.events || guessed?.events || '',
-          title: c.title || `${conversationTitle('', names)} · ${fmtDate(c.createdAt ?? msgs[0]?.createdAt ?? c.updatedAt)}`,
+          title: c.title || c.autoTitle || `${conversationTitle('', names)} · ${fmtDate(c.createdAt ?? msgs[0]?.createdAt ?? c.updatedAt)}`,
         }
       })
     const by = {

@@ -14,6 +14,21 @@ export function HeadsUp({ banner }) {
     app.dismissBanner()
     app.go({ name: 'chat', id: banner.convId, tab: 'chat' })
   }
+  if (banner.discreet) {
+    return (
+      <div className="heads-up" role="alert" data-testid="heads-up">
+        <button type="button" className="hu-main" onClick={open}>
+          <span className="hu-app">📝 Notes · now</span>
+          <span className="hu-row">
+            <span className="hu-copy">
+              <b>New note</b>
+              <span>Tap to open</span>
+            </span>
+          </span>
+        </button>
+      </div>
+    )
+  }
   if (!c) {
     return (
       <button className="banner" onClick={open}>

@@ -2,13 +2,22 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { jsx } from 'react/jsx-runtime'
 import { App } from './ui/App.jsx'
+import { applySavedAppearance } from './appearance.js'
+import { buzz } from './haptics.js'
+
+applySavedAppearance()
+
+// Every on/off switch in the app gives a tiny tick.
+document.addEventListener('change', (e) => {
+  if (e.target?.matches?.('input.switch')) buzz('toggle')
+})
 
 createRoot(document.getElementById('root')).render(jsx(StrictMode, { children: jsx(App, {}) }))
 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     const base = '/character-messages/'
-    navigator.serviceWorker.register(`${base}sw.js?v=8`, { scope: base }).catch(() => {})
+    navigator.serviceWorker.register(`${base}sw.js?v=9`, { scope: base }).catch(() => {})
   })
 }
 

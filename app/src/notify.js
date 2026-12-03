@@ -3,30 +3,71 @@
 // banner with a message tone and a buzz.
 
 let audio = null
-export function messageTone() {
+
+// Message tones, all made on the fly so they work offline.
+// Each note: [start seconds, frequency, length, wave, volume]
+export const TONES = {
+  classic: { label: 'Classic', notes: [[0, 1318.5, 0.22, 'sine', 0.16], [0.11, 1760, 0.24, 'sine', 0.16]] },
+  chime: { label: 'Chime', notes: [[0, 1046.5, 0.5, 'triangle', 0.14], [0.09, 1318.5, 0.5, 'triangle', 0.12], [0.18, 1568, 0.7, 'triangle', 0.12]] },
+  pop: { label: 'Pop', notes: [[0, 880, 0.08, 'sine', 0.22, 300]] },
+  bubbles: { label: 'Bubbles', notes: [[0, 900, 0.07, 'sine', 0.14, 1500], [0.08, 1100, 0.07, 'sine', 0.14, 1700], [0.16, 1300, 0.09, 'sine', 0.14, 1900]] },
+  marimba: { label: 'Marimba', notes: [[0, 784, 0.35, 'triangle', 0.2], [0.13, 1046.5, 0.45, 'triangle', 0.18]] },
+  soft: { label: 'Soft', notes: [[0, 659.3, 0.45, 'sine', 0.1], [0.16, 880, 0.55, 'sine', 0.08]] },
+  bell: { label: 'Bell', notes: [[0, 1568, 1.1, 'sine', 0.12], [0, 3136, 0.6, 'sine', 0.04]] },
+  sparkle: { label: 'Sparkle', notes: [[0, 2093, 0.12, 'sine', 0.09], [0.06, 2637, 0.12, 'sine', 0.09], [0.12, 3136, 0.12, 'sine', 0.09], [0.18, 4186, 0.25, 'sine', 0.07]] },
+  none: { label: 'Silent', notes: [] },
+}
+
+// Vibration patterns (ms on, off, on…).
+export const VIBES = {
+  default: { label: 'Standard', pattern: [90, 70, 90] },
+  quick: { label: 'Quick tap', pattern: [40] },
+  double: { label: 'Double', pattern: [60, 60, 60] },
+  long: { label: 'Long', pattern: [420] },
+  heartbeat: { label: 'Heartbeat', pattern: [70, 90, 150, 450, 70, 90, 150] },
+  waves: { label: 'Waves', pattern: [80, 60, 160, 60, 260] },
+  sos: { label: 'Morse', pattern: [50, 50, 50, 50, 50, 150, 150, 50, 150, 50, 150, 150, 50, 50, 50, 50, 50] },
+  none: { label: 'None', pattern: [] },
+}
+
+export function messageTone(name = 'classic') {
+  const tone = TONES[name] ?? TONES.classic
+  if (!tone.notes.length) return
   try {
     audio = audio ?? new (window.AudioContext || window.webkitAudioContext)()
     audio.resume?.()
     const now = audio.currentTime
-    for (const [i, f] of [
-      [0, 1318.5],
-      [1, 1760],
-    ]) {
+    for (const [at, f, len, wave, vol, slideTo] of tone.notes) {
       const o = audio.createOscillator()
       const g = audio.createGain()
-      o.type = 'sine'
-      o.frequency.value = f
-      const t = now + i * 0.11
+      o.type = wave
+      const t = now + at
+      o.frequency.setValueAtTime(f, t)
+      if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t + len)
       g.gain.setValueAtTime(0, t)
-      g.gain.linearRampToValueAtTime(0.16, t + 0.01)
-      g.gain.exponentialRampToValueAtTime(0.001, t + 0.22)
+      g.gain.linearRampToValueAtTime(vol, t + 0.01)
+      g.gain.exponentialRampToValueAtTime(0.001, t + len)
       o.connect(g).connect(audio.destination)
       o.start(t)
-      o.stop(t + 0.24)
+      o.stop(t + len + 0.02)
     }
   } catch {
     /* sound is optional */
   }
+}
+
+// Quiet hours: "22:00" to "07:00" wraps past midnight.
+export function inQuietHours(settings, now = new Date()) {
+  const q = settings?.quietHours
+  if (!q?.on || !q.from || !q.to) return false
+  const toMin = (s) => {
+    const [h, m] = String(s).split(':').map(Number)
+    return (h || 0) * 60 + (m || 0)
+  }
+  const cur = now.getHours() * 60 + now.getMinutes()
+  const a = toMin(q.from)
+  const b = toMin(q.to)
+  return a <= b ? cur >= a && cur < b : cur >= a || cur < b
 }
 
 export async function canNotify() {
@@ -46,16 +87,17 @@ export async function askPermission() {
 // A system notification that looks like a real text: sender's photo, name,
 // the message, and Reply / Mark as read buttons. Several texts from the same
 // chat stack into one notification.
-export async function systemNotification({ convId, title, body, icon, count = 1, at = Date.now() }) {
+export async function systemNotification({ convId, title, body, icon, count = 1, at = Date.now(), silent = false, vibrate = [90, 70, 90], generic = false }) {
   if (!(await canNotify())) return false
   const options = {
-    body: count > 1 ? `${body}\n(${count} new messages)` : body,
+    body: count > 1 && !generic ? `${body}\n(${count} new messages)` : body,
     icon: icon || './icon-192.png',
+    silent,
     badge: './icon-192.png',
-    tag: `conv-${convId}`,
+    tag: generic ? 'notes' : `conv-${convId}`,
     renotify: true,
     timestamp: at,
-    vibrate: [90, 70, 90],
+    vibrate: silent ? [] : vibrate,
     data: { convId },
     actions: [
       { action: 'open', title: 'Reply' },

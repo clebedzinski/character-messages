@@ -2,6 +2,7 @@
 // (preloaded) version, right for the previous one. Long-press for Detail,
 // Intensity, Copy and Imagine. Characters never see these.
 import { useEffect, useRef, useState } from 'react'
+import { buzz } from '../haptics.js'
 import { useApp, SENSES, normalizeNote, signed } from '../store.js'
 import { PointMenu } from './Floating.jsx'
 
@@ -34,7 +35,7 @@ export function SensoryNote({ message, note: raw, index }) {
   const levelsChanged = version && (version.detail !== note.detail || version.intensity !== note.intensity)
 
   function openMenu(x, y) {
-    if (app.settings.vibrate !== false && navigator.vibrate) navigator.vibrate(18)
+    if (app.settings.vibrate !== false) buzz('menu')
     setOpen(null)
     setMenu({ x, y })
   }

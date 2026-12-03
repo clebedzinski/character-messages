@@ -3567,7 +3567,7 @@ function parseRoute(hash) {
       name: `edit`,
       id: id ? decodeURIComponent(id) : void 0,
     };
-  if ([`new`, `contacts`, `settings`, `import`].includes(head))
+  if ([`new`, `contacts`, `settings`, `import`, `search`].includes(head))
     return {
       name: head,
     };
@@ -3585,6 +3585,7 @@ function routeHash(r) {
     case `contacts`:
     case `settings`:
     case `import`:
+    case `search`:
       return `#/${r.name}`;
     default:
       return `#/list`;

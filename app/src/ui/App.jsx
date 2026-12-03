@@ -1,7 +1,9 @@
 import './ui.css'
 import { useEffect, useRef, useState } from 'react'
 import { AppProvider, useApp } from '../store.js'
-import { ImageViewerProvider, ConversationList, NewChat } from '../main.js'
+import { ImageViewerProvider, NewChat } from '../main.js'
+import { ConversationList } from './ConversationList.jsx'
+import { SearchScreen } from './Search.jsx'
 import { SettingsScreen } from './Settings.jsx'
 import { EditCharacter } from './EditCharacter.jsx'
 import { ContactsScreen } from './Contacts.jsx'
@@ -17,7 +19,7 @@ function Router() {
     window.addEventListener('pointerdown', unlock)
     return () => window.removeEventListener('pointerdown', unlock)
   }, [app.unlockSpeech])
-  if (!ready) return <div className="loading">Opening messages…</div>
+  if (!ready) return <Splash />
   return (
     <>
       {banner && <HeadsUp banner={banner} />}
@@ -25,13 +27,32 @@ function Router() {
       {route.name === 'list' && <ConversationList />}
       {route.name === 'chat' && <ChatScreen key={route.id} id={route.id} tab={route.tab} />}
       {route.name === 'new' && <NewChat />}
+      {route.name === 'search' && <SearchScreen />}
       {route.name === 'contacts' && <ContactsScreen />}
       {route.name === 'import' && <ImportContact />}
       {route.name === 'settings' && <SettingsScreen />}
       {route.name === 'edit' && <EditCharacter key={route.id ?? 'new'} id={route.id} />}
       {toast && (
         <div className="toast" role="status" data-testid="toast" onClick={app.dismissToast}>
-          {toast}
+          {typeof toast === 'string' ? (
+            toast
+          ) : (
+            <>
+              <span>{toast.text}</span>
+              <button
+                type="button"
+                className="toast-action"
+                data-testid="toast-action"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  app.dismissToast()
+                  toast.action.run()
+                }}
+              >
+                {toast.action.label}
+              </button>
+            </>
+          )}
         </div>
       )}
     </>
@@ -66,6 +87,16 @@ function FloatingNotice({ text, onDone }) {
     <div className="notice-float" role="status" data-testid="notice" onClick={() => (open ? onDone() : setOpen(true))}>
       {open ? text : short}
       {!open && short !== text && <span className="nf-more"> · more</span>}
+    </div>
+  )
+}
+
+// Same look as the splash baked into index.html, so start-up is one smooth screen.
+function Splash() {
+  return (
+    <div className="splash still" data-testid="splash">
+      <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" width="96" height="96" />
+      <b>Messages</b>
     </div>
   )
 }

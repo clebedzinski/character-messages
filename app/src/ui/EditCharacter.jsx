@@ -5,6 +5,7 @@ import { VOICE_ENGINES, activeEngine, listEngineVoices, voiceFor, speak } from '
 import { Confirm } from './Floating.jsx'
 import { ConsentChoice } from './ConsentChoice.jsx'
 import { PhotoPicker } from './PhotoPicker.jsx'
+import { SoundPicker, VibePicker } from './SoundPickers.jsx'
 import { findPhotos } from '../research.js'
 import { DAYS, defaultSchedule, describeSchedule, availability, generateSchedule } from '../schedule.js'
 
@@ -241,6 +242,8 @@ export function EditCharacter({ id }) {
           </span>
           <input type="checkbox" className="switch" checked={!!c.blocked} onChange={(e) => patch({ blocked: e.target.checked, textMe: e.target.checked ? false : c.textMe })} />
         </label>
+        <SoundPicker value={c.notifySound} onChange={(v) => patch({ notifySound: v })} allowDefault label="Their message sound" testId="char-sound" />
+        <VibePicker value={c.notifyVibe} onChange={(v) => patch({ notifyVibe: v })} allowDefault label="Their vibration" />
         {(isRealPerson(c) || c.realPerson === false) && <ConsentChoice character={c} onChange={patch} />}
         {c.imported && c.importSources?.length > 0 && (
           <details className="fold">

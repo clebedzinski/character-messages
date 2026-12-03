@@ -4,6 +4,9 @@ import { jsx } from 'react/jsx-runtime'
 import { App } from './ui/App.jsx'
 import { applySavedAppearance } from './appearance.js'
 import { buzz } from './haptics.js'
+import { installDiagnostics } from './diagnostics.js'
+
+installDiagnostics()
 
 applySavedAppearance()
 
@@ -17,7 +20,7 @@ createRoot(document.getElementById('root')).render(jsx(StrictMode, { children: j
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     const base = '/character-messages/'
-    navigator.serviceWorker.register(`${base}sw.js?v=11`, { scope: base }).catch(() => {})
+    navigator.serviceWorker.register(`${base}sw.js?v=12`, { scope: base }).catch(() => {})
   })
 }
 

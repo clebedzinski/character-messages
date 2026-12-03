@@ -13,6 +13,7 @@ import { ChatScreen } from './ChatScreen.jsx'
 import { ContactCard } from './ContactCard.jsx'
 import { FeedScreen } from './Social.jsx'
 import { HeadsUp } from './HeadsUp.jsx'
+import { DiagnosticsScreen } from './Diagnostics.jsx'
 
 function Router() {
   const app = useApp()
@@ -26,7 +27,7 @@ function Router() {
   return (
     <>
       {banner && <HeadsUp banner={banner} />}
-      {notice && <FloatingNotice key={notice} text={notice} onDone={app.dismissNotice} />}
+      {notice && <FloatingNotice key={notice} text={notice} onDone={app.dismissNotice} onDiagnostics={() => app.go({ name: 'diagnostics' })} />}
       {route.name === 'list' && <ConversationList />}
       {route.name === 'chat' && <ChatScreen key={route.id} id={route.id} tab={route.tab} />}
       {route.name === 'new' && <NewChat />}
@@ -36,6 +37,7 @@ function Router() {
       {route.name === 'import' && <ImportContact />}
       {route.name === 'settings' && <SettingsScreen />}
       {route.name === 'feed' && <FeedScreen />}
+      {route.name === 'diagnostics' && <DiagnosticsScreen />}
       {route.name === 'contact' && <ContactCard key={route.id} id={route.id} />}
       {route.name === 'edit' && <EditCharacter key={route.id ?? 'new'} id={route.id} />}
       {toast && (
@@ -79,7 +81,7 @@ export function App() {
 
 // Errors float briefly over the screen in small text, then fade away. Tap to
 // dismiss early, or tap "more" to read the full message.
-function FloatingNotice({ text, onDone }) {
+function FloatingNotice({ text, onDone, onDiagnostics }) {
   const [open, setOpen] = useState(false)
   const done = useRef(onDone)
   done.current = onDone
@@ -92,7 +94,21 @@ function FloatingNotice({ text, onDone }) {
   return (
     <div className="notice-float" role="status" data-testid="notice" onClick={() => (open ? onDone() : setOpen(true))}>
       {open ? text : short}
-      {!open && short !== text && <span className="nf-more"> · more</span>}
+      {!open && <span className="nf-more"> · {short !== text ? 'more' : 'details'}</span>}
+      {open && (
+        <button
+          type="button"
+          className="nf-diag"
+          onClick={(e) => {
+            e.stopPropagation()
+            onDone()
+            onDiagnostics()
+          }}
+          data-testid="notice-diagnostics"
+        >
+          Diagnostics ›
+        </button>
+      )}
     </div>
   )
 }

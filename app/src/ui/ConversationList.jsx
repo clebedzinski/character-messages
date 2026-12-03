@@ -81,6 +81,7 @@ export function ConversationList() {
             {[
               ['Contacts', () => app.go({ name: 'contacts' })],
               [`Archived${archivedCount ? ` (${archivedCount})` : ''}`, () => setShowArchived(true)],
+              ['🏆 Achievements', () => app.go({ name: 'achievements' }), 'open-achievements'],
               ['Settings', () => app.go({ name: 'settings' }), 'open-settings'],
             ].map(([label, run, testId]) => (
               <button
@@ -385,7 +386,10 @@ function ConversationRow({ conv, characters, onMenu }) {
         }}
       >
         {first ? (
-          <Avatar id={first.id} name={first.name} description={first.description} category={first.category} gender={first.gender} override={first.avatarOverride} size={48} />
+          <span className="row-avatar">
+            <Avatar id={first.id} name={first.name} description={first.description} category={first.category} gender={first.gender} override={first.avatarOverride} size={48} />
+            {conv.characterIds.length === 1 && app.settings.showPresence !== false && app.presenceOf(first.id)?.online && <i className="online-dot" data-testid="online-dot" />}
+          </span>
         ) : (
           <span className="letter-avatar lg">{title.slice(0, 1)}</span>
         )}

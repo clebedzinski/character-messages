@@ -2317,7 +2317,7 @@ async function completeWithRetries(o) {
       let value = o.clean ? o.clean(raw) : String(raw ?? ``).trim();
       let visible = stripHiddenTags(value);
       if (
-        (!visible.trim() && !/\[\[\s*PHOTO\s*:/i.test(value)) ||
+        (!visible.trim() && !/\[\[\s*(PHOTO|GIF|SONG|LOCATION)\s*:|\[\[\s*(SEEN|LEAVE_ON_READ)\b/i.test(value)) ||
         looksLikeRefusal(visible) ||
         (o.validate && !o.validate(value))
       ) {
@@ -2739,10 +2739,21 @@ function buildSystemPrompt(e) {
   e.games &&
     !keepsNonSexual(e.character) &&
     r.push(gameInstructions(e.userName, e.gameEvery ?? 6));
+  for (let x of e.extras ?? []) x && r.push(x);
   e.moodTags !== !1 && r.push(MOOD_TAG_INSTRUCTIONS);
   return r.join(`
 
 `);
+}
+// Songs, places and GIFs a character shared, written out for the model.
+function attachmentNote(n, who) {
+  let v = n.versions?.[n.versionIndex] ?? {},
+    out = ``;
+  v.song && (out += ` [${who} shared a song: ${v.song.artist ? `${v.song.artist} - ` : ``}${v.song.title}]`);
+  v.location && (out += ` [${who} shared a location: ${v.location.name}${v.location.detail ? `, ${v.location.detail}` : ``}]`);
+  v.gif && (out += ` [${who} sent a GIF: ${v.gif.title || v.gif.query}]`);
+  v.sticker && (out += ` [${who} sent a sticker: ${v.sticker}]`);
+  return out;
 }
 function buildHistoryMessages(e) {
   let t = [];
@@ -2756,6 +2767,10 @@ function buildHistoryMessages(e) {
         (o = `[forwarded a message from ${n.forward.from}: "${n.forward.text}"]${i ? ` ${i}` : ``}`);
       n.replyTo &&
         (o = `(replying to ${n.replyTo.from}'s message "${clip(n.replyTo.text, 160)}") ${o}`);
+      n.gift &&
+        (o = `[sends you a gift: ${n.gift.emoji} ${n.gift.name}${n.gift.note ? `, with a note: "${n.gift.note}"` : ``}]`);
+      n.gif && (o = `[sends a GIF: ${n.gif.title || n.gif.query || `a reaction GIF`}]${i ? ` ${i}` : ``}`);
+      n.sticker && (o = `[sends a sticker: ${n.sticker}]`);
       t.push({
         role: `user`,
         content: `${e.userName}: ${o}`,
@@ -2769,16 +2784,22 @@ function buildHistoryMessages(e) {
     else if (n.characterId === e.character.id)
       t.push({
         role: `assistant`,
-        content: `${r}${n.versions[n.versionIndex]?.photo ? `\n[you sent a photo: ${n.versions[n.versionIndex].photo.brief}]` : ``}`.trim(),
+        content: `${r}${n.versions[n.versionIndex]?.photo ? `\n[you sent a photo: ${n.versions[n.versionIndex].photo.brief}]` : ``}${attachmentNote(n, `you`)}${n.unsent ? `\n[you unsent this a few seconds after sending it, but ${e.userName} may have seen it]` : ``}`.trim(),
       });
     else {
       let i =
         e.characters.find((e) => e.id === n.characterId)?.name ?? `Someone`;
       t.push({
         role: `user`,
-        content: `${i}: ${r}${n.versions[n.versionIndex]?.photo ? ` [sent a photo: ${n.versions[n.versionIndex].photo.brief}]` : ``}`,
+        content: `${i}: ${r}${n.versions[n.versionIndex]?.photo ? ` [sent a photo: ${n.versions[n.versionIndex].photo.brief}]` : ``}${attachmentNote(n, i)}${n.unsent ? ` [${i} unsent this]` : ``}`,
       });
     }
+    if (n.sender === `user` && n.theirReactions)
+      for (let [cid, emo] of Object.entries(n.theirReactions))
+        t.push({
+          role: `user`,
+          content: cid === e.character.id ? `(you reacted ${emo} to that message)` : `(${e.characters.find((x) => x.id === cid)?.name ?? `Someone`} reacted ${emo} to that message)`,
+        });
     n.reaction &&
       n.sender !== `user` &&
       t.push({
@@ -3220,6 +3241,7 @@ async function generateReply(e) {
       moodTags: e.settings.moodTags,
       games: e.settings.games !== !1,
       gameEvery: { rare: 12, normal: 6, often: 3 }[e.settings.gameFrequency] ?? 6,
+      extras: e.extras,
     }),
     messages = addNudge(
       buildHistoryMessages({
@@ -3567,7 +3589,7 @@ function parseRoute(hash) {
       name: `edit`,
       id: id ? decodeURIComponent(id) : void 0,
     };
-  if ([`new`, `contacts`, `settings`, `import`, `search`].includes(head))
+  if ([`new`, `contacts`, `settings`, `import`, `search`, `achievements`].includes(head))
     return {
       name: head,
     };
@@ -3586,6 +3608,7 @@ function routeHash(r) {
     case `settings`:
     case `import`:
     case `search`:
+    case `achievements`:
       return `#/${r.name}`;
     default:
       return `#/list`;

@@ -27,6 +27,8 @@ export function setHapticsLevel(next) {
 export function buzz(kind = 'tap', pattern) {
   const k = SCALE[level]
   if (!k || typeof navigator === 'undefined' || !navigator.vibrate) return
+  // Browsers refuse (and log a warning) before the first tap on the page.
+  if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return
   const p = pattern ?? PATTERNS[kind] ?? PATTERNS.tap
   try {
     navigator.vibrate(p.map((ms, i) => (i % 2 ? ms : Math.max(1, Math.round(ms * k)))))

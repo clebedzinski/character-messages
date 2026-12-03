@@ -64,6 +64,23 @@ const DATA = {
 
 const ALL = Object.values(DATA).flat()
 
+// The best emoji for a few words ("happy dance" → 💃), for GIF fallbacks.
+export function findEmoji(query) {
+  const words = String(query ?? '').toLowerCase().split(/[^a-z]+/).filter((w) => w.length > 2)
+  let best = null
+  let score = 0
+  for (const [e, k] of ALL) {
+    const keys = k.split(' ')
+    // Later words weigh a little more: "happy dance" is a dance.
+    const s = words.reduce((n, w, i) => n + (keys.includes(w) ? 2 + i * 0.01 : keys.some((kw) => kw.startsWith(w) || w.startsWith(kw)) ? 1 + i * 0.01 : 0), 0)
+    if (s > score) {
+      score = s
+      best = e
+    }
+  }
+  return best ?? '✨'
+}
+
 export function useEmojiSearch(query) {
   return useMemo(() => {
     const words = query.toLowerCase().split(/\s+/).filter(Boolean)
@@ -72,7 +89,8 @@ export function useEmojiSearch(query) {
   }, [query])
 }
 
-export function EmojiPicker({ title = 'React', recents = [], current, onPick, onClose }) {
+// The searchable grid on its own, used by the picker and the message bar sheet.
+export function EmojiPanel({ recents = [], current, onPick, autoFocus = true }) {
   const [query, setQuery] = useState('')
   const found = useEmojiSearch(query)
   const Grid = ({ list }) => (
@@ -85,8 +103,8 @@ export function EmojiPicker({ title = 'React', recents = [], current, onPick, on
     </div>
   )
   return (
-    <Floating title={title} onClose={onClose} testId="emoji-picker" className="emoji-picker">
-      <input className="ep-search" type="search" placeholder="Search emoji: love, laugh, fire…" value={query} onChange={(e) => setQuery(e.target.value)} data-testid="emoji-search" autoFocus />
+    <>
+      <input className="ep-search" type="search" placeholder="Search emoji: love, laugh, fire…" value={query} onChange={(e) => setQuery(e.target.value)} data-testid="emoji-search" autoFocus={autoFocus} />
       <div className="ep-scroll">
         {found ? (
           found.length ? (
@@ -111,6 +129,14 @@ export function EmojiPicker({ title = 'React', recents = [], current, onPick, on
           </>
         )}
       </div>
+    </>
+  )
+}
+
+export function EmojiPicker({ title = 'React', recents = [], current, onPick, onClose }) {
+  return (
+    <Floating title={title} onClose={onClose} testId="emoji-picker" className="emoji-picker">
+      <EmojiPanel recents={recents} current={current} onPick={onPick} />
     </Floating>
   )
 }

@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { AppProvider, useApp } from '../store.js'
 import { ImageViewerProvider, NewChat } from '../main.js'
 import { ConversationList } from './ConversationList.jsx'
+import { AchievementsScreen } from './Achievements.jsx'
 import { SearchScreen } from './Search.jsx'
 import { SettingsScreen } from './Settings.jsx'
 import { EditCharacter } from './EditCharacter.jsx'
@@ -28,6 +29,7 @@ function Router() {
       {route.name === 'chat' && <ChatScreen key={route.id} id={route.id} tab={route.tab} />}
       {route.name === 'new' && <NewChat />}
       {route.name === 'search' && <SearchScreen />}
+      {route.name === 'achievements' && <AchievementsScreen />}
       {route.name === 'contacts' && <ContactsScreen />}
       {route.name === 'import' && <ImportContact />}
       {route.name === 'settings' && <SettingsScreen />}

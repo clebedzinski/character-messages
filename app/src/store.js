@@ -49,6 +49,9 @@ import { GAMES } from './games/engine.js'
 import { availability, replyPlan, spontaneousChance, defaultSchedule, generateSchedule, niceTime } from './schedule.js'
 import { messageTone, systemNotification, askPermission, setBadge, inQuietHours, VIBES } from './notify.js'
 import { buzz } from './haptics.js'
+import { extractTextingTags, splitBurst, burstGap, typoRate, makeTypo, textingInstructions } from './texting.js'
+import { findGif } from './gifs.js'
+import { newlyUnlocked } from './achievements.js'
 import { keepsNonSexual, isRealPerson, BUNDLED_AVATARS, bundledAvatarUrl } from './main.js'
 
 export const AppContext = createContext(null)
@@ -59,6 +62,17 @@ export function useApp() {
 }
 
 export const PIN_LIMIT = 5
+const gifBusy = new Set()
+
+const DAILY_MOMENTS = [
+  'Something small and specific happened to you today (funny, annoying, sweet or strange). Text {user} about it like you would a close friend.',
+  'Ask {user} a fun, slightly unexpected question to get a conversation going.',
+  'Something you saw today reminded you of {user}. Tell them what it was and why.',
+  'Share a tiny win or a tiny disaster from your day with {user}.',
+  'Send {user} a would-you-rather that fits your personality.',
+  'You have a spare minute and you are a little bored. Text {user} something playful.',
+  'Ask {user} how their day is going, mentioning something you remember about them.',
+]
 
 export const SENSES = {
   see: { label: 'See', icon: '👁️', guide: 'sight: colours, light and shadow, shapes, textures you can make out, movement, tiny details, how it looks up close and from across the room' },
@@ -142,6 +156,8 @@ export function AppProvider({ children }) {
   const [voiceSession, setVoiceSession] = useState(false)
   const [notice, setNotice] = useState(null)
   const [toast, setToastState] = useState(null)
+  const toastRef = useRef(null)
+  toastRef.current = toast
   const [busy, setBusyState] = useState({})
   const [route, setRoute] = useState(() => parseRoute(window.location.hash))
   const [focus, setFocus] = useState(null)
@@ -341,7 +357,16 @@ export function AppProvider({ children }) {
   }
   function previewOf(m) {
     if (m.forward) return `Forwarded: ${m.forward.text}`
-    return stripHiddenTags(messageText(m))
+    if (m.unsent) return m.sender === 'user' ? 'You unsent a message' : 'Unsent a message'
+    const v = m.versions?.[m.versionIndex ?? 0] ?? {}
+    const text = stripHiddenTags(messageText(m))
+    if (m.gift) return `${m.gift.emoji ?? '🎁'} ${m.gift.name}${m.gift.note ? `: ${m.gift.note}` : ''}`
+    if (text) return text
+    if (m.sticker) return `${m.sticker} Sticker`
+    if (m.gif || v.gif) return 'GIF'
+    if (v.song) return `🎵 ${v.song.artist ? `${v.song.artist} – ` : ''}${v.song.title}`
+    if (v.location) return `📍 ${v.location.name}`
+    return text
   }
 
   // ---------- history used for prompts ----------
@@ -359,11 +384,21 @@ export function AppProvider({ children }) {
   }
   function promptContext(convId, characterId) {
     const ids = memberIds(convId)
+    const st = settingsRef.current
+    const userName = st.displayName || 'You'
+    const extras = []
+    if (characterId && situationOf(convId, characterId) === 'texting' && st.textingExtras !== false)
+      extras.push(textingInstructions({ userName, bursts: st.bursts !== false, gifs: st.gifsFromCharacters !== false }))
+    const c = characterId ? findCharacter(characterId) : null
+    const today = localDay().slice(5)
+    if (c?.birthday && c.birthday.slice(-5) === today) extras.push('Today is your birthday.')
+    if (st.userBirthday && st.userBirthday.slice(-5) === today) extras.push(`Today is ${userName}'s birthday.`)
     return {
-      autoRemove: settingsRef.current.autoRemoveCharacters !== false,
+      autoRemove: st.autoRemoveCharacters !== false,
       participants: ids.map((id) => findCharacter(id)).filter(Boolean),
       pinned: pinnedNotes(convId),
       memory: characterId ? memoryText(convId, characterId) : undefined,
+      extras,
     }
   }
   function onModels(models, authFailed) {
@@ -389,7 +424,9 @@ export function AppProvider({ children }) {
     return true
   }
   // Pulls the hidden REMOVE and MOOD tags out of a reply and acts on them.
-  async function finalizeReply(convId, raw) {
+  async function finalizeReply(convId, rawIn) {
+    const tags = extractTextingTags(rawIn)
+    const raw = tags.text
     const removal = extractRemoveTags(raw)
     if (settingsRef.current.autoRemoveCharacters !== false) {
       const people = promptContext(convId).participants.map((c) => ({ id: c.id, name: c.name }))
@@ -407,7 +444,56 @@ export function AppProvider({ children }) {
       photo,
       mood: mood.mood || guessed?.mood || '',
       events: mood.events || guessed?.events || '',
+      react: tags.react,
+      song: tags.song,
+      location: tags.location,
+      gif: tags.gif,
+      later: tags.later,
+      seen: tags.seen,
+      unsend: tags.unsend,
     }
+  }
+  // Song, place and GIF cards that ride along with a version of a message.
+  function cardsOf(final) {
+    return {
+      ...(final.song ? { song: final.song } : {}),
+      ...(final.location ? { location: final.location } : {}),
+      ...(final.gif ? { gif: { ...final.gif, status: 'loading' } } : {}),
+    }
+  }
+  async function resolveGif(messageId, vi) {
+    const m = findMessage(messageId)
+    const g = m?.versions[vi]?.gif
+    const key = `${messageId}:${vi}`
+    if (!g || g.status !== 'loading' || gifBusy.has(key)) return
+    gifBusy.add(key)
+    const found = await findGif(settingsRef.current, g.query).catch(() => null)
+    gifBusy.delete(key)
+    await updateMessage(messageId, (x) => ({
+      ...x,
+      versions: x.versions.map((v, i) => (i === vi ? { ...v, gif: found ? { ...g, ...found, status: 'ready' } : { ...g, status: 'sticker' } } : v)),
+    }))
+  }
+  // A character taps back on your latest text.
+  async function reactToUser(convId, characterId, emoji) {
+    const mine = conversationMessages(convId).filter((m) => m.sender === 'user').at(-1)
+    if (!mine) return
+    await updateMessage(mine.id, (m) => ({ ...m, theirReactions: { ...(m.theirReactions ?? {}), [characterId]: emoji } }))
+  }
+  // Promises ("I'll text you at 8") and the reply after leaving you on read.
+  async function addPromise(convId, characterId, at, about, kind = 'later') {
+    const conv = findConversation(convId)
+    if (!conv) return
+    const promises = [...(conv.promises ?? []).filter((p) => !(kind === 'after-read' && p.kind === 'after-read' && p.characterId === characterId)), { id: makeId('pr'), characterId, at, about, kind }]
+    await putConversation({ ...conv, promises })
+  }
+  async function leaveOnRead(convId, characterId, minutes) {
+    const now = Date.now()
+    const conv = findConversation(convId)
+    if (conv) await putConversation({ ...conv, readAt: now, seen: { characterId, at: now } })
+    noteEvent('left-on-read')
+    const wait = minutes * 60_000 * (0.7 + Math.random() * 0.6)
+    await addPromise(convId, characterId, now + wait, 'You were upset and left them on read. Now answer, still a little cool, or soften if it fits.', 'after-read')
   }
 
   // ---------- photos characters send ----------
@@ -1008,32 +1094,63 @@ Each note under 15 words. Only new information that is not already kept. "outdat
       }
       if (!live()) return null
       const final = await finalizeReply(convId, result.text)
-      if (!final.text && !final.photo) return null
+      const texting = situationOf(convId, characterId) === 'texting'
+      // Upset enough to leave you on read: no text now, an answer later.
+      if (final.seen && !final.text && texting && opts.mode !== 'regen') {
+        await leaveOnRead(convId, characterId, final.seen.minutes)
+        return null
+      }
+      if (final.react && opts.mode !== 'spontaneous') await reactToUser(convId, characterId, final.react)
+      if (final.later) await addPromise(convId, characterId, final.later.at, final.later.about)
+      if (!final.text && !final.photo && !final.gif && !final.song && !final.location) return null
       // Simulated texting: they take a moment to type it out.
       if (opts.humanTyping && currentChatId() === convId && document.visibilityState === 'visible')
         await new Promise((r) => setTimeout(r, Math.max(1200, Math.min(9000, (final.text?.length ?? 20) * 45))))
-      const now = opts.at && opts.at < Date.now() - 30000 ? opts.at : Date.now()
-      created = {
-        id: makeId('m'),
-        conversationId: convId,
-        sender: 'character',
-        characterId,
-        versions: [
-          {
-            text: final.text,
-            createdAt: now,
-            attempt: result.attempts,
-            modelId: result.modelId,
-            mood: final.mood,
-            events: final.events,
-            ...(final.photo ? { photo: { ...final.photo, status: 'developing' } } : {}),
-          },
-        ],
-        versionIndex: 0,
-        createdAt: now,
+      const backdated = opts.at && opts.at < Date.now() - 30000 ? opts.at : null
+      const parts = texting && settingsRef.current.bursts !== false ? splitBurst(final.text) : [final.text]
+      const rate = texting ? typoRate(character) : 0
+      for (let i = 0; i < parts.length; i++) {
+        const last = i === parts.length - 1
+        if (i > 0) {
+          if (!live()) break
+          if (!backdated) {
+            setTyping({ convId, name: character.name, attempt: 1, label: '' })
+            await new Promise((r) => setTimeout(r, burstGap(parts[i])))
+            if (!live()) break
+          }
+        }
+        const now = backdated ? backdated + i * 4000 : Date.now()
+        let text = parts[i]
+        const typo = text && rate && Math.random() < rate ? makeTypo(text, now) : null
+        if (typo) text = typo.text
+        created = {
+          id: makeId('m'),
+          conversationId: convId,
+          sender: 'character',
+          characterId,
+          versions: [
+            {
+              text,
+              createdAt: now,
+              attempt: result.attempts,
+              modelId: result.modelId,
+              mood: final.mood,
+              events: final.events,
+              ...(last && final.photo ? { photo: { ...final.photo, status: 'developing' } } : {}),
+              ...(last ? cardsOf(final) : {}),
+            },
+          ],
+          versionIndex: 0,
+          createdAt: now,
+          ...(parts.length > 1 ? { burst: i } : {}),
+        }
+        await putMessage(created)
+        if (last && final.photo) developPhoto(created.id, 0)
+        if (last && final.gif) resolveGif(created.id, 0)
+        if (typo) fixTypoLater(created, typo, !!backdated)
+        if (last && final.unsend && !backdated) unsendLater(created.id)
       }
-      await putMessage(created)
-      if (final.photo) developPhoto(created.id, 0)
+      if (!created) return null
       if (final.game) created = await offerGame(created, final.game)
       maybeRemember(convId, characterId)
       maybeAutoTitle(convId)
@@ -1041,11 +1158,44 @@ Each note under 15 words. Only new information that is not already kept. "outdat
       preloadFor(created.id)
       setTyping((t) => (t?.convId === convId ? null : t))
       await speakIfOn(convId, characterId, final.text)
+      if (currentChatId() === convId) suggestReplies(convId)
       return created
     } finally {
       setTyping((t) => (t?.convId === convId ? null : t))
       if (live() && !opts.noBanter) scheduleBanter(convId)
     }
+  }
+
+  // A slip of the thumb, then the fix: an "*word" text or a quiet edit.
+  function fixTypoLater(message, typo, instant) {
+    const fix = async () => {
+      if (Math.random() < 0.55) {
+        const at = instant ? message.createdAt + 2000 : Date.now()
+        await putMessage({
+          id: makeId('m'),
+          conversationId: message.conversationId,
+          sender: 'character',
+          characterId: message.characterId,
+          versions: [{ text: `*${typo.word}`, createdAt: at, mood: message.versions[0].mood, events: message.versions[0].events }],
+          versionIndex: 0,
+          createdAt: at,
+          typoFix: true,
+        })
+      } else
+        await updateMessage(message.id, (m) => ({
+          ...m,
+          versions: m.versions.map((v, i) => (i === 0 ? { ...v, text: v.text.replace(typo.wrong, typo.word), edited: true, editedAt: Date.now() } : v)),
+        }))
+    }
+    if (instant) fix()
+    else window.setTimeout(fix, 1400 + Math.random() * 1800)
+  }
+  // "unsent a message": gone a few seconds after you saw it.
+  function unsendLater(messageId) {
+    window.setTimeout(async () => {
+      const m = await updateMessage(messageId, (x) => ({ ...x, unsent: true, unsentAt: Date.now() }))
+      if (m) await refreshPreview(m.conversationId)
+    }, 4500 + Math.random() * 4000)
   }
 
   // Reply-to: the message the user is answering, shown above the text box.
@@ -1059,30 +1209,286 @@ Each note under 15 words. Only new information that is not already kept. "outdat
     setReplyDraft(null)
   }
 
-  async function send(convId, text, image, quote) {
-    const body = text.trim()
-    if (!body && !image) return
-    interrupt()
+  // extra: { gift, gif, sticker, at } for gifts, GIFs, stickers and scheduled texts.
+  async function send(convId, text, image, quote, extra = {}) {
+    const body = (text ?? '').trim()
+    if (!body && !image && !extra.gift && !extra.gif && !extra.sticker) return
+    // Scheduled texts go out in the background without cutting off a reply
+    // that is being written somewhere else.
+    if (!extra.background) interrupt()
+    if (!extra.background || currentChatId() === convId) clearSuggestions()
     const token = tokenRef.current
-    const now = Date.now()
+    const now = extra.at && extra.at < Date.now() ? extra.at : Date.now()
     await putMessage({
       id: makeId('m'),
       conversationId: convId,
       sender: 'user',
-      versions: [{ text: body || 'Sent a photo.', createdAt: now }],
+      versions: [{ text: body || (image ? 'Sent a photo.' : ''), createdAt: now }],
       versionIndex: 0,
       createdAt: now,
       image,
+      ...(extra.gift ? { gift: extra.gift } : {}),
+      ...(extra.gif ? { gif: extra.gif } : {}),
+      ...(extra.sticker ? { sticker: extra.sticker } : {}),
+      ...(extra.at ? { scheduled: true } : {}),
       ...(quote ? { replyTo: { id: quote.id, from: quote.from, text: clip(quote.text, 300) } } : {}),
     })
-    if (quote) setReplyDraft(null)
+    if (quote && !extra.background) setReplyDraft(null)
     const conv = findConversation(convId)
     if (!conv) return
+    // Texting again ends being left on read; they answer this instead.
+    if (conv.seen || conv.promises?.some((p) => p.kind === 'after-read'))
+      await putConversation({ ...findConversation(convId), seen: undefined, promises: (conv.promises ?? []).filter((p) => p.kind !== 'after-read') })
     if (/^\s*stop\s*$/i.test(body) && !conv.unsubscribed) await setSubscribed(convId, false)
     else if (/^\s*(start|unstop)\s*$/i.test(body) && conv.unsubscribed) await setSubscribed(convId, true)
-    if (settingsRef.current.simulatedTexting) await checkSituation(convId, body)
+    if (settingsRef.current.simulatedTexting && body) await checkSituation(convId, body)
     if (simulating(convId)) return scheduleReplies(convId, body)
     await replyTo(convId, body, token)
+  }
+
+  // ---------- reply suggestions and ghost-writing ----------
+  const [suggestions, setSuggestions] = useState(null)
+  const suggestToken = useRef(0)
+  function clearSuggestions() {
+    suggestToken.current += 1
+    setSuggestions(null)
+  }
+  function userVoice(convId, n = 10) {
+    const all = messagesRef.current.filter((m) => m.sender === 'user' && messageText(m) && !m.gift)
+    const here = all.filter((m) => m.conversationId === convId)
+    return (here.length >= 4 ? here : all).slice(-n).map((m) => clip(stripHiddenTags(messageText(m)), 160))
+  }
+  function suggestReplies(convId, { force = false } = {}) {
+    const st = settingsRef.current
+    if ((!force && st.replySuggestions === false) || !hasUsableModel(st)) return
+    const k = ++suggestToken.current
+    window.setTimeout(
+      async () => {
+        if (k !== suggestToken.current || currentChatId() !== convId) return
+        const msgs = conversationMessages(convId).filter((m) => m.sender !== 'system')
+        const last = msgs.at(-1)
+        if (!last || last.sender !== 'character') return
+        setSuggestions({ convId, forId: last.id, list: [], loading: true })
+        const userName = st.displayName || 'You'
+        const voice = userVoice(convId)
+        try {
+          const out = await completeOnce(
+            settingsRef.current,
+            `You suggest what ${userName} could text back next in an ongoing roleplay chat. Reply with JSON only.`,
+            [
+              `Conversation:\n${storyContext(convId)}`,
+              voice.length ? `How ${userName} usually texts:\n${voice.map((x) => `- ${x}`).join('\n')}` : '',
+              `Write three different replies ${userName} could send next, in their own voice, each under 22 words. Return {"sweet":"…","funny":"…","bold":"…"}.`,
+            ]
+              .filter(Boolean)
+              .join('\n\n'),
+            320,
+            { temperature: 0.95, validate: (v) => v.includes('{'), maxAttempts: 3 },
+          )
+          if (k !== suggestToken.current) return
+          const j = JSON.parse(out.slice(out.indexOf('{'), out.lastIndexOf('}') + 1))
+          const list = [
+            ['💗', 'sweet'],
+            ['😂', 'funny'],
+            ['🔥', 'bold'],
+          ]
+            .map(([icon, key]) => ({ icon, key, text: stripHiddenTags(String(j[key] ?? '')).replace(/^["“]|["”]$/g, '').trim() }))
+            .filter((x) => x.text)
+          setSuggestions(list.length ? { convId, forId: last.id, list } : null)
+        } catch {
+          if (k === suggestToken.current) setSuggestions(null)
+        }
+      },
+      force ? 0 : 1200,
+    )
+  }
+  // The wand in the message box: a few words become your full text, in your voice.
+  async function writeMyReply(convId, draft) {
+    const st = settingsRef.current
+    const userName = st.displayName || 'You'
+    const voice = userVoice(convId, 12)
+    const out = await completeOnce(
+      st,
+      `You ghost-write ${userName}'s next text in an ongoing roleplay chat. Write as ${userName}, in their usual voice and style, never as anyone else. Reply with the message text only.`,
+      [
+        `Conversation:\n${storyContext(convId)}`,
+        voice.length ? `How ${userName} usually texts:\n${voice.map((x) => `- ${x}`).join('\n')}` : '',
+        `What ${userName} wants to say: ${draft}`,
+        `Write the text ${userName} would send. Keep their tone and intent, make it read naturally, keep it about as long as their usual texts unless the idea needs more. No quotes and no name in front.`,
+      ]
+        .filter(Boolean)
+        .join('\n\n'),
+      450,
+      { temperature: 0.8, maxAttempts: 4 },
+    )
+    noteEvent('wand')
+    return stripHiddenTags(out)
+      .replace(new RegExp(`^${userName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*:\\s*`, 'i'), '')
+      .replace(/^["“]([\s\S]*)["”]$/, '$1')
+      .trim()
+  }
+
+  // ---------- scheduled texts ----------
+  async function scheduleText(convId, text, at, quote) {
+    const conv = findConversation(convId)
+    if (!conv || !text.trim()) return
+    const item = { id: makeId('sch'), text: text.trim(), at, ...(quote ? { quote } : {}) }
+    await putConversation({ ...conv, scheduled: [...(conv.scheduled ?? []), item].sort((a, b) => a.at - b.at) })
+    noteEvent('scheduled')
+    if (quote) setReplyDraft(null)
+    showToast(`Scheduled for ${new Date(at).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}`)
+  }
+  async function editScheduled(convId, id, patch) {
+    const conv = findConversation(convId)
+    if (!conv) return
+    await putConversation({ ...conv, scheduled: (conv.scheduled ?? []).map((x) => (x.id === id ? { ...x, ...patch } : x)).sort((a, b) => a.at - b.at) })
+  }
+  async function cancelScheduled(convId, id) {
+    const conv = findConversation(convId)
+    if (conv) await putConversation({ ...conv, scheduled: (conv.scheduled ?? []).filter((x) => x.id !== id) })
+  }
+  async function sendScheduledNow(convId, id) {
+    const conv = findConversation(convId)
+    const item = conv?.scheduled?.find((x) => x.id === id)
+    if (!item) return
+    await cancelScheduled(convId, id)
+    await send(convId, item.text, undefined, item.quote)
+  }
+
+  // ---------- promises, scheduled texts, birthdays, daily moments ----------
+  const lifeBusy = useRef(false)
+  async function lifeTick() {
+    if (lifeBusy.current) return
+    lifeBusy.current = true
+    try {
+      const now = Date.now()
+      const userName = settingsRef.current.displayName || 'You'
+      for (const conv of [...conversationsRef.current]) {
+        for (const item of (conv.scheduled ?? []).filter((x) => x.at <= now)) {
+          const cur = findConversation(conv.id)
+          await putConversation({ ...cur, scheduled: (cur.scheduled ?? []).filter((x) => x.id !== item.id) })
+          await send(conv.id, item.text, undefined, item.quote, { at: item.at, background: true })
+        }
+        for (const pr of (conv.promises ?? []).filter((x) => x.at <= now)) {
+          const cur = findConversation(conv.id)
+          await putConversation({ ...cur, promises: (cur.promises ?? []).filter((x) => x.id !== pr.id), ...(pr.kind === 'after-read' ? { seen: undefined } : {}) })
+          const c = findCharacter(pr.characterId)
+          if (!c || c.blocked || cur.unsubscribed || !hasUsableModel(settingsRef.current)) continue
+          const direction =
+            pr.kind === 'after-read'
+              ? pr.about
+              : `Earlier you told ${userName} you would text them around now${pr.about ? ` about: ${pr.about}` : ''}. Keep that promise naturally.`
+          const msg = await generateFor(conv.id, pr.characterId, { mode: 'spontaneous', direction, keep: true, noBanter: true, at: pr.at })
+          if (msg) {
+            if (pr.kind !== 'after-read') noteEvent('kept-promise')
+            await announce(conv.id, pr.characterId, msg)
+          }
+        }
+      }
+      await celebrations()
+    } finally {
+      lifeBusy.current = false
+    }
+  }
+  function localDay(d = new Date()) {
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  }
+  async function celebrations() {
+    const st = settingsRef.current
+    if (!hasUsableModel(st) || document.visibilityState !== 'visible') return
+    const d = new Date()
+    if (d.getHours() < 8 || inQuietHours(st)) return
+    const today = localDay(d)
+    const done = { ...(st.celebrated ?? {}) }
+    const userName = st.displayName || 'You'
+    const oneToOne = conversationsRef.current
+      .filter((c) => !c.archived && !c.unsubscribed && c.characterIds.length === 1 && findCharacter(c.characterIds[0]) && !findCharacter(c.characterIds[0]).blocked)
+      .sort((a, b) => Number(!!findCharacter(b.characterIds[0])?.favorite) - Number(!!findCharacter(a.characterIds[0])?.favorite) || b.updatedAt - a.updatedAt)
+    const jobs = []
+    if (st.userBirthday && st.userBirthday.slice(-5) === today.slice(5) && !done[`bday-${today.slice(0, 4)}`]) {
+      done[`bday-${today.slice(0, 4)}`] = today
+      for (const c of oneToOne.slice(0, 3))
+        jobs.push([c.id, c.characterIds[0], `Today is ${userName}'s birthday. Text them happy birthday in your own way, warm and personal.`, 'birthday'])
+    }
+    for (const c of oneToOne) {
+      const ch = findCharacter(c.characterIds[0])
+      const key = `cbday-${ch.id}-${today.slice(0, 4)}`
+      if (ch.birthday && ch.birthday.slice(-5) === today.slice(5) && !done[key]) {
+        done[key] = today
+        showToast(`🎂 It's ${ch.name}'s birthday today`, 5000, { label: 'Text them', run: () => go({ name: 'chat', id: c.id, tab: 'chat' }) })
+        jobs.push([c.id, ch.id, `Today is your birthday. Text ${userName} about it in your own way: plans, feelings, or fishing for a happy birthday.`, 'their-birthday'])
+      }
+    }
+    const startOf = (t) => new Date(new Date(t).toDateString()).getTime()
+    for (const c of oneToOne) {
+      if (!c.createdAt) continue
+      const days = Math.round((startOf(d) - startOf(c.createdAt)) / 86_400_000)
+      const s0 = new Date(c.createdAt)
+      let label = null
+      if (days === 30) label = 'one month'
+      else if (days === 100) label = '100 days'
+      else if (days >= 365 && s0.getMonth() === d.getMonth() && s0.getDate() === d.getDate()) label = `${Math.round(days / 365)} year${days >= 730 ? 's' : ''}`
+      const key = `anniv-${c.id}-${label}`
+      if (label && !done[key]) {
+        done[key] = today
+        jobs.push([c.id, c.characterIds[0], `It has been exactly ${label} since you and ${userName} first started talking. Bring it up in your own way.`, 'anniversary'])
+      }
+    }
+    // Each day's moment lands at a random time between 10 AM and 9 PM, never
+    // right as the app opens.
+    let plan = st.dailyPlan
+    if (st.dailyMoments !== false && done.daily !== today && (!plan || plan.day !== today)) {
+      const from = new Date(d).setHours(10, 0, 0, 0)
+      const to = new Date(d).setHours(21, 0, 0, 0)
+      plan = { day: today, at: Math.max(from + Math.random() * (to - from), Date.now() + (90 + Math.random() * 150) * 1000) }
+      commitSettings({ ...settingsRef.current, dailyPlan: plan })
+    }
+    if (st.dailyMoments !== false && done.daily !== today && plan?.day === today && Date.now() >= plan.at && d.getHours() >= 10 && d.getHours() < 22 && oneToOne.length) {
+      done.daily = today
+      const pool = oneToOne.filter((c) => !c.muted && !jobs.some((j) => j[0] === c.id)).slice(0, 6)
+      const conv = pool[Math.floor(Math.random() * pool.length)]
+      if (conv) jobs.push([conv.id, conv.characterIds[0], DAILY_MOMENTS[Math.floor(Math.random() * DAILY_MOMENTS.length)].replaceAll('{user}', userName), 'daily'])
+    }
+    if (Object.keys(done).length === Object.keys(st.celebrated ?? {}).length) return
+    commitSettings({ ...settingsRef.current, celebrated: done })
+    for (const [convId, cid, direction, occasion] of jobs) {
+      if (st.simulatedTexting && availabilityOf(cid)?.state === 'asleep') continue
+      const msg = await generateFor(convId, cid, { mode: 'spontaneous', direction, keep: true, noBanter: true })
+      if (!msg) continue
+      await updateMessage(msg.id, (m) => ({ ...m, occasion }))
+      await announce(convId, cid, msg)
+    }
+  }
+
+  // Online now, or when they were last around, from their daily routine.
+  const presenceCache = useRef(new Map())
+  function presenceOf(characterId) {
+    const c = findCharacter(characterId)
+    if (!c) return null
+    const minute = Math.floor(Date.now() / 60_000)
+    const key = `${characterId}:${minute}:${messagesRef.current.length}:${settingsRef.current.simulatedTexting ? 1 : 0}`
+    // A new routine (or any edit) replaces the character object, so it busts the cache.
+    const hit = presenceCache.current.get(key)
+    if (hit && hit.c === c) return hit.out
+    const sched = scheduleOf(c)
+    const now = Date.now()
+    const lastMsg = messagesRef.current.filter((m) => m.characterId === characterId).reduce((a, m) => Math.max(a, m.createdAt), 0)
+    let out
+    // Without simulated texting they answer any time, so "online" means they just texted.
+    if (!settingsRef.current.simulatedTexting) out = now - lastMsg < 5 * 60_000 ? { online: true } : { online: false, lastSeen: lastMsg || null }
+    else if (availability(sched, new Date(now)).state === 'free') out = { online: true }
+    else {
+      let seen = 0
+      for (let t = now - 10 * 60_000; t > now - 20 * 3600_000; t -= 10 * 60_000)
+        if (availability(sched, new Date(t)).state === 'free') {
+          seen = t + 10 * 60_000
+          break
+        }
+      out = { online: false, lastSeen: Math.max(seen, lastMsg) || null }
+    }
+    if (presenceCache.current.size > 400) presenceCache.current.clear()
+    presenceCache.current.set(key, { c, out })
+    return out
   }
 
   // Empty send: get another message without anyone answering themselves.
@@ -1183,9 +1589,12 @@ Each note under 15 words. Only new information that is not already kept. "outdat
       mood: final.mood,
       events: final.events,
       ...(final.photo ? { photo: { ...final.photo, status: 'developing' } } : {}),
+      ...cardsOf(final),
     })
     await putMessage(next, isLastMessage(next))
     if (final.photo) developPhoto(next.id, next.versionIndex)
+    if (final.gif) resolveGif(next.id, next.versionIndex)
+    if (final.react) reactToUser(m.conversationId, m.characterId, final.react)
     if (final.game && next.game?.status !== 'played') await offerGame(next, final.game)
     preloadFor(messageId)
     speakIfOn(m.conversationId, m.characterId, final.text)
@@ -1259,9 +1668,12 @@ Each note under 15 words. Only new information that is not already kept. "outdat
         mood: final.mood,
         events: final.events,
         ...(final.photo ? { photo: { ...final.photo, status: 'developing' } } : {}),
+        ...cardsOf(final),
       })
       await putMessage(next, isLastMessage(next))
       if (final.photo) developPhoto(next.id, next.versionIndex)
+      if (final.gif) resolveGif(next.id, next.versionIndex)
+      if (final.react) reactToUser(m.conversationId, m.characterId, final.react)
       if (final.game && next.game?.status !== 'played') await offerGame(next, final.game)
       if (token === tokenRef.current) {
         await speakIfOn(m.conversationId, character.id, final.text)
@@ -1313,6 +1725,7 @@ Each note under 15 words. Only new information that is not already kept. "outdat
           modelId: result.modelId,
           mood: final.mood,
           events: final.events,
+          ...cardsOf(final),
         }),
       )
       preloadFor(messageId)
@@ -2087,6 +2500,49 @@ Each note under 15 words. Only new information that is not already kept. "outdat
     if (conv && conv.unread !== 0) putConversation({ ...conv, unread: 0 })
   }
 
+  // ---------- achievements ----------
+  function noteEvent(name) {
+    const st = settingsRef.current
+    if (st.achievementEvents?.[name]) return
+    commitSettings({ ...st, achievementEvents: { ...(st.achievementEvents ?? {}), [name]: Date.now() } })
+  }
+  function achievementData() {
+    return {
+      messages: messagesRef.current,
+      conversations: conversationsRef.current,
+      characters: charactersRef.current,
+      images: imagesRef.current,
+      events: settingsRef.current.achievementEvents ?? {},
+    }
+  }
+  useEffect(() => {
+    if (!ready) return
+    const t = window.setTimeout(() => {
+      const st = settingsRef.current
+      const fresh = newlyUnlocked(achievementData(), st.achievements ?? {})
+      if (!fresh.length) {
+        if (!st.achievements) commitSettings({ ...st, achievements: {} })
+        return
+      }
+      const now = Date.now()
+      const first = !st.achievements
+      commitSettings({ ...st, achievements: { ...(st.achievements ?? {}), ...Object.fromEntries(fresh.map((a) => [a.id, first ? -now : now])) } })
+      // What you already did before achievements existed unlocks quietly.
+      if (first) return
+      // Never cover a toast that has a button (like Undo); wait for it to go.
+      const celebrate = (tries = 0) => {
+        if (toastRef.current?.action && tries < 8) return window.setTimeout(() => celebrate(tries + 1), 1500)
+        buzz('success')
+        showToast(fresh.length === 1 ? `🏆 ${fresh[0].icon} ${fresh[0].title}` : `🏆 ${fresh.length} achievements unlocked`, 4000, {
+          label: 'See',
+          run: () => go({ name: 'achievements' }),
+        })
+      }
+      celebrate()
+    }, 1500)
+    return () => window.clearTimeout(t)
+  }, [ready, messages, conversations, images, settings.achievementEvents])
+
   // ---------- effects ----------
   useEffect(() => {
     // One spare history entry sits on top of the app. The phone's back key
@@ -2184,9 +2640,12 @@ Each note under 15 words. Only new information that is not already kept. "outdat
     let timer = 0
     const run = () => {
       window.clearTimeout(timer)
-      simTick().finally(() => {
-        timer = window.setTimeout(run, document.visibilityState === 'visible' ? 5000 : 30000)
-      })
+      lifeTick()
+        .catch(() => {})
+        .then(() => simTick())
+        .finally(() => {
+          timer = window.setTimeout(run, document.visibilityState === 'visible' ? 5000 : 30000)
+        })
     }
     simTimer.current = run
     run()
@@ -2296,6 +2755,16 @@ Each note under 15 words. Only new information that is not already kept. "outdat
     dismissNotice: () => setNotice(null),
     dismissToast: () => setToastState(null),
     rememberEmoji,
+    suggestions,
+    suggestReplies,
+    clearSuggestions,
+    writeMyReply,
+    scheduleText,
+    editScheduled,
+    cancelScheduled,
+    sendScheduledNow,
+    presenceOf,
+    resolveGif,
     togglePinConversation,
     toggleMuteConversation,
     setUnread,

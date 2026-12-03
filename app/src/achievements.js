@@ -69,6 +69,13 @@ export const ACHIEVEMENTS = [
   ['champion', '🏆', 'Champion', 'Beat a character at chess, trivia, tic-tac-toe or 20 questions.', (d) => [d.events['game-win'] ? 1 : 0, 1]],
   ['story-reply', '📲', 'Slid into the DMs', "Reply to a character's story.", (d) => [userTexts(d).some((m) => m.storyReply) ? 1 : 0, 1]],
   ['feed-post', '📰', 'Going public', 'Post something to the feed.', (d) => [d.events['feed-post'] ? 1 : 0, 1]],
+  ['voice-note', '🎙️', 'Hear me out', 'Send or get a voice note.', (d) => [d.events['voice-note'] || d.messages.some((m) => m.voiceNote || version(m).voice?.status === 'ready') ? 1 : 0, 1]],
+  ['call', '📞', 'Ring ring', 'Call a character.', (d) => [d.events.call || d.events['video-call'] ? 1 : 0, 1]],
+  ['video-call', '📹', 'Face to face', 'Video call a character.', (d) => [d.events['video-call'] ? 1 : 0, 1]],
+  ['look', '🪞', 'Signature look', "Lock how a character looks so every picture shows the same person.", (d) => [(d.characters ?? []).some((c) => c.look?.refs?.length) ? 1 : 0, 1]],
+  ['wallpaper', '🌄', 'Make yourself at home', 'Give a chat its own wallpaper.', (d) => [d.conversations.some((c) => c.wallpaper?.imageId) ? 1 : 0, 1]],
+  ['comic', '💥', 'Comic book hero', 'Turn part of a chat into a comic.', (d) => [d.events.comic || d.images.some((i) => i.kind === 'comic') ? 1 : 0, 1]],
+  ['book', '📕', 'Bound edition', 'Export a chat as an illustrated book.', (d) => [d.events.book ? 1 : 0, 1]],
 ].map(([id, icon, title, how, progress]) => ({ id, icon, title, how, progress }))
 
 export function progressOf(a, data) {

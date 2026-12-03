@@ -20,7 +20,7 @@ createRoot(document.getElementById('root')).render(jsx(StrictMode, { children: j
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     const base = '/character-messages/'
-    navigator.serviceWorker.register(`${base}sw.js?v=14`, { scope: base }).catch(() => {})
+    navigator.serviceWorker.register(`${base}sw.js?v=15`, { scope: base }).catch(() => {})
   })
 }
 

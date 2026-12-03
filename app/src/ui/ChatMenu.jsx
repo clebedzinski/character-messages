@@ -4,6 +4,7 @@ import { useApp } from '../store.js'
 import { Avatar, IconMore, messageText, stripHiddenTags, conversationTitle } from '../main.js'
 import { Floating, Confirm, PromptDialog, PointMenu } from './Floating.jsx'
 import { THEMES, themeById } from '../themes.js'
+import { WallpaperWindow } from './ArtWindows.jsx'
 import { exportChat } from '../exporters.js'
 import { MemoryWindow } from './Memory.jsx'
 import { PersonaWindow } from './Personas.jsx'
@@ -84,6 +85,7 @@ export function ChatMenu({ conversation, members, messages }) {
             {item('⭐', 'Starred', () => setWin('starred'), { testId: 'menu-starred' })}
             {item('🔍', 'Search', () => setWin('search'), { testId: 'menu-search' })}
             {item('🎨', 'Chat theme', () => setWin('theme'), { testId: 'menu-theme' })}
+            {item('🖼️', 'Wallpaper', () => setWin('wallpaper'), { testId: 'menu-wallpaper' })}
             {item('🗄️', 'Archive', () => app.archiveConversation(convId), { testId: 'menu-archive' })}
             {item('🗑️', 'Trash', () => setWin('trash'), { testId: 'menu-trash', className: 'danger-text' })}
             {conversation.unsubscribed
@@ -101,6 +103,12 @@ export function ChatMenu({ conversation, members, messages }) {
             {item('🔊', 'Automatically read aloud', () => app.updateSettings({ ttsEnabled: !app.settings.ttsEnabled }), {
               state: app.settings.ttsEnabled,
             })}
+            {members.length === 1 && item('🎧', 'Hands-free', app.toggleVoiceSession, { state: !!app.voiceSession, testId: 'menu-handsfree' })}
+            {(app.settings.ambience ?? 'menu') !== 'off' &&
+              item('🌧️', 'Ambient sound', () => app.patchConversation(convId, { ambience: !(conversation.ambience ?? app.settings.ambience === 'auto') }), {
+                state: !!(conversation.ambience ?? app.settings.ambience === 'auto'),
+                testId: 'menu-ambience',
+              })}
             {item('📱', 'Simulated texting', () => app.setSimulatedTexting(!app.settings.simulatedTexting), {
               state: !!app.settings.simulatedTexting,
               testId: 'menu-simulated',
@@ -130,6 +138,7 @@ export function ChatMenu({ conversation, members, messages }) {
       {win === 'starred' && <MessageListWindow kind="starred" messages={messages} onJump={jump} onClose={close} />}
       {win === 'search' && <SearchWindow messages={messages} onJump={jump} onClose={close} />}
       {win === 'theme' && <ThemeWindow conversation={conversation} onClose={close} />}
+      {win === 'wallpaper' && <WallpaperWindow conversation={conversation} onClose={close} />}
       {win === 'trash' && (
         <Confirm
           title="Delete conversation"
@@ -215,8 +224,10 @@ function ExportWindow({ conversation, title, members, messages, onClose }) {
         characters: app.characters,
         userName: app.settings.displayName || 'You',
         includeSensory: sensory,
+        images: app.images.filter((i) => i.conversationId === conversation.id),
       })
-      app.showToast(`Exported ${format.toUpperCase()}`)
+      if (format === 'epub') app.noteEvent?.('book')
+      app.showToast(format === 'epub' ? 'Book ready: open it in Apple Books, Google Play Books or any e-reader.' : `Exported ${format.toUpperCase()}`, format === 'epub' ? 4000 : undefined)
       onClose()
     } catch (err) {
       app.setNotice(`Export failed: ${err instanceof Error ? err.message : err}`)
@@ -233,6 +244,7 @@ function ExportWindow({ conversation, title, members, messages, onClose }) {
           ['xml', '🧾', 'XML'],
           ['html', '🌐', 'Web page'],
           ['pdf', '📕', 'PDF'],
+          ['epub', '📚', 'Illustrated book'],
         ].map(([f, icon, label]) => (
           <button key={f} type="button" className="format" disabled={!!working} onClick={() => run(f)} data-testid={`export-${f}`}>
             <span className="big">{icon}</span>

@@ -1,13 +1,13 @@
-// Backup & restore: one .zip holding every chat, character, memory, photo and
-// setting. Pictures are stored as real files inside the zip. API keys are left
+// Backup & restore: one .zip holding every chat, character, memory, photo,
+// voice note and setting. Pictures are stored as real files inside the zip. API keys are left
 // out unless you ask for them.
 import { zipSync, unzipSync, strToU8, strFromU8 } from 'fflate'
 import { getDb } from './main.js'
 
 const SETTINGS_KEY = 'messages-settings-v1'
-const STORES = ['characters', 'conversations', 'messages', 'images', 'meta', 'avatarBlobs']
+const STORES = ['characters', 'conversations', 'messages', 'images', 'meta', 'avatarBlobs', 'audio']
 const KEY_FIELDS = ['keys', 'imageKeys', 'voiceKeys']
-const EXT = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif', 'audio/mpeg': 'mp3', 'audio/wav': 'wav', 'audio/ogg': 'ogg' }
+const EXT = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif', 'audio/mpeg': 'mp3', 'audio/wav': 'wav', 'audio/ogg': 'ogg', 'audio/webm': 'webm', 'audio/mp4': 'm4a', 'audio/aac': 'aac' }
 
 function isBlob(v) {
   return typeof Blob !== 'undefined' && v instanceof Blob
@@ -59,7 +59,9 @@ export async function createBackup({ includeKeys = false } = {}) {
   const counter = { n: 0 }
   const stores = {}
   for (const name of STORES) {
-    const all = await db.getAll(name)
+    let all = await db.getAll(name)
+    // Voice notes and voicemails are kept; spoken-reply cache is not.
+    if (name === 'audio') all = all.filter((a) => a.keep)
     stores[name] = await packValue(all, files, counter)
   }
   let settings = {}
@@ -132,7 +134,9 @@ export async function readBackup(file) {
 export async function restoreBackup({ manifest, zip }, mode = 'replace') {
   const db = await getDb()
   for (const name of STORES) {
-    const records = unpackValue(manifest.stores?.[name] ?? [], zip)
+    // Backups from before voice notes leave this device's recordings alone.
+    if (!manifest.stores?.[name]) continue
+    const records = unpackValue(manifest.stores[name], zip)
     const tx = db.transaction(name, 'readwrite')
     if (mode === 'replace') await tx.store.clear()
     for (const r of records) if (r?.id != null) await tx.store.put(r)
@@ -158,6 +162,7 @@ export function describeCounts(counts = {}) {
     [counts.characters, 'character'],
     [counts.messages, 'message'],
     [counts.images, 'picture'],
+    [counts.audio, 'voice note'],
   ]
   return parts
     .filter(([n]) => n)

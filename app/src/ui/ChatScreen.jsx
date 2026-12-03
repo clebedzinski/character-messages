@@ -14,6 +14,25 @@ import { BondRing } from './ContactCard.jsx'
 import { StoryLine, ChapterDivider, RecapCard } from './StoryLines.jsx'
 import { DateBar } from './StoryWindows.jsx'
 import { ChatGamePanel } from './ChatGames.jsx'
+import { LivingPhoto } from './LivingPhoto.jsx'
+import { takeOff, useLanding } from '../flyin.js'
+import { WallpaperLayer } from './ArtWindows.jsx'
+import { AMBIENCES, sceneOfChat, startAmbience, stopAmbience, setAmbienceVolume } from '../ambience.js'
+
+function IconPhone() {
+  return (
+    <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">
+      <path fill="currentColor" d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.57a1 1 0 0 1-.25 1L6.6 10.8Z" />
+    </svg>
+  )
+}
+function IconVideo() {
+  return (
+    <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">
+      <path fill="currentColor" d="M17 10.5V7a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-3.5l4 4v-11l-4 4Z" />
+    </svg>
+  )
+}
 
 export function ChatScreen({ id, tab }) {
   const app = useApp()
@@ -21,6 +40,7 @@ export function ChatScreen({ id, tab }) {
   const members = (conv?.characterIds ?? []).map((cid) => app.characters.find((c) => c.id === cid)).filter(Boolean)
   const names = members.map((c) => c?.name ?? 'Someone')
   const title = conversationTitle(conv?.title ?? '', names)
+  useLanding(conv && members.length ? conv.id : null)
   const messages = app.messages.filter((m) => m.conversationId === id).sort((a, b) => a.createdAt - b.createdAt)
   const endRef = useRef(null)
   const sheetRef = useRef(null)
@@ -39,6 +59,21 @@ export function ChatScreen({ id, tab }) {
   const lastCount = useRef(messages.length)
   const [away, setAway] = useState(false)
   const [newCount, setNewCount] = useState(0)
+
+  // Ambient sound for where the story is: the newest scene card, or what was said lately.
+  const ambientMode = app.settings.ambience ?? 'menu'
+  const ambientOn = !!conv && ambientMode !== 'off' && (conv.ambience ?? ambientMode === 'auto')
+  const sceneKey = ambientOn ? (sceneOfChat(messages)?.key ?? (conv.ambience ? 'room' : null)) : null
+  const [ambientFresh, setAmbientFresh] = useState(false)
+  useEffect(() => {
+    if (!sceneKey || app.call) return stopAmbience()
+    startAmbience(sceneKey, app.settings)
+    setAmbientFresh(true)
+    const t = window.setTimeout(() => setAmbientFresh(false), 5000)
+    return () => window.clearTimeout(t)
+  }, [sceneKey, !!app.call])
+  useEffect(() => setAmbienceVolume(app.settings), [app.settings.ambienceVolume])
+  useEffect(() => () => stopAmbience(), [])
 
   useEffect(() => {
     app.markRead(id)
@@ -144,6 +179,7 @@ export function ChatScreen({ id, tab }) {
     )
 
   const theme = themeById(conv.theme)
+  const hasWallpaper = !!conv.wallpaper?.imageId && app.images.some((i) => i.id === conv.wallpaper.imageId && i.src)
   // The plain theme follows the app's dark mode; light chat themes keep their own light colours.
   const appDark = isDark(app.settings)
   const themeClass = theme.dark || (appDark && theme.id === 'default') ? 'dark-theme' : appDark ? 'light-theme' : ''
@@ -155,9 +191,16 @@ export function ChatScreen({ id, tab }) {
   const chapterAt = new Map((conv.chapters ?? []).map((ch) => [ch.startId, ch]))
 
   return (
-    <div className={`screen chat-screen theme-${theme.id} ${themeClass}`} style={theme.vars} data-testid="chat-screen">
+    <div className={`screen chat-screen theme-${theme.id} ${themeClass} ${hasWallpaper && tab === 'chat' ? 'has-wallpaper' : ''}`} style={theme.vars} data-testid="chat-screen">
       <header className="topbar chat-top">
-        <button className="icon-btn" aria-label="Back" onClick={app.back}>
+        <button
+          className="icon-btn"
+          aria-label="Back"
+          onClick={(e) => {
+            takeOff(conv.id, e.currentTarget.parentElement.querySelector('[data-fly]'), app.settings.animations !== false && tab === 'chat')
+            app.back()
+          }}
+        >
           <IconBack />
         </button>
         {members[0] && (
@@ -166,17 +209,9 @@ export function ChatScreen({ id, tab }) {
             size={44}
             hidden={members.length !== 1 || app.settings.relationships === false}
           >
-            <Avatar
-              press="view"
-              testId="chat-avatar"
-              id={members[0].id}
-              name={members[0].name}
-              description={members[0].description}
-              category={members[0].category}
-              gender={members[0].gender}
-              override={members[0].avatarOverride}
-              size={36}
-            />
+            <span className="fly-spot" data-fly={conv.id}>
+              <LivingPhoto character={members[0]} press="view" testId="chat-avatar" size={36} />
+            </span>
           </BondRing>
         )}
         <div className="who">
@@ -190,9 +225,20 @@ export function ChatScreen({ id, tab }) {
           </button>
           <StatusLine conv={conv} members={members} />
         </div>
-        <button className={`icon-btn ${app.voiceSession ? 'on' : ''}`} aria-label="Voice session" onClick={app.toggleVoiceSession}>
-          <IconVoice />
-        </button>
+        {members.length === 1 ? (
+          <>
+            <button className="icon-btn" aria-label="Video call" title="Video call" onClick={() => app.startCall(conv.id, { video: true })} data-testid="video-call-button">
+              <IconVideo />
+            </button>
+            <button className="icon-btn" aria-label="Call" title="Call" onClick={() => app.startCall(conv.id)} data-testid="call-button">
+              <IconPhone />
+            </button>
+          </>
+        ) : (
+          <button className={`icon-btn ${app.voiceSession ? 'on' : ''}`} aria-label="Voice session" onClick={app.toggleVoiceSession}>
+            <IconVoice />
+          </button>
+        )}
         <ChatMenu conversation={conv} members={members} messages={messages} />
       </header>
       <div className="tabs">
@@ -213,6 +259,21 @@ export function ChatScreen({ id, tab }) {
       ) : (
         <>
           <div className="sheet-wrap">
+            <WallpaperLayer conv={conv} />
+            {sceneKey && !app.call && (
+              <div className={`ambience-pill ${ambientFresh ? 'fresh' : ''}`} data-testid="ambience-pill" data-scene={sceneKey}>
+                <span className="bars" aria-hidden="true">
+                  <i />
+                  <i />
+                  <i />
+                </span>
+                {AMBIENCES[sceneKey]?.icon}
+                {ambientFresh && <span>{AMBIENCES[sceneKey]?.label}</span>}
+                <button type="button" aria-label="Turn off ambient sound" onClick={() => app.patchConversation(conv.id, { ambience: false })} data-testid="ambience-off">
+                  ✕
+                </button>
+              </div>
+            )}
             <div
               className={`sheet ${app.settings.bubbleGroups ? 'grouped' : ''}`}
               ref={sheetRef}

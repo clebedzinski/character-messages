@@ -14,6 +14,23 @@ try {
   entries = []
 }
 const listeners = new Set()
+// Requests sent and still waiting for an answer, and the app's request queue.
+const inflight = new Map()
+let queueProbe = () => null
+export function setQueueProbe(fn) {
+  queueProbe = fn
+}
+export function queueState() {
+  try {
+    return queueProbe()
+  } catch {
+    return null
+  }
+}
+export function inflightNow() {
+  const now = Date.now()
+  return [...inflight.values()].map((x) => ({ label: x.label, seconds: Math.round((now - x.at) / 1000) })).sort((a, b) => b.seconds - a.seconds)
+}
 let seq = 0
 let saveTimer = 0
 
@@ -230,10 +247,19 @@ export function installDiagnostics() {
     const t0 = performance.now()
     const d = describe(url, init)
     const label = `${d.purpose ? `${d.purpose} · ` : ''}${d.model ?? d.host ?? 'request'}`
+    const flightId = `${Date.now()}-${Math.random()}`
+    inflight.set(flightId, { label, at: Date.now() })
+    notify()
     let res
     try {
       res = await orig(input, init)
     } catch (err) {
+      inflight.delete(flightId)
+      notify()
+      if (err?.name === 'TimeoutError') {
+        diag('error', `${label}: no answer in ${Math.round((performance.now() - t0) / 1000)} s`, { ...d, ms: Math.round(performance.now() - t0), hint: 'The service took too long. The app moves on to the next model. If this keeps happening with one model, uncheck it in Settings → Models.' })
+        throw err
+      }
       if (err?.name === 'AbortError' && !/timeout/i.test(String(err?.message))) {
         diag('info', `${label}: cancelled`, { ...d, ms: Math.round(performance.now() - t0) })
         throw err
@@ -242,6 +268,8 @@ export function installDiagnostics() {
       diag('error', `${label}: no answer`, { ...d, ms: Math.round(performance.now() - t0), error, hint: hintFor({ error, url }) })
       throw err
     }
+    inflight.delete(flightId)
+    notify()
     const ms = Math.round(performance.now() - t0)
     const type = res.headers.get('content-type') ?? ''
     const size = Number(res.headers.get('content-length') ?? 0)
@@ -318,8 +346,7 @@ export function reportText(extra = '') {
     .filter(([, k]) => String(k ?? '').trim())
     .map(([p, k]) => {
       const v = String(k).trim()
-      const shape = p === 'gemini' ? (/^AIza[\w-]{30,}$/.test(v) ? 'looks right' : 'unusual format') : `${v.length} chars`
-      return `${p} (${shape}${s.keyStatus?.[p] ? `, marked ${s.keyStatus[p]}` : ''})`
+      return `${p} (${v.length} chars${s.keyStatus?.[p] ? `, marked ${s.keyStatus[p]}` : ''})`
     })
   const models = (s.models ?? []).filter((m) => m.enabled || m.failed).map((m) => `${m.enabled ? '☑' : '☐'} ${m.provider}/${m.id}${m.failed ? ' (auto-disabled)' : ''}`)
   const lines = [
@@ -331,6 +358,10 @@ export function reportText(extra = '') {
     `Models in use (top first):\n  ${models.slice(0, 25).join('\n  ') || '(none enabled)'}`,
     `Extras: simulated texting ${s.simulatedTexting ? 'on' : 'off'}, auto memory ${s.autoMemory !== false ? 'on' : 'off'}, reply ideas ${s.replySuggestions !== false ? 'on' : 'off'}, daily moments ${s.dailyMoments !== false ? 'on' : 'off'}, preload swipes ${s.preloadSwipes ? 'on' : 'off'}, min delay ${s.minDelayMs ?? 0} ms`,
   ]
+  const q = queueState()
+  if (q) lines.push(`Request queue: min delay ${q.delayMs} ms · ${q.replies} replies and ${q.background} background requests waiting · next slot in ${Math.round(q.nextInMs / 1000)} s`)
+  const fl = inflightNow()
+  lines.push(`Waiting for an answer: ${fl.length ? fl.map((x) => `${x.label} (${x.seconds} s)`).join(', ') : 'nothing'}`)
   if (extra) lines.push('', extra)
   lines.push('', `Log (newest first, ${entries.length} entries):`)
   for (const e of [...entries].reverse().slice(0, 150)) {

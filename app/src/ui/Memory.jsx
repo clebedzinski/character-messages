@@ -1,9 +1,10 @@
 // Memory windows: what a character remembers about themselves and about you,
 // for this chat or all chats, plus what every character knows about you.
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useApp } from '../store.js'
 import { Avatar } from '../main.js'
 import { Floating } from './Floating.jsx'
+import { ago } from '../recall.js'
 
 function NoteList({ notes, onAdd, onEdit, onDelete, placeholder, testId }) {
   const [draft, setDraft] = useState('')
@@ -164,6 +165,7 @@ export function MemoryWindow({ conversation, members, onClose }) {
             testId="notes-user"
           />
         </section>
+        {app.settings.longMemory !== false && <LongMemory convId={conversation.id} c={c} />}
         <button type="button" className="mem-link" onClick={() => setGlobal(true)} data-testid="memory-global-link">
           What all characters remember about you..
         </button>
@@ -189,5 +191,59 @@ export function GlobalMemoryWindow({ onClose }) {
         testId="notes-global"
       />
     </Floating>
+  )
+}
+
+// What the last reply pulled up from far back, and a search to try it out.
+function LongMemory({ convId, c }) {
+  const app = useApp()
+  const [q, setQ] = useState('')
+  const [found, setFound] = useState(null)
+  const last = app.lastRecall(convId)
+  const size = useMemo(() => app.memoryPoolSize(convId, c.id), [convId, c.id, app.messages])
+  const first = c.name.split(' ')[0]
+  const list = (moments) => (
+    <ul className="recall-list">
+      {moments.map((m, i) => (
+        <li key={i} data-testid="recall-moment">
+          <small>{ago(m.at)}{m.where ? ` · ${m.where}` : ''}</small>
+          {m.lines.map((l, j) => (
+            <span key={j} className={l.hit ? 'hit' : ''}>
+              <b>{l.who.split(' ')[0]}:</b> {l.text.length > 180 ? `${l.text.slice(0, 179)}…` : l.text}
+            </span>
+          ))}
+        </li>
+      ))}
+    </ul>
+  )
+  return (
+    <section className="mem-section" data-testid="long-memory">
+      <h3>Long memory</h3>
+      <p className="hint">
+        Before each reply, {first} looks through {size.toLocaleString()} older message{size === 1 ? '' : 's'} for moments that matter to what you're talking about.
+      </p>
+      {last?.characterId === c.id &&
+        (last.moments.length ? (
+          <>
+            <p className="hint">Brought back for the last reply:</p>
+            {list(last.moments)}
+          </>
+        ) : (
+          <p className="hint" data-testid="recall-none">Nothing from far back was needed for the last reply.</p>
+        ))}
+      <form
+        className="recall-search"
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (q.trim()) setFound(app.searchMemory(convId, c.id, q))
+        }}
+      >
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={`What does ${first} remember about…`} data-testid="recall-query" />
+        <button type="submit" className="text-action" data-testid="recall-search">
+          Search
+        </button>
+      </form>
+      {found && (found.length ? list(found) : <p className="hint" data-testid="recall-empty">Nothing found further back than the latest messages.</p>)}
+    </section>
   )
 }

@@ -40,6 +40,7 @@ import {
   ProviderError,
 } from './main.js'
 import { diag } from './diagnostics.js'
+import { recall, recallPrompt } from './recall.js'
 import { speak, stopVoice, unlockAudio, playBlob } from './voice.js'
 import { makeImage, makePhoto, imageRecordSrc } from './images.js'
 import { guessMood } from './mood.js'
@@ -167,6 +168,7 @@ export function AppProvider({ children }) {
   toastRef.current = toast
   const lifeRef = useRef(null)
   const mediaRef = useRef(null)
+  const recallRef = useRef(new Map()) // convId → { at, characterId, moments }
   const [busy, setBusyState] = useState({})
   const [route, setRoute] = useState(() => parseRoute(window.location.hash))
   const [focus, setFocus] = useState(null)
@@ -413,6 +415,63 @@ export function AppProvider({ children }) {
       .sort((a, b) => a.createdAt - b.createdAt)
       .slice(-40)
   }
+  // ---------- smart model picker ----------
+  // Big moments get your best model; small talk the fastest one.
+  const BIG_MOMENT = /\b(love|loved|kiss|kissed|marry|married|propose|wedding|pregnant|baby|die|died|dying|death|dead|kill|killed|funeral|hospital|cancer|sorry|forgive|betray\w*|cheat\w*|secret|truth|confess\w*|goodbye|divorce|break up|broke up|scared|afraid|terrified|hate|crying|tears|hurt|miss you|forever|promise|alone|lonely|help me)\b/i
+  function momentTier(convId, opts = {}) {
+    if (settingsRef.current.modelPicker !== 'smart') return undefined
+    if (opts.mode === 'spontaneous' && !opts.keep) return 'fast'
+    const conv = findConversation(convId)
+    const last = conversationMessages(convId)
+      .filter((m) => m.sender === 'user')
+      .at(-1)
+    const text = last ? stripHiddenTags(messageText(last)).trim() : ''
+    if (conv?.activeDate || text.length >= 220 || BIG_MOMENT.test(text)) return 'best'
+    if (opts.mode === 'regen') return undefined
+    if (text.length <= 60) return 'fast'
+    return undefined
+  }
+
+  // ---------- long memory ----------
+  // Every older message this character shared with you (this chat and any
+  // other chat they're in), minus what the prompt already has.
+  function memoryPool(convId, characterId) {
+    const recent = new Set(recentHistory(convId).map((m) => m.id))
+    const convs = new Map(conversationsRef.current.filter((c) => c.id === convId || (c.characterIds ?? []).includes(characterId)).map((c) => [c.id, c]))
+    const pool = []
+    for (const m of messagesRef.current) {
+      if (!convs.has(m.conversationId) || recent.has(m.id) || (m.sender !== 'user' && m.sender !== 'character')) continue
+      const text = stripHiddenTags(messageText(m)).trim()
+      if (!text) continue
+      pool.push({
+        id: m.id,
+        createdAt: m.createdAt,
+        who: m.sender === 'user' ? userNameFor(m.conversationId) : findCharacter(m.characterId)?.name ?? 'Someone',
+        text,
+        where: m.conversationId === convId ? undefined : 'in another chat',
+      })
+    }
+    return pool.sort((a, b) => a.createdAt - b.createdAt)
+  }
+  function longMemory(convId, characterId) {
+    if (settingsRef.current.longMemory === false || !characterId) return []
+    const last = recentHistory(convId)
+      .filter((m) => m.sender === 'user' || m.sender === 'character')
+      .slice(-4)
+    const query = last.map((m, i) => ({ text: stripHiddenTags(messageText(m)), weight: m.sender === 'user' && i === last.length - 1 ? 2 : i >= last.length - 2 ? 1.2 : 1 }))
+    const moments = recall(memoryPool(convId, characterId), query, { k: 4 })
+    recallRef.current.set(convId, { at: Date.now(), characterId, moments })
+    return moments
+  }
+  function lastRecall(convId) {
+    return recallRef.current.get(convId) ?? null
+  }
+  function searchMemory(convId, characterId, text) {
+    return recall(memoryPool(convId, characterId), [{ text, weight: 1 }], { k: 6 })
+  }
+  function memoryPoolSize(convId, characterId) {
+    return memoryPool(convId, characterId).length
+  }
   function pinnedNotes(convId) {
     const names = (id) => (id ? findCharacter(id)?.name ?? 'Someone' : userNameFor(convId))
     return conversationMessages(convId)
@@ -441,6 +500,10 @@ export function AppProvider({ children }) {
     extras.push(...(lifeRef.current?.promptExtras(convId, characterId) ?? []))
     const edit = !opts.call && characterId ? mediaRef.current?.editPromptLine(convId, characterId) : null
     if (edit) extras.push(edit)
+    if (characterId && opts.recall !== false) {
+      const moments = longMemory(convId, characterId)
+      if (moments.length) extras.push(recallPrompt(moments, { userName }))
+    }
     const lastSaid = conversationMessages(convId).filter((m) => m.sender !== 'system').at(-1)
     if (!opts.call && lastSaid?.sender === 'user' && lastSaid.image)
       extras.push(`${userName} just sent you a photo. Look at it closely and react to specific details you notice (what they're wearing, the food, the view, the mess, the expression), the way a real person texting back would. Never describe it like a caption.`)
@@ -1201,13 +1264,14 @@ Each note under 15 words. Only new information that is not already kept. "outdat
           onModels,
           // Daily moments and other unprompted texts wait behind replies you're waiting for.
           priority: opts.priority ?? (opts.mode === 'spontaneous' && !opts.keep ? 'low' : 'high'),
+          tier: momentTier(convId, opts),
         })
       } catch (err) {
         diag('error', `No reply from ${character.name}`, { kind: err?.kind, status: err?.status, error: String(err?.message ?? err), mode: opts.mode })
         if (live()) fail(err)
         return null
       }
-      diag('ok', `${character.name} replied`, { model: result.modelId, attempts: result.attempts, mode: opts.mode, chars: result.text?.length })
+      diag('ok', `${character.name} replied`, { model: result.modelId, attempts: result.attempts, mode: opts.mode, chars: result.text?.length, ...(result.tier ? { picked: result.tier === 'best' ? 'best model (big moment)' : 'fast model (small talk)' } : {}) })
       if (!live()) return null
       const final = mediaRef.current?.claimEdit(convId, characterId, await finalizeReply(convId, result.text)) ?? (await finalizeReply(convId, result.text))
       const texting = situationOf(convId, characterId) === 'texting'
@@ -2988,6 +3052,9 @@ Each note under 15 words. Only new information that is not already kept. "outdat
     ...media,
     ...art,
     noteEvent,
+    lastRecall,
+    searchMemory,
+    memoryPoolSize,
     patchConversation,
     userNameFor,
     personaFor,

@@ -76,6 +76,7 @@ export const ACHIEVEMENTS = [
   ['wallpaper', '🌄', 'Make yourself at home', 'Give a chat its own wallpaper.', (d) => [d.conversations.some((c) => c.wallpaper?.imageId) ? 1 : 0, 1]],
   ['comic', '💥', 'Comic book hero', 'Turn part of a chat into a comic.', (d) => [d.events.comic || d.images.some((i) => i.kind === 'comic') ? 1 : 0, 1]],
   ['book', '📕', 'Bound edition', 'Export a chat as an illustrated book.', (d) => [d.events.book ? 1 : 0, 1]],
+  ['local', '🔒', 'Off the grid', 'Download an AI model that runs on this device.', (d) => [d.events.local ? 1 : 0, 1]],
 ].map(([id, icon, title, how, progress]) => ({ id, icon, title, how, progress }))
 
 export function progressOf(a, data) {

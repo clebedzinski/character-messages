@@ -2,6 +2,7 @@
 // pin down why replies stop. Keys never appear here or in the report.
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { useApp } from '../store.js'
+import { isDownloaded, localName } from '../local.js'
 import { IconBack, callModel, withProxy, PROVIDER_LABELS, ProviderError, conversationTitle } from '../main.js'
 import { diag, diagEntries, subscribeDiag, clearDiag, reportText, hintFor, redact, buildId, queueState, inflightNow } from '../diagnostics.js'
 import { saveBlob } from '../backup.js'
@@ -88,9 +89,14 @@ export function DiagnosticsScreen() {
     diag('info', 'Checks started')
     try {
       put('Internet', navigator.onLine ? { status: 'ok', text: 'The device says it is online.' } : { status: 'fail', text: 'The device says it is offline.' })
-      if (!keyed.length) put('API keys', { status: 'fail', text: 'No API keys saved. Add one in Settings → API keys.' })
+      if (s.localModel) {
+        const ready = await isDownloaded(s.localModel)
+        put('On-device model', ready ? { status: 'ok', text: `${localName(s.localModel)}${s.localOnly ? ' · private mode on: only this model replies' : ' · steps in when offline or every online model is busy'}` } : { status: 'fail', text: `${localName(s.localModel)} is chosen but isn't downloaded on this device. Download it again in Settings → Private mode.` })
+      }
+      if (!keyed.length) put('API keys', s.localModel ? { status: 'ok', text: 'None saved; the on-device model replies.' } : { status: 'fail', text: 'No API keys saved. Add one in Settings → API keys.' })
       else put('API keys', { status: 'ok', text: keyed.map(([p]) => PROVIDER_LABELS[p] ?? p).join(', ') })
-      if (!enabled.length) put('Models', { status: 'fail', text: 'No model is checked for a provider that has a key, so nothing can reply.', fix: 'enable' })
+      if (!enabled.length && s.localModel) put('Models', { status: 'ok', text: 'Only the on-device model.' })
+      else if (!enabled.length) put('Models', { status: 'fail', text: 'No model is checked for a provider that has a key, so nothing can reply.', fix: 'enable' })
       else put('Models', { status: 'ok', text: `${enabled.length} checked: ${enabled.slice(0, 4).map((m) => m.id).join(', ')}${enabled.length > 4 ? '…' : ''}${autoOff.length ? ` · ${autoOff.length} were switched off after errors` : ''}`, ...(autoOff.length ? { fix: 'enable' } : {}) })
 
       const delay = s.minDelayMs ?? 0

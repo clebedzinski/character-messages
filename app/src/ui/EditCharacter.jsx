@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { TunerWindow } from './Tuner.jsx'
 import { useApp } from '../store.js'
 import { Avatar, IconBack, BLANK_CHARACTER, listVoices, imagePrompt, fileToDataUrl, isRealPerson } from '../main.js'
 import { VOICE_ENGINES, activeEngine, listEngineVoices, voiceFor, speak, canMakeSounds } from '../voice.js'
@@ -23,6 +24,8 @@ export function EditCharacter({ id }) {
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [picker, setPicker] = useState(false)
   const [designing, setDesigning] = useState(false)
+  const [tuning, setTuning] = useState(false)
+  const [undoPersona, setUndoPersona] = useState(null)
   const patch = (p) => setC((x) => ({ ...x, ...p }))
 
   useEffect(() => {
@@ -134,8 +137,28 @@ export function EditCharacter({ id }) {
         </label>
         <label className="field">
           Persona
-          <textarea rows={8} value={c.persona} onChange={(e) => patch({ persona: e.target.value })} />
+          <textarea rows={8} value={c.persona} onChange={(e) => patch({ persona: e.target.value })} data-testid="persona" />
         </label>
+        <div className="persona-tools">
+          <button type="button" className="text-action" onClick={() => setTuning(true)} data-testid="open-tuner">
+            🎚️ Tune personality
+          </button>
+          {undoPersona != null && (
+            <button type="button" className="text-action" onClick={() => (patch({ persona: undoPersona }), setUndoPersona(null))} data-testid="tuner-undo">
+              Undo tuning
+            </button>
+          )}
+        </div>
+        {tuning && (
+          <TunerWindow
+            character={c}
+            onClose={() => setTuning(false)}
+            onApply={(persona, levels) => {
+              setUndoPersona(c.persona)
+              patch({ persona, tunedAt: Date.now(), tuning: levels })
+            }}
+          />
+        )}
 
         <h2>Voice</h2>
         <div className="voice-row">

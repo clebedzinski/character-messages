@@ -59,7 +59,7 @@ import { useMedia } from './media.js'
 import { useArt } from './art.js'
 import { loadAudio } from './voicenotes.js'
 import { useSync, noteDeleted } from './sync.js'
-import { keepsNonSexual, isRealPerson, BUNDLED_AVATARS, bundledAvatarUrl } from './main.js'
+import { keepsNonSexual, isRealPerson, isSexualNote, BUNDLED_AVATARS, bundledAvatarUrl } from './main.js'
 
 export const AppContext = createContext(null)
 export function useApp() {
@@ -701,6 +701,7 @@ export function AppProvider({ children }) {
         [
           `Sender: ${c.name}. ${c.description}`,
           kind === 'selfie' && appearance ? `How ${c.name} looks: ${appearance}` : '',
+          kind === 'selfie' && mem.selfLooks.length ? `Lasting features of ${c.name}, keep every one:\n${mem.selfLooks.map((n) => `- ${n}`).join('\n')}` : '',
           notes ? `What we know about ${c.name}:\n${notes}` : '',
           `Recent conversation (between ${c.name} and ${userName}):\n${storyContext(m.conversationId, m.createdAt)}`,
           `${c.name} is sending ${kind === 'selfie' ? 'a photo of themself' : 'a photo'}: ${v.photo.brief}`,
@@ -1015,6 +1016,9 @@ export function AppProvider({ children }) {
     const chat = conv?.memories?.[characterId] ?? {}
     return {
       selfAll: c?.memory?.self ?? [],
+      // Lasting looks (what a photo would show) and body: care habits and tendencies.
+      selfLooks: c?.memory?.looks ?? [],
+      selfBody: c?.memory?.body ?? [],
       userAll: c?.memory?.user ?? [],
       selfChat: chat.self ?? [],
       userChat: chat.user ?? [],
@@ -1024,9 +1028,9 @@ export function AppProvider({ children }) {
   function memoryText(convId, characterId) {
     const m = memoryOf(convId, characterId)
     const t = (list) => list.map((n) => n.text).filter(Boolean)
-    return { selfAll: t(m.selfAll), selfChat: t(m.selfChat), userAll: t(m.userAll), userChat: t(m.userChat), global: t(m.global) }
+    return { selfAll: t(m.selfAll), selfLooks: t(m.selfLooks), selfBody: t(m.selfBody), selfChat: t(m.selfChat), userAll: t(m.userAll), userChat: t(m.userChat), global: t(m.global) }
   }
-  // where: 'all' | 'chat' | 'global'; about: 'self' | 'user'
+  // where: 'all' | 'chat' | 'global'; about: 'self' | 'user', and for 'all' also 'looks' | 'body'
   async function changeNotes(convId, characterId, about, where, fn) {
     if (where === 'global') {
       commitSettings({ ...settingsRef.current, userMemory: fn(settingsRef.current.userMemory ?? []) })
@@ -1035,8 +1039,8 @@ export function AppProvider({ children }) {
     if (where === 'all') {
       const c = findCharacter(characterId)
       if (!c) return
-      const memory = { self: c.memory?.self ?? [], user: c.memory?.user ?? [] }
-      memory[about] = fn(memory[about])
+      const memory = { ...(c.memory ?? {}), self: c.memory?.self ?? [], user: c.memory?.user ?? [] }
+      memory[about] = fn(memory[about] ?? [])
       await putCharacter({ ...c, memory })
       return
     }
@@ -1072,25 +1076,43 @@ export function AppProvider({ children }) {
     try {
       const mem = memoryOf(convId, characterId)
       const listing = (label, list) => `${label}:\n${list.map((n) => `- [${n.id}] ${n.text}`).join('\n') || '- (none)'}`
+      const real = isRealPerson(c)
+      const nonSexual = keepsNonSexual(c)
+      const looksNow = c.look?.description || c.appearance
       const out = await completeOnce(
         settingsRef.current,
         `You keep ${c.name}'s memory for an ongoing roleplay chat with ${userName}. Read the recent conversation and pull out facts worth remembering. Return only JSON.`,
         [
           `${c.name}: ${c.description}`,
+          looksNow && !real ? `How ${c.name} looks: ${clip(looksNow, 600)}` : '',
           `Recent conversation:\n${storyContext(convId)}`,
           'Notes already kept:',
           listing(`About ${c.name}, always true`, mem.selfAll),
+          listing(`How ${c.name} looks, always true`, mem.selfLooks),
+          listing(`${c.name}'s body, care habits and tendencies, always true`, mem.selfBody),
           listing(`About ${c.name}, only in this chat`, mem.selfChat),
           listing(`About ${userName}, always true`, mem.userAll),
           listing(`About ${userName}, only in this chat`, mem.userChat),
-          `Return JSON: {"self_all":[],"self_chat":[],"user_all":[],"user_chat":[],"outdated":[],"situation":"texting or in_person"}
+          `Return JSON: {"self_all":[],"self_looks":[],"self_body":[],"self_chat":[],"user_all":[],"user_chat":[],"outdated":[],"situation":"texting or in_person"}
 situation = are they texting each other on their phones right now, or physically together in person?
 self = facts about ${c.name}; user = facts about ${userName}.
-_all = stable facts that stay true in every conversation: appearance (eye colour, hair colour, height, tattoos), name, age, job, family, history, firm likes and dislikes, relationship to each other.
+self_looks = lasting features of ${c.name} a photo would show: height, build and body size, eye colour, hair colour and texture, skin, face, tattoos, scars, piercings, glasses, usual style.
+self_body = lasting facts about ${c.name}'s body and how they look after it: skincare, shaving and grooming, hair care, nails, scent, hygiene, fitness, diet and sleep habits, health facts they mention${nonSexual ? '' : ', sexual orientation, and sexual tendencies and preferences'}.
+self_all = other stable facts about ${c.name} that stay true in every conversation: name, age, job, family, history, firm likes and dislikes, relationship to ${userName}.
+user_all = stable facts about ${userName} that stay true in every conversation: appearance (eye colour, hair colour, height, build, tattoos), name, age, job, family, history, firm likes and dislikes.
 _chat = things true right now in this conversation only: what they are wearing, how their hair is done, where they are, what time it is, what is happening, plans, current mood, items being shown or modelled.
+${
+  real
+    ? `${c.name} is modelled on a real person: only note looks and body facts the conversation actually states, never invent them${nonSexual ? ', and nothing sexual' : ''}.`
+    : !mem.selfLooks.length
+      ? `No looks are kept for ${c.name} yet: fill self_looks with 5 to 8 lasting features that fit their description${looksNow ? ' and looks' : ''}, and self_body with 3 to 5 care and grooming habits that suit them, so they stay the same from now on. ${c.name} is an adult.`
+      : ''
+}
 Each note under 15 words. Only new information that is not already kept. "outdated" lists the ids of kept notes that are no longer true. Use empty arrays when there is nothing new.`,
-        ].join('\n\n'),
-        700,
+        ]
+          .filter(Boolean)
+          .join('\n\n'),
+        900,
         { temperature: 0.2, validate: (v) => v.includes('{'), maxAttempts: 4, priority: 'low' },
       )
       const j = JSON.parse(out.slice(out.indexOf('{'), out.lastIndexOf('}') + 1))
@@ -1100,11 +1122,14 @@ Each note under 15 words. Only new information that is not already kept. "outdat
         const seen = new Set(kept.map((n) => n.text.toLowerCase()))
         const fresh = (Array.isArray(add) ? add : [])
           .map((t) => String(t).trim())
-          .filter((t) => t && t.length < 200 && !seen.has(t.toLowerCase()))
+          .filter((t) => t && t.length < 200 && !seen.has(t.toLowerCase()) && seen.add(t.toLowerCase()))
           .map((t) => note(t, true))
         return [...kept, ...fresh].slice(-60)
       }
+      const body = Array.isArray(j.self_body) ? j.self_body.filter((t) => !nonSexual || !isSexualNote(t)) : []
       await changeNotes(convId, characterId, 'self', 'all', (l) => merge(l, j.self_all))
+      await changeNotes(convId, characterId, 'looks', 'all', (l) => merge(l, j.self_looks))
+      await changeNotes(convId, characterId, 'body', 'all', (l) => merge(l, body))
       await changeNotes(convId, characterId, 'user', 'all', (l) => merge(l, j.user_all))
       await changeNotes(convId, characterId, 'self', 'chat', (l) => merge(l, j.self_chat))
       await changeNotes(convId, characterId, 'user', 'chat', (l) => merge(l, j.user_chat))
@@ -1120,6 +1145,93 @@ Each note under 15 words. Only new information that is not already kept. "outdat
       if (!quiet) fail(err)
     } finally {
       remembering.current.delete(`${convId}:${characterId}`)
+    }
+  }
+  // Memory → Fill in: lasting looks and body notes from everything known about
+  // them. Fictional characters get gaps filled with details that fit; real
+  // people only get what their profile or chats say.
+  async function fillLooks(convId, characterId) {
+    const c = findCharacter(characterId)
+    if (!c) return 0
+    if (!hasUsableModel(settingsRef.current)) {
+      setNotice('Filling this in needs an AI model. Add an API key in Settings first.')
+      return 0
+    }
+    const real = isRealPerson(c)
+    const nonSexual = keepsNonSexual(c)
+    const mem = memoryOf(convId, characterId)
+    const listing = (label, list) => `${label}:\n${list.map((n) => `- [${n.id}] ${n.text}`).join('\n') || '- (none)'}`
+    const looksNow = c.look?.description || c.appearance
+    const first = c.name.split(' ')[0]
+    try {
+      const out = await completeOnce(
+        settingsRef.current,
+        `You keep ${c.name}'s memory for a texting roleplay app. Return only JSON.`,
+        [
+          `${c.name}: ${c.description}`,
+          looksNow ? `How ${c.name} looks: ${clip(looksNow, 800)}` : '',
+          c.persona ? `Their character brief:\n${clip(c.persona, 5000)}` : '',
+          convId && conversationMessages(convId).length ? `Recent conversation:\n${storyContext(convId)}` : '',
+          'Notes already kept:',
+          listing(`About ${c.name}`, mem.selfAll),
+          listing('How they look', mem.selfLooks),
+          listing('Their body, care habits and tendencies', mem.selfBody),
+          `Return JSON: {"looks":[],"body":[],"move_to_looks":[],"move_to_body":[]}
+looks = up to 10 lasting features a photo would show: height, build and body size, eye colour, hair colour and texture, skin, face, tattoos, scars, piercings, glasses, usual style.
+body = up to 10 lasting facts about their body and how they look after it: skincare, shaving and grooming, hair care, nails, scent, hygiene, fitness, diet and sleep habits, health facts${nonSexual ? '' : ', sexual orientation, and sexual tendencies and preferences when the brief or conversation shows them'}.
+move_to_looks / move_to_body = ids of notes under "About ${c.name}" that belong in those lists instead.
+Each note under 15 words, a plain statement without their name, e.g. "Hazel eyes" or "Never skips sunscreen". Only things not already kept.
+${
+  real
+    ? `${c.name} is modelled on a real person: only what the brief, the looks above or the conversation actually say. Never invent features or habits${nonSexual ? ', and nothing sexual' : ''}. Empty arrays are fine.`
+    : `Fill gaps with details that fit everything known about them, believable and consistent. ${c.name} is an adult.`
+}`,
+        ]
+          .filter(Boolean)
+          .join('\n\n'),
+        700,
+        { temperature: real ? 0.2 : 0.6, validate: (v) => v.includes('{'), maxAttempts: 4 },
+      )
+      const j = JSON.parse(out.slice(out.indexOf('{'), out.lastIndexOf('}') + 1))
+      const ids = (k) => new Set(Array.isArray(j[k]) ? j[k].map(String) : [])
+      const toLooks = ids('move_to_looks')
+      const toBody = ids('move_to_body')
+      const fresh = (list, add, filter) => {
+        const seen = new Set(list.map((n) => n.text.toLowerCase()))
+        return (Array.isArray(add) ? add : [])
+          .map((t) => String(t ?? '').replace(/\s+/g, ' ').trim())
+          .filter((t) => t && t.length < 200 && filter(t) && !seen.has(t.toLowerCase()) && seen.add(t.toLowerCase()))
+          .slice(0, 12)
+          .map((t) => note(t, true))
+      }
+      const cur = findCharacter(characterId) ?? c
+      const self = cur.memory?.self ?? []
+      const looks = [...(cur.memory?.looks ?? []), ...self.filter((n) => toLooks.has(n.id))]
+      const body = [...(cur.memory?.body ?? []), ...self.filter((n) => toBody.has(n.id) && !toLooks.has(n.id))]
+      const newLooks = fresh(looks, j.looks, () => true)
+      const newBody = fresh(body, j.body, (t) => !nonSexual || !isSexualNote(t))
+      const moved = self.filter((n) => toLooks.has(n.id) || toBody.has(n.id)).length
+      await putCharacter({
+        ...cur,
+        memory: {
+          ...(cur.memory ?? {}),
+          self: self.filter((n) => !toLooks.has(n.id) && !toBody.has(n.id)),
+          looks: [...looks, ...newLooks].slice(-40),
+          body: [...body, ...newBody].slice(-40),
+        },
+      })
+      const added = newLooks.length + newBody.length
+      showToast(
+        added || moved
+          ? `${first}: ${added ? `${added} new note${added === 1 ? '' : 's'}` : ''}${added && moved ? ', ' : ''}${moved ? `${moved} sorted into place` : ''}`
+          : real
+            ? `Nothing more about how ${first} looks in their profile or chats`
+            : `Nothing new to add for ${first}`,
+      )
+      return added
+    } catch (err) {
+      fail(err)
+      return 0
     }
   }
   function maybeRemember(convId, characterId) {
@@ -3132,6 +3244,7 @@ Each note under 15 words. Only new information that is not already kept. "outdat
     editNote,
     deleteNote,
     rememberNow,
+    fillLooks,
     startReply,
     cancelReply,
     startGame,

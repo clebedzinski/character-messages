@@ -2752,6 +2752,11 @@ function isRealPerson(c) {
 function keepsNonSexual(c) {
   return isRealPerson(c) && c.adultConsent !== !0;
 }
+// A memory note about sex itself (not orientation), left out for real people
+// who haven't agreed to that.
+function isSexualNote(t) {
+  return /\b(sex|sexy|sexually|sex drive|kinks?|kinky|fetish\w*|orgasm\w*|turn[- ]?ons?|turned on|(good|bad|wild|loud) in bed|in the bedroom|libido|bdsm|dominant|submissive|horny|arous\w*|erotic\w*|porn\w*|masturbat\w*|nsfw|foreplay|naked|nude|lingerie)\b|\bsexual(?! orientation| identity)\b/i.test(String(t ?? ``));
+}
 function buildSystemPrompt(e) {
   let t = e.history
       .filter((e) => e.sender === `user`)
@@ -2804,6 +2809,11 @@ function buildSystemPrompt(e) {
     let m = e.memory,
       list = (label, items) => items?.length && r.push(`${label}\n${items.map((x) => `- ${x}`).join(`\n`)}`);
     list(`What you remember about yourself (always true):`, m.selfAll);
+    list(`How you look (always true, keep it consistent):`, m.selfLooks);
+    list(
+      `Your body, how you look after it, and your tendencies (always true):`,
+      keepsNonSexual(e.character) ? m.selfBody?.filter((x) => !isSexualNote(x)) : m.selfBody,
+    );
     list(`About yourself in this conversation right now:`, m.selfChat);
     list(`What you remember about ${e.userName}:`, m.userAll);
     list(`About ${e.userName} in this conversation right now:`, m.userChat);
@@ -4711,6 +4721,7 @@ export {
   buildSystemPrompt,
   withProxy,
   isRealPerson,
+  isSexualNote,
   keepsNonSexual,
   BLANK_CHARACTER,
   randomSeed,

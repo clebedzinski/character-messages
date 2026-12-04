@@ -26,6 +26,11 @@ function speakerName(raw, names, user) {
   return [...names].find((n) => n.split(' ')[0].toLowerCase() === raw.split(' ')[0].toLowerCase()) ?? ''
 }
 const said = (m) => stripHiddenTags(messageText(m)).replace(/\s+/g, ' ').trim()
+// Their lasting looks from Memory (eye colour, tattoos…), so drawings match.
+const lasting = (c, n) => {
+  const t = (c.memory?.looks ?? []).map((x) => x.text).join(', ')
+  return t ? `. ${clip(t, n)}` : ''
+}
 
 export function useArt(core) {
   const s = () => core.settingsRef.current
@@ -116,7 +121,7 @@ export function useArt(core) {
     const lines = people.map((c) => {
       if (isRealPerson(c)) return `${c.name}: draw as a simple, stylised figure with no likeness of any real person.`
       const looks = c.look?.description || c.appearance || clip(c.description ?? '', 200)
-      return `${c.name}: ${looks}`
+      return `${c.name}: ${looks}${lasting(c, 240)}`
     })
     lines.push(`${user}: the reader's own character; keep them simple, often seen from behind or in part.`)
     return { people, user, text: lines.join('\n') }
@@ -126,7 +131,7 @@ export function useArt(core) {
     const inPanel = cast.people.filter((c) => new RegExp(`\\b${c.name.split(' ')[0].replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(`${panel.scene} ${panel.speaker}`))
     const visual = inPanel
       .filter((c) => !isRealPerson(c))
-      .map((c) => `${c.name.split(' ')[0]}: ${c.look?.description || c.appearance || clip(c.description ?? '', 140)}`)
+      .map((c) => `${c.name.split(' ')[0]}: ${c.look?.description || c.appearance || clip(c.description ?? '', 140)}${lasting(c, 160)}`)
       .join('; ')
     const prompt = `${COMIC_STYLE}. ${panel.scene}${visual ? ` Characters: ${visual}.` : ''} ${NO_TEXT}`
     const r = look?.refs?.length

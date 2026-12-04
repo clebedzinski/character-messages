@@ -2,6 +2,8 @@
 // Blobs and stored in IndexedDB, so pictures survive closing the app (links
 // from most providers expire within hours).
 import { IMAGE_PROVIDERS, imagePrompt, demoImage, randomSeed, withProxy } from './main.js'
+import { noteGen } from './gen.js'
+export { noteGen, genAt } from './gen.js'
 
 // Honour the optional proxy prefix from Settings → Advanced for every image
 // request, the same way chat requests do.
@@ -21,8 +23,56 @@ let shape = SHAPES.square
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
 export function imageRecordSrc(record) {
-  if (record.blob instanceof Blob && record.blob.size) return URL.createObjectURL(record.blob)
-  return record.dataUrl ?? record.url ?? ''
+  const src = record.blob instanceof Blob && record.blob.size ? URL.createObjectURL(record.blob) : record.dataUrl ?? record.url ?? ''
+  if (src && madeByAI(record)) noteGen(src, { recordId: record.id })
+  return src
+}
+
+// ---------- what went into a picture ----------
+// Every AI picture keeps what was actually sent for it (the exact prompt, the
+// reference pictures, the service, size and seed) plus what shaped that prompt.
+// Uploaded pictures and the user's own photos are not AI-made.
+export function madeByAI(record) {
+  if (!record) return false
+  if (record.gen) return true
+  return !!record.prompt && !!record.provider && record.provider !== 'Uploaded' && record.from !== 'user'
+}
+// The picture's details plus what shaped its prompt: a short brief, how the app
+// built it (from), or the AI call that wrote it (writer). Clipped so records stay small.
+export function genWith(result, extra = {}) {
+  if (!result?.gen) return undefined
+  const cut = (t, n) => (typeof t === 'string' && t.length > n ? `${t.slice(0, n)}…` : t)
+  const w = extra.writer
+  return {
+    ...result.gen,
+    ...extra,
+    ...(extra.from ? { from: cut(extra.from, 2000) } : {}),
+    ...(w ? { writer: { system: cut(w.system, 3000), input: cut(w.input, 12000), output: cut(w.output, 3000) } } : {}),
+  }
+}
+const SEEDED = new Set(['pollinations', 'replicate', 'deepinfra', 'ideogram', 'together', 'fal', 'runware', 'getimg', 'novita'])
+async function describe({ prompt, provider, via, shapeName = 'square', seed, refs, note }) {
+  const list = refList(refs ?? [])
+  const thumbs = []
+  for (const r of list.slice(0, 6)) {
+    try {
+      thumbs.push(await shrinkImage(r, 160, 0.72))
+    } catch {
+      /* a reference that can't be read is still counted */
+    }
+  }
+  const sz = SHAPES[shapeName] ?? SHAPES.square
+  return {
+    prompt,
+    provider,
+    via,
+    shape: shapeName,
+    size: `${sz.w}×${sz.h}`,
+    ...(seed != null ? { seed } : {}),
+    ...(list.length ? { refCount: list.length, refs: thumbs } : {}),
+    ...(note ? { note } : {}),
+    at: Date.now(),
+  }
 }
 
 function keyFor(settings, id) {
@@ -405,7 +455,8 @@ export function imageOrder(settings) {
 
 export async function makeImage(settings, rawPrompt, index = 0, opts = {}) {
   proxyBase = settings.proxyBase?.trim() ?? ''
-  shape = SHAPES[opts.shape] ?? SHAPES.square
+  const shapeName = SHAPES[opts.shape] ? opts.shape : 'square'
+  shape = SHAPES[shapeName]
   const prompt = opts.raw ? rawPrompt : imagePrompt(rawPrompt)
   const order = imageOrder(settings)
   const errors = []
@@ -414,16 +465,18 @@ export async function makeImage(settings, rawPrompt, index = 0, opts = {}) {
     const tries = p.needsKey ? 1 : 3
     for (let attempt = 0; attempt < tries; attempt += 1) {
       try {
-        const out = await run(p.id, prompt, randomSeed(), keyFor(settings, p.id), attempt)
+        const seed = randomSeed()
+        const out = await run(p.id, prompt, seed, keyFor(settings, p.id), attempt)
         const blob = await toBlob(out)
-        return blob ? { blob, provider: p.label, demo: false } : { url: out, provider: p.label, demo: false }
+        const gen = await describe({ prompt, provider: p.label, via: 'text', shapeName, seed: SEEDED.has(p.id) ? seed : undefined })
+        return blob ? { blob, provider: p.label, demo: false, gen } : { url: out, provider: p.label, demo: false, gen }
       } catch (err) {
         errors.push(`${p.label}: ${err instanceof Error ? err.message : err}`)
         if (attempt < tries - 1) await sleep(1500 * (attempt + 1))
       }
     }
   }
-  return { url: demoImage(prompt, ['#3d2a6b', '#d7b0ff']), demo: true, provider: 'placeholder', errors }
+  return { url: demoImage(prompt, ['#3d2a6b', '#d7b0ff']), demo: true, provider: 'placeholder', errors, gen: await describe({ prompt, provider: 'Placeholder (no service answered)', via: 'text', shapeName }) }
 }
 
 // ---------- photos with a reference picture ----------
@@ -506,6 +559,7 @@ async function replicateWithReference(prompt, ref, key) {
   return hit
 }
 const REFERENCE = { gemini: geminiWithReference, openai: openaiWithReference, fal: falWithReference, replicate: replicateWithReference }
+const REFERENCE_NAMES = { gemini: 'Gemini 2.5 Flash Image', openai: 'OpenAI gpt-image-1', fal: 'fal FLUX Kontext', replicate: 'Replicate FLUX Kontext' }
 
 // A photo a character texts: portrait-shaped, photorealistic, and when a
 // reference is given, the same person as in it.
@@ -519,16 +573,24 @@ export async function makePhoto(settings, prompt, { reference, referencePrompt, 
       const enabled = settings.imageProviders?.find((p) => p.id === id)?.enabled !== false
       if (!key || !enabled) continue
       try {
-        const out = await REFERENCE[id](referencePrompt ?? prompt, reference, key)
+        const sent = referencePrompt ?? prompt
+        const out = await REFERENCE[id](sent, reference, key)
         const blob = await toBlob(out)
-        return blob ? { blob, provider: `${id} (from profile picture)`, demo: false } : { url: out, provider: id, demo: false }
+        const gen = await describe({ prompt: sent, provider: REFERENCE_NAMES[id], via: 'reference', shapeName: SHAPES[s] ? s : 'portrait', refs: reference })
+        return blob ? { blob, provider: `${id} (from profile picture)`, demo: false, gen } : { url: out, provider: id, demo: false, gen }
       } catch (err) {
         errors.push(`${id}: ${err instanceof Error ? err.message : err}`)
       }
     }
   }
   const r = await makeImage(settings, fallbackPrompt ?? prompt, 0, { raw, shape: s })
-  return { ...r, errors: [...errors, ...(r.errors ?? [])] }
+  const skipped = refList(reference ?? []).length
+  const note = skipped
+    ? errors.length
+      ? `The reference pictures couldn't be used (${errors.join(' · ').slice(0, 300)}), so it was made from the text alone.`
+      : 'No service that takes reference pictures is set up, so it was made from the text alone.'
+    : ''
+  return { ...r, errors: [...errors, ...(r.errors ?? [])], gen: r.gen && note ? { ...r.gen, note } : r.gen }
 }
 
 // Can any enabled provider take reference pictures?
@@ -538,7 +600,8 @@ export function canUseReference(settings) {
 
 // Edits a picture with a reference-capable provider only (no text-to-image
 // fallback): for blink frames and other edits that must keep the original.
-export async function editWithReference(settings, prompt, reference, s = 'square') {
+// info.gen is filled in with what was sent.
+export async function editWithReference(settings, prompt, reference, s = 'square', info = {}) {
   proxyBase = settings.proxyBase?.trim() ?? ''
   shape = SHAPES[s] ?? SHAPES.square
   const errors = []
@@ -548,6 +611,7 @@ export async function editWithReference(settings, prompt, reference, s = 'square
     try {
       const out = await REFERENCE[id](prompt, reference, key)
       const blob = await toBlob(out)
+      info.gen = await describe({ prompt, provider: REFERENCE_NAMES[id], via: 'edit', shapeName: SHAPES[s] ? s : 'square', refs: reference })
       return blob ?? out
     } catch (err) {
       errors.push(`${id}: ${err instanceof Error ? err.message : err}`)

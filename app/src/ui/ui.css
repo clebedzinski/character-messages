@@ -1302,3 +1302,22 @@ html[data-theme='dark'] .map-road.main, html[data-theme='black'] .map-road.main 
 /* Import: memories on the review step */
 .import-memory { margin: 14px 0 4px; }
 .import-memory h3 { margin: 0 0 6px; font-size: 15px; font-weight: 500; }
+
+/* How this picture was made (hold an AI picture) */
+img { -webkit-touch-callout: none; }
+.gi-top { display: flex; gap: 12px; align-items: flex-start; }
+.gi-thumb { width: 84px; height: 84px; object-fit: cover; border-radius: 12px; flex: none; background: var(--surface-2); }
+.gi-facts { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; font-size: 13px; color: var(--ink-2); min-width: 0; }
+.gi-facts li:first-child { color: var(--ink); font-weight: 500; font-size: 14px; }
+.gi-brief { margin: 0; font-size: 14px; line-height: 1.4; }
+.gi-block { display: flex; flex-direction: column; gap: 6px; }
+.gi-label { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; font-weight: 500; letter-spacing: 0.02em; text-transform: uppercase; color: var(--ink-2); }
+.gi-text { margin: 0; padding: 10px 12px; background: var(--surface-2); border-radius: 12px; font: 12.5px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre-wrap; word-break: break-word; max-height: 38vh; overflow: auto; user-select: text; -webkit-user-select: text; }
+.gi-refs { display: flex; gap: 8px; flex-wrap: wrap; }
+.gi-refs img { width: 72px; height: 72px; object-fit: cover; border-radius: 10px; }
+.gi-panel { display: flex; gap: 8px; align-items: flex-start; }
+.gi-panel img { width: 56px; height: 56px; object-fit: cover; border-radius: 8px; flex: none; }
+.gi-panel .gi-text { flex: 1; max-height: 20vh; }
+.gi-writer summary { cursor: pointer; font-size: 14px; color: var(--accent, #0b57d0); padding: 4px 0; }
+.gi-writer[open] { display: flex; flex-direction: column; gap: 10px; }
+a.btn { text-decoration: none; display: inline-flex; align-items: center; }

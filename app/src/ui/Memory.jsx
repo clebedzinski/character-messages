@@ -2,7 +2,7 @@
 // for this chat or all chats, plus what every character knows about you.
 import { useMemo, useState } from 'react'
 import { useApp } from '../store.js'
-import { Avatar } from '../main.js'
+import { Avatar, isRealPerson, keepsNonSexual } from '../main.js'
 import { Floating } from './Floating.jsx'
 import { ago } from '../recall.js'
 
@@ -156,6 +156,7 @@ export function MemoryWindow({ conversation, members, onClose }) {
             testId="notes-self"
           />
         </section>
+        <LooksAndBody convId={conversation.id} c={c} mem={mem} ops={ops} />
         <section className="mem-section">
           <h3>What I remember about you</h3>
           <Scope value={userWhere} onChange={setUserWhere} testId="scope-user" />
@@ -173,6 +174,41 @@ export function MemoryWindow({ conversation, members, onClose }) {
         <p className="float-hint">✨ notes were picked up from your conversation. Tap any note to edit it. Every reply takes these into account.</p>
       </Floating>
       {global && <GlobalMemoryWindow onClose={() => setGlobal(false)} />}
+    </>
+  )
+}
+
+// Lasting looks and body: the same in every chat. Selfies follow the looks.
+function LooksAndBody({ convId, c, mem, ops }) {
+  const app = useApp()
+  const [filling, setFilling] = useState(false)
+  const first = c.name.split(' ')[0]
+  const real = isRealPerson(c)
+  return (
+    <>
+      <section className="mem-section" data-testid="mem-looks">
+        <h3>How I look</h3>
+        <p className="hint">{real ? `Lasting features, the same in every chat.` : `Lasting features, the same in every chat. ${first}'s selfies follow them.`}</p>
+        <NoteList notes={mem.selfLooks} {...ops('looks', 'all')} placeholder={`e.g. Hazel eyes, 5'7"`} testId="notes-looks" />
+      </section>
+      <section className="mem-section" data-testid="mem-body">
+        <h3>My body &amp; habits</h3>
+        <p className="hint">How {first} looks after themselves{keepsNonSexual(c) ? '' : ', and their tendencies'}. Always true.</p>
+        <NoteList notes={mem.selfBody} {...ops('body', 'all')} placeholder="e.g. Never skips sunscreen" testId="notes-body" />
+        <button
+          type="button"
+          className="text-action"
+          disabled={filling}
+          onClick={async () => {
+            setFilling(true)
+            await app.fillLooks(convId, c.id)
+            setFilling(false)
+          }}
+          data-testid="memory-fill-looks"
+        >
+          {filling ? 'Filling in…' : real ? `✨ Fill in from ${first}'s profile and chats` : `✨ Fill in how ${first} looks`}
+        </button>
+      </section>
     </>
   )
 }

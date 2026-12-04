@@ -2,7 +2,7 @@
 // character) and build a contact that talks like them.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useApp } from '../store.js'
-import { IconBack, completeOnce, draftFromText, hasUsableModel, attemptLabel, Avatar, fileToDataUrl, getDb, makeId } from '../main.js'
+import { IconBack, completeOnce, draftFromText, hasUsableModel, attemptLabel, Avatar, fileToDataUrl, getDb, makeId, isSexualNote } from '../main.js'
 import { NoteList } from './Memory.jsx'
 import { readSources, PLATFORMS, CHAT_GUIDES, linkDetails, autoRoles, threadsWith, buildCorpus, readScreenshots } from '../importers.js'
 import { transcribeLink, transcribeFile, canTranscribe, isYouTube } from '../transcribe.js'
@@ -40,6 +40,8 @@ Return JSON with these keys:
 - quirks: array of short strings (habits, tendencies, pet peeves)
 - about_them: array of up to 15 short facts they remember about themselves: their life, people in it, places, work, history, routines, things that happened. Plain statements without their name, e.g. "Has a cat called Biscuit"
 - about_user: array of up to 15 short facts they know about the user (the person marked Me): the user's life, work, people, likes, plans and important moments, plus shared history, nicknames and inside jokes between them. Plain statements without a name, e.g. "Works night shifts at the hospital". Only what the material shows; an empty array if the user isn't in it
+- looks: array of up to 12 lasting features a photo would show: height, build and body size, eye colour, hair colour and texture, skin, face, tattoos, scars, piercings, glasses, usual style. Plain statements without their name, e.g. "Hazel eyes". For a real person, only what the material or photo shows; for a fictional or original character, fill gaps with details that fit
+- body: array of up to 12 lasting facts about their body and how they look after it: skincare, shaving and grooming, hair care, nails, scent, hygiene, fitness, diet and sleep habits, health facts they mention, and their sexual orientation if the material shows it. For a fictional or original character, also sexual tendencies and preferences the material shows; never for a real person. e.g. "Never skips sunscreen"
 - appearance: one sentence about how they look
 - length: their usual message length, one of short, medium, long`
 }
@@ -415,11 +417,17 @@ export function ImportContact() {
       ]
         .filter(Boolean)
         .join('\n\n')
-      // What they know: saved as their memory for every chat, so it can be edited later in Memory.
-      const memory = { self: importNotes(json.about_them ?? json.facts), user: importNotes(json.about_user) }
       const length = ['short', 'medium', 'long'].includes(json.length) ? json.length : 'medium'
       const fromRealChats = sources.some((s) => s.kind === 'chat' && s.selected && REAL_PLATFORMS.has(s.platform)) || sources.some((s) => s.kind === 'email')
       const real = researchResult?.real === true || fromRealChats || (researchResult?.real !== false && json.kind === 'real_person')
+      // What they know: saved as their memory for every chat, so it can be edited later in Memory.
+      // Real people get nothing sexual (orientation stays if they said it).
+      const memory = {
+        self: importNotes(json.about_them ?? json.facts),
+        looks: importNotes(json.looks),
+        body: importNotes(json.body).filter((n) => !real || !isSexualNote(n.text)),
+        user: importNotes(json.about_user),
+      }
       finish(
         {
           ...base,
@@ -524,7 +532,7 @@ export function ImportContact() {
 
   // The draft's memory notes, editable before saving.
   const firstName = (draft?.name ?? '').split(' ')[0] || 'They'
-  const changeMemory = (about, fn) => setDraft((d) => ({ ...d, memory: { self: d.memory?.self ?? [], user: d.memory?.user ?? [], [about]: fn(d.memory?.[about] ?? []) } }))
+  const changeMemory = (about, fn) => setDraft((d) => ({ ...d, memory: { ...(d.memory ?? {}), self: d.memory?.self ?? [], user: d.memory?.user ?? [], [about]: fn(d.memory?.[about] ?? []) } }))
   const memoryNotes = (about, title, placeholder, testId) => (
     <div className="import-memory">
       <h3>{title}</h3>
@@ -920,6 +928,8 @@ export function ImportContact() {
                 {field('greeting', 'Greeting', 3)}
                 {field('persona', 'Persona', 14)}
                 {memoryNotes('self', `What ${firstName} remembers about themselves`, `Something true about ${firstName}`, 'import-mem-self')}
+                {memoryNotes('looks', `How ${firstName} looks`, "e.g. Hazel eyes, 5'7\"", 'import-mem-looks')}
+                {memoryNotes('body', `${firstName}'s body & habits`, 'e.g. Never skips sunscreen', 'import-mem-body')}
                 {memoryNotes('user', `What ${firstName} knows about you`, 'Something they know about you', 'import-mem-user')}
                 <div className="import-actions">
                   <button type="button" className="btn" onClick={() => save(false)}>

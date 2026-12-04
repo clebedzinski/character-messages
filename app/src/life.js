@@ -4,7 +4,7 @@
 // useLife() runs inside the app store and gets the store's helpers as `core`.
 import { useRef } from 'react'
 import { completeOnce, stripHiddenTags, messageText, clip, makeId, hasUsableModel, getDb, isRealPerson, keepsNonSexual } from './main.js'
-import { makeImage, imageRecordSrc } from './images.js'
+import { makeImage, imageRecordSrc, genWith } from './images.js'
 import { useSocial } from './social.js'
 import { CHAT_GAMES, gameTitle, gamePrompt, tttResult, tttMove, loadChess, chessMove, triviaPrompt, parseTrivia } from './chatgames.js'
 
@@ -367,7 +367,18 @@ export function useLife(core) {
       const prompt = `Cinematic wide establishing shot of ${sc.place}${sc.time ? `, ${sc.time}` : ''}. ${sc.desc ?? ''} Atmospheric light, rich detail, film still. No people, no text.`
       const r = await makeImage(s(), prompt, 0, { shape: 'landscape' })
       if (r.demo) throw new Error('No image service answered')
-      const rec = await saveImage({ id: makeId('img'), conversationId: m.conversationId, messageId, kind: 'scene', prompt, blob: r.blob, dataUrl: r.blob ? undefined : r.url, createdAt: Date.now(), provider: `🎬 ${r.provider}` })
+      const rec = await saveImage({
+        id: makeId('img'),
+        conversationId: m.conversationId,
+        messageId,
+        kind: 'scene',
+        prompt,
+        blob: r.blob,
+        dataUrl: r.blob ? undefined : r.url,
+        createdAt: Date.now(),
+        provider: `🎬 ${r.provider}`,
+        gen: genWith(r, { brief: 'A scene card for a change of place or time.', from: `Built by the app from the scene the story moved to:\nPlace: ${sc.place}\nTime: ${sc.time || '(not given)'}\nHow it looks: ${sc.desc || '(not given)'}` }),
+      })
       await core.updateMessage(messageId, (x) => ({ ...x, scene: { ...x.scene, status: 'ready', imageId: rec.id } }))
     } catch {
       await core.updateMessage(messageId, (x) => ({ ...x, scene: { ...x.scene, status: 'failed' } }))
@@ -477,7 +488,17 @@ export function useLife(core) {
       const prompt = `Book chapter illustration: ${ch.cover || ch.title}. Painterly, cinematic, rich color, no text.`
       const r = await makeImage(s(), prompt, 0, { shape: 'landscape' })
       if (r.demo) throw new Error('No image service answered')
-      const rec = await saveImage({ id: makeId('img'), conversationId: convId, kind: 'chapter', prompt, blob: r.blob, dataUrl: r.blob ? undefined : r.url, createdAt: Date.now(), provider: `📖 ${r.provider}` })
+      const rec = await saveImage({
+        id: makeId('img'),
+        conversationId: convId,
+        kind: 'chapter',
+        prompt,
+        blob: r.blob,
+        dataUrl: r.blob ? undefined : r.url,
+        createdAt: Date.now(),
+        provider: `📖 ${r.provider}`,
+        gen: genWith(r, { brief: `The illustration for the chapter "${ch.title}".`, from: `Built by the app from the chapter's ${ch.cover ? 'cover idea' : 'title'}: ${ch.cover || ch.title}` }),
+      })
       await set({ status: 'ready', imageId: rec.id })
     } catch {
       await set({ status: 'failed' })

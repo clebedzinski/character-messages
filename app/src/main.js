@@ -10,6 +10,7 @@ import {
 import { jsx, jsxs, Fragment } from "react/jsx-runtime";
 import { diag, setQueueProbe } from "./diagnostics.js";
 import { localChat, LOCAL_PREFIX } from "./local.js";
+import { noteGen, genAt, openGen } from "./gen.js";
 import "@fontsource/roboto/400.css";
 import "@fontsource/roboto/500.css";
 import "@fontsource/roboto/700.css";
@@ -289,6 +290,16 @@ function ImageMenu({ x: e, y: t, src: n, name: r, onClose: i, actions: extra = [
                 e.preventDefault(), e.stopPropagation(), i(), shareImage(n, a);
               },
               children: `Share`,
+            }),
+          // AI pictures: what went into them (also: keep holding the picture).
+          genAt(n) &&
+            jsx(`button`, {
+              type: `button`,
+              "data-testid": `image-how-made`,
+              onPointerDown: (e) => {
+                e.preventDefault(), e.stopPropagation(), i(), openGen(n);
+              },
+              children: `🔍 How it was made`,
             }),
           ...extra.map((x) =>
             jsx(
@@ -1830,9 +1841,25 @@ function Avatar({
         category: r,
         gender: i,
       },
-      c = (e) => {
+      c = (t) => {
         o.objectUrl && URL.revokeObjectURL(o.objectUrl),
-          (o.objectUrl = URL.createObjectURL(e)),
+          (o.objectUrl = URL.createObjectURL(t)),
+          // The automatic picture of a premade character is AI-made too.
+          !a &&
+            isPremadeId(e) &&
+            !BUNDLED_AVATARS.has(e) &&
+            noteGen(o.objectUrl, {
+              gen: {
+                prompt: avatarPrompt(s),
+                provider: `Pollinations`,
+                via: `text`,
+                shape: `square`,
+                size: `256×256`,
+                seed: hashSeed(e),
+                brief: `The automatic profile picture for this premade character.`,
+                from: `Built by the app from their name, category and description.`,
+              },
+            }),
           v(o.objectUrl),
           b(!0);
       },
@@ -2752,6 +2779,11 @@ function isRealPerson(c) {
 function keepsNonSexual(c) {
   return isRealPerson(c) && c.adultConsent !== !0;
 }
+// A memory note about sex itself (not orientation), left out for real people
+// who haven't agreed to that.
+function isSexualNote(t) {
+  return /\b(sex|sexy|sexually|sex drive|kinks?|kinky|fetish\w*|orgasm\w*|turn[- ]?ons?|turned on|(good|bad|wild|loud) in bed|in the bedroom|libido|bdsm|dominant|submissive|horny|arous\w*|erotic\w*|porn\w*|masturbat\w*|nsfw|foreplay|naked|nude|lingerie)\b|\bsexual(?! orientation| identity)\b/i.test(String(t ?? ``));
+}
 function buildSystemPrompt(e) {
   let t = e.history
       .filter((e) => e.sender === `user`)
@@ -2804,6 +2836,11 @@ function buildSystemPrompt(e) {
     let m = e.memory,
       list = (label, items) => items?.length && r.push(`${label}\n${items.map((x) => `- ${x}`).join(`\n`)}`);
     list(`What you remember about yourself (always true):`, m.selfAll);
+    list(`How you look (always true, keep it consistent):`, m.selfLooks);
+    list(
+      `Your body, how you look after it, and your tendencies (always true):`,
+      keepsNonSexual(e.character) ? m.selfBody?.filter((x) => !isSexualNote(x)) : m.selfBody,
+    );
     list(`About yourself in this conversation right now:`, m.selfChat);
     list(`What you remember about ${e.userName}:`, m.userAll);
     list(`About ${e.userName} in this conversation right now:`, m.userChat);
@@ -4711,6 +4748,7 @@ export {
   buildSystemPrompt,
   withProxy,
   isRealPerson,
+  isSexualNote,
   keepsNonSexual,
   BLANK_CHARACTER,
   randomSeed,

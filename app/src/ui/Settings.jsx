@@ -13,6 +13,7 @@ import { HAPTIC_LEVELS, buzz } from '../haptics.js'
 import { PersonaManager } from './Personas.jsx'
 import { PrivateMode } from './PrivateMode.jsx'
 import { DriveSync } from './DriveSync.jsx'
+import { infoHoldMs } from './ImageInfo.jsx'
 
 function Section({ title, children, id }) {
   return (
@@ -254,6 +255,9 @@ export function SettingsScreen() {
               <small>Quick</small>
               <small>Slow</small>
             </span>
+            <small className="hint" data-testid="longpress-picture-hint">
+              Keep holding an AI-made picture for {(infoHoldMs(s) / 1000).toFixed(1)} s to see exactly how it was made: the prompt, reference pictures and more.
+            </small>
           </label>
           <Toggle
             label="Vibrate when the message menu opens"

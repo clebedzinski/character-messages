@@ -60,6 +60,7 @@ export function SearchScreen() {
       const push = (text, where, c, convId) => text && hit(text) && out.memories.push({ text, where, c, convId })
       for (const c of app.characters) {
         for (const n of c.memory?.self ?? []) push(n.text, `${c.name} about themself`, c)
+        for (const n of [...(c.memory?.looks ?? []), ...(c.memory?.body ?? [])]) push(n.text, `How ${c.name} looks`, c)
         for (const n of c.memory?.user ?? []) push(n.text, `${c.name} about you`, c)
       }
       for (const conv of app.conversations)

@@ -4,7 +4,7 @@
 import { useState } from 'react'
 import { noteDeleted } from './sync.js'
 import { getDb, makeId, messageText, stripHiddenTags, completeOnce, clip, isRealPerson, hasUsableModel } from './main.js'
-import { makeImage, makePhoto, shrinkImage, imageRecordSrc } from './images.js'
+import { makeImage, makePhoto, shrinkImage, imageRecordSrc, genWith } from './images.js'
 
 export const WALLPAPER_DEFAULTS = { blur: 0, dim: 25 }
 const COMIC_STYLE = 'Comic book panel in a clean modern graphic-novel style: bold ink outlines, flat colours, expressive faces, clear staging'
@@ -26,6 +26,11 @@ function speakerName(raw, names, user) {
   return [...names].find((n) => n.split(' ')[0].toLowerCase() === raw.split(' ')[0].toLowerCase()) ?? ''
 }
 const said = (m) => stripHiddenTags(messageText(m)).replace(/\s+/g, ' ').trim()
+// Their lasting looks from Memory (eye colour, tattoos…), so drawings match.
+const lasting = (c, n) => {
+  const t = (c.memory?.looks ?? []).map((x) => x.text).join(', ')
+  return t ? `. ${clip(t, n)}` : ''
+}
 
 export function useArt(core) {
   const s = () => core.settingsRef.current
@@ -79,15 +84,14 @@ export function useArt(core) {
       .filter(Boolean)
       .join('\n')
     let place = ''
+    const placeSystem =
+      'You describe where a story is happening right now, as a picture for a phone wallpaper. Only the place, the time of day, the light and the weather. No people, no animals in focus, no text. 25 to 60 words, one paragraph, no preamble.'
+    const placeInput = `The story so far (latest at the bottom):\n${clip(recent, 3000)}`
+    let writer = null
     if (hasUsableModel(s()) && recent) {
       try {
-        place = await completeOnce(
-          s(),
-          'You describe where a story is happening right now, as a picture for a phone wallpaper. Only the place, the time of day, the light and the weather. No people, no animals in focus, no text. 25 to 60 words, one paragraph, no preamble.',
-          `The story so far (latest at the bottom):\n${clip(recent, 3000)}`,
-          220,
-          { maxAttempts: 3 },
-        )
+        place = await completeOnce(s(), placeSystem, placeInput, 220, { maxAttempts: 3 })
+        writer = { system: placeSystem, input: placeInput, output: place }
         place = clip(stripHiddenTags(place).replace(/\s+/g, ' ').trim(), 400)
       } catch {
         place = ''
@@ -97,7 +101,17 @@ export function useArt(core) {
     const prompt = `Phone wallpaper, ${place}. Atmospheric, soft light, gentle depth of field, low contrast so text stays readable, no people, no text.`
     const r = await makeImage(s(), prompt, 0, { raw: true, shape: 'portrait' })
     if (r.demo) throw new Error(`Couldn't paint a wallpaper. Image services didn't answer. ${(r.errors ?? []).slice(-2).join(' · ')}`.trim())
-    const rec = await putImage({ id: makeId('img'), conversationId: convId, kind: 'wallpaper', prompt, blob: r.blob, dataUrl: r.blob ? undefined : r.url, createdAt: Date.now(), provider: `🖼️ ${r.provider}` })
+    const rec = await putImage({
+      id: makeId('img'),
+      conversationId: convId,
+      kind: 'wallpaper',
+      prompt,
+      blob: r.blob,
+      dataUrl: r.blob ? undefined : r.url,
+      createdAt: Date.now(),
+      provider: `🖼️ ${r.provider}`,
+      gen: genWith(r, { brief: 'A wallpaper of where the story is right now.', ...(writer ? { writer } : { from: `Built by the app from the latest messages:\n${clip(recent, 600)}` }) }),
+    })
     await setWallpaper(convId, { imageId: rec.id, blur: 0 })
     return rec
   }
@@ -116,7 +130,7 @@ export function useArt(core) {
     const lines = people.map((c) => {
       if (isRealPerson(c)) return `${c.name}: draw as a simple, stylised figure with no likeness of any real person.`
       const looks = c.look?.description || c.appearance || clip(c.description ?? '', 200)
-      return `${c.name}: ${looks}`
+      return `${c.name}: ${looks}${lasting(c, 240)}`
     })
     lines.push(`${user}: the reader's own character; keep them simple, often seen from behind or in part.`)
     return { people, user, text: lines.join('\n') }
@@ -126,7 +140,7 @@ export function useArt(core) {
     const inPanel = cast.people.filter((c) => new RegExp(`\\b${c.name.split(' ')[0].replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(`${panel.scene} ${panel.speaker}`))
     const visual = inPanel
       .filter((c) => !isRealPerson(c))
-      .map((c) => `${c.name.split(' ')[0]}: ${c.look?.description || c.appearance || clip(c.description ?? '', 140)}`)
+      .map((c) => `${c.name.split(' ')[0]}: ${c.look?.description || c.appearance || clip(c.description ?? '', 140)}${lasting(c, 160)}`)
       .join('; ')
     const prompt = `${COMIC_STYLE}. ${panel.scene}${visual ? ` Characters: ${visual}.` : ''} ${NO_TEXT}`
     const r = look?.refs?.length
@@ -148,17 +162,15 @@ export function useArt(core) {
     const count = Math.max(3, Math.min(6, Math.round(slice.length * 0.6)))
     job(convId, { step: 'planning', done: 0, total: count })
     try {
-      const out = await completeOnce(
-        s(),
-        'You turn a stretch of a texting roleplay into a short comic strip. Show what is happening in the story; when people are only texting, show each of them with their phone where they are. Reply with JSON only.',
-        [
-          `Cast:\n${cast.text}`,
-          `Messages:\n${slice.map((m) => `${who(m)}: ${clip(said(m), 400)}`).join('\n')}`,
-          `Return {"title":"2 to 5 words","panels":[{"scene":"what the panel shows, 20 to 50 words, visual only, names allowed","speaker":"exact name of who speaks, or empty","line":"what they say, at most 90 characters, taken or shortened from the messages","caption":"optional narration, at most 60 characters"}]} with exactly ${count} panels in story order.`,
-        ].join('\n\n'),
-        1400,
-        { temperature: 0.7, validate: jsonWith(['panels']), maxAttempts: 3 },
-      )
+      const planSystem =
+        'You turn a stretch of a texting roleplay into a short comic strip. Show what is happening in the story; when people are only texting, show each of them with their phone where they are. Reply with JSON only.'
+      const planInput = [
+        `Cast:\n${cast.text}`,
+        `Messages:\n${slice.map((m) => `${who(m)}: ${clip(said(m), 400)}`).join('\n')}`,
+        `Return {"title":"2 to 5 words","panels":[{"scene":"what the panel shows, 20 to 50 words, visual only, names allowed","speaker":"exact name of who speaks, or empty","line":"what they say, at most 90 characters, taken or shortened from the messages","caption":"optional narration, at most 60 characters"}]} with exactly ${count} panels in story order.`,
+      ].join('\n\n')
+      const out = await completeOnce(s(), planSystem, planInput, 1400, { temperature: 0.7, validate: jsonWith(['panels']), maxAttempts: 3 })
+      const planner = { system: planSystem, input: planInput, output: out }
       const plan = json(out)
       const names = new Set([cast.user, ...cast.people.map((c) => c.name)])
       const panels = (Array.isArray(plan.panels) ? plan.panels : [])
@@ -183,7 +195,18 @@ export function useArt(core) {
           try {
             const r = await drawPanel(convId, panels[k], cast, k)
             if (r.demo) throw new Error((r.errors ?? []).slice(-1)[0] ?? 'no image service answered')
-            const rec = await putImage({ id: makeId('img'), conversationId: convId, kind: 'comic-panel', comicId, prompt: panels[k].scene, blob: r.blob, dataUrl: r.blob ? undefined : r.url, createdAt: Date.now(), provider: r.provider })
+            const rec = await putImage({
+              id: makeId('img'),
+              conversationId: convId,
+              kind: 'comic-panel',
+              comicId,
+              prompt: panels[k].scene,
+              blob: r.blob,
+              dataUrl: r.blob ? undefined : r.url,
+              createdAt: Date.now(),
+              provider: r.provider,
+              gen: genWith(r, { brief: `Comic panel ${k + 1} of ${panels.length}: ${panels[k].scene}`, writer: planner }),
+            })
             made[k] = rec
           } catch (err) {
             errors.push(err instanceof Error ? err.message : String(err))
@@ -207,6 +230,8 @@ export function useArt(core) {
         toId: slice.at(-1).id,
         createdAt: Date.now(),
         provider: '💬 Comic',
+        // The page itself is lettered by the app; each panel keeps its own prompt.
+        gen: { composite: true, brief: `A comic page put together by the app from ${made.filter(Boolean).length} AI-drawn panels, with the speech bubbles and captions added on top.`, at: Date.now() },
       }
       const blob = await renderComic({ title, panels: record.panels.map((p, k) => ({ ...p, src: made[k]?.src })) }).catch(() => null)
       const saved = await putImage(blob ? { ...record, blob } : record)

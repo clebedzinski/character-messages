@@ -35,6 +35,7 @@ Live app: https://clebedzinski.github.io/character-messages/
   - `src/recall.js`: long memory (on-device word matching that brings back moments from far back in a story)
   - `src/local.js`: private mode, an AI model that runs on the device with WebLLM (WebGPU); the library loads only when it's used
   - `src/sync.js`: Google Drive sync (a hidden app folder in your own Drive; newest change wins, deletions travel)
+  - `src/gen.js`, `src/ui/ImageInfo.jsx`: what went into each AI picture (exact prompt, reference pictures, service, size, seed, and the AI call that wrote the prompt); hold a picture a little longer than a long-press to see it
   - `src/ui/`: screens and windows
 - `site/` is the built app that GitHub Pages publishes. Don't edit it by hand.
 

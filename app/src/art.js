@@ -2,6 +2,7 @@
 // Like media.js, this hook gets the store's helpers in `core` and returns
 // actions that are spread into the app value.
 import { useState } from 'react'
+import { noteDeleted } from './sync.js'
 import { getDb, makeId, messageText, stripHiddenTags, completeOnce, clip, isRealPerson, hasUsableModel } from './main.js'
 import { makeImage, makePhoto, shrinkImage, imageRecordSrc } from './images.js'
 
@@ -43,12 +44,13 @@ export function useArt(core) {
     const rec = await db.get('images', id)
     if (!rec) return
     const next = { ...rec, ...patch }
-    await db.put('images', next)
+    await db.put('images', { ...next, syncAt: Date.now() })
     core.setImages(core.imagesRef.current.map((i) => (i.id === id ? { ...i, ...patch } : i)))
   }
   async function dropImages(ids) {
     const db = await getDb()
     for (const id of ids) await db.delete('images', id)
+    noteDeleted('images', ids)
     const gone = new Set(ids)
     for (const i of core.imagesRef.current) if (gone.has(i.id) && i.src?.startsWith('blob:')) URL.revokeObjectURL(i.src)
     core.setImages(core.imagesRef.current.filter((i) => !gone.has(i.id)))
@@ -224,7 +226,7 @@ export function useArt(core) {
     const rec = await db.get('images', comicId)
     if (!rec) return
     const next = { ...rec, panels, ...(blob ? { blob, dataUrl: undefined } : {}) }
-    await db.put('images', next)
+    await db.put('images', { ...next, syncAt: Date.now() })
     if (comic.src?.startsWith('blob:')) URL.revokeObjectURL(comic.src)
     core.setImages(core.imagesRef.current.map((i) => (i.id === comicId ? { ...next, src: imageRecordSrc(next) } : i)))
   }

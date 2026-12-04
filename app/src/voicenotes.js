@@ -1,5 +1,6 @@
 // Voice notes: the audio is kept in IndexedDB (audio store, never trimmed),
 // with a small waveform and the length saved on the message.
+import { noteDeleted } from './sync.js'
 import { getDb, makeId } from './main.js'
 
 let ctx = null
@@ -79,6 +80,7 @@ export async function loadAudio(id) {
 export async function deleteAudio(id) {
   try {
     await (await getDb()).delete('audio', id)
+    noteDeleted('audio', id)
   } catch {
     /* already gone */
   }

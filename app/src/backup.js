@@ -5,8 +5,10 @@ import { zipSync, unzipSync, strToU8, strFromU8 } from 'fflate'
 import { getDb } from './main.js'
 
 const SETTINGS_KEY = 'messages-settings-v1'
-const STORES = ['characters', 'conversations', 'messages', 'images', 'meta', 'avatarBlobs', 'audio']
+export const STORES = ['characters', 'conversations', 'messages', 'images', 'meta', 'avatarBlobs', 'audio']
 const KEY_FIELDS = ['keys', 'imageKeys', 'voiceKeys']
+// Settings that belong to this device only: never copied to another one.
+const DEVICE_FIELDS = ['drive', 'localModel', 'localOnly']
 const EXT = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif', 'audio/mpeg': 'mp3', 'audio/wav': 'wav', 'audio/ogg': 'ogg', 'audio/webm': 'webm', 'audio/mp4': 'm4a', 'audio/aac': 'aac' }
 
 function isBlob(v) {
@@ -32,7 +34,7 @@ async function packValue(value, files, counter) {
   return value
 }
 
-function unpackValue(value, zip) {
+export function unpackValue(value, zip) {
   if (Array.isArray(value)) return value.map((v) => unpackValue(v, zip))
   if (value && typeof value === 'object') {
     if (typeof value.__file === 'string') {
@@ -47,13 +49,20 @@ function unpackValue(value, zip) {
 }
 
 function stripKeys(settings) {
-  const out = { ...settings }
+  const out = withoutDevice(settings)
   for (const f of KEY_FIELDS) out[f] = {}
   out.keyStatus = {}
   return out
 }
 
-export async function createBackup({ includeKeys = false } = {}) {
+function withoutDevice(settings) {
+  const out = { ...settings }
+  for (const f of DEVICE_FIELDS) delete out[f]
+  return out
+}
+
+// extra: more fields for the manifest (Drive sync adds the device and deletions).
+export async function createBackup({ includeKeys = false, extra = {} } = {}) {
   const db = await getDb()
   const files = {}
   const counter = { n: 0 }
@@ -80,9 +89,10 @@ export async function createBackup({ includeKeys = false } = {}) {
     createdAt: now,
     includesKeys: !!includeKeys,
     counts: Object.fromEntries(STORES.map((s) => [s, stores[s].length])),
-    settings: includeKeys ? settings : stripKeys(settings),
+    settings: includeKeys ? withoutDevice(settings) : stripKeys(settings),
     local,
     stores,
+    ...extra,
   }
   files['backup.json'] = strToU8(JSON.stringify(manifest))
   const bytes = zipSync(files, { level: 6 })
@@ -150,6 +160,8 @@ export async function restoreBackup({ manifest, zip }, mode = 'replace') {
   const merged = { ...current, ...incoming }
   // Keys that were left out of the backup stay as they are on this device.
   for (const f of KEY_FIELDS) merged[f] = { ...(current[f] ?? {}), ...(incoming[f] ?? {}) }
+  for (const f of DEVICE_FIELDS) if (f in current) merged[f] = current[f]
+  else delete merged[f]
   merged.keyStatus = { ...(current.keyStatus ?? {}), ...(incoming.keyStatus ?? {}) }
   merged.lastBackupAt = Math.max(current.lastBackupAt ?? 0, incoming.lastBackupAt ?? 0, manifest.createdAt ?? 0)
   localStorage.setItem(SETTINGS_KEY, JSON.stringify(merged))

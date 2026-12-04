@@ -32,6 +32,9 @@ Live app: https://clebedzinski.github.io/character-messages/
   - `src/ebook.js`: the illustrated book export (EPUB)
   - `src/flyin.js`: the avatar fly-in between the list and a chat
   - `src/diagnostics.js`: the request/error log behind Settings → Diagnostics (keys are never logged)
+  - `src/recall.js`: long memory (on-device word matching that brings back moments from far back in a story)
+  - `src/local.js`: private mode, an AI model that runs on the device with WebLLM (WebGPU); the library loads only when it's used
+  - `src/sync.js`: Google Drive sync (a hidden app folder in your own Drive; newest change wins, deletions travel)
   - `src/ui/`: screens and windows
 - `site/` is the built app that GitHub Pages publishes. Don't edit it by hand.
 
@@ -44,6 +47,17 @@ Open **Settings → Diagnostics** (or tap an error message, then **Diagnostics �
 - **Copy report** gives a text with no API keys in it, ready to paste into a conversation with Claude.
 
 The proxy prefix (Settings → Advanced) should normally be empty. The SIC relay only answers the SIC app, so this app can't use it as a prefix.
+
+## Google Drive sync
+
+Settings → Backup & restore → Google Drive sync needs a Google OAuth client ID (free):
+
+1. In console.cloud.google.com, create a project and turn on the **Google Drive API**.
+2. Set up the OAuth consent screen as **External** and add your Google address as a test user.
+3. Create an OAuth client of type **Web application** with `https://clebedzinski.github.io` as an authorized JavaScript origin.
+4. Paste the client ID into the app on each device.
+
+The app asks only for the `drive.appdata` permission: its own hidden folder, nothing else in your Drive. API keys are never uploaded.
 
 ## Build
 

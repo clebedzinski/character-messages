@@ -12,6 +12,7 @@ import { inQuietHours } from '../notify.js'
 import { HAPTIC_LEVELS, buzz } from '../haptics.js'
 import { PersonaManager } from './Personas.jsx'
 import { PrivateMode } from './PrivateMode.jsx'
+import { DriveSync } from './DriveSync.jsx'
 
 function Section({ title, children, id }) {
   return (
@@ -232,6 +233,7 @@ export function SettingsScreen() {
 
         <Section title="Backup & restore" id="set-backup">
           <BackupSection />
+          <DriveSync Toggle={Toggle} />
         </Section>
 
         <Section title="Chat & gestures" id="set-chat">

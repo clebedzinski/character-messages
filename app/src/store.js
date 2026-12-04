@@ -1,7 +1,7 @@
 // App state and every action the screens call. Data lives in IndexedDB
 // (characters, conversations, messages, images, audio) and settings live in
 // localStorage.
-import { createContext, useContext, useEffect, useRef, useState } from 'react'
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { jsx } from 'react/jsx-runtime'
 import {
   getDb,
@@ -58,6 +58,7 @@ import { useLife, extractStoryTags } from './life.js'
 import { useMedia } from './media.js'
 import { useArt } from './art.js'
 import { loadAudio } from './voicenotes.js'
+import { useSync, noteDeleted } from './sync.js'
 import { keepsNonSexual, isRealPerson, BUNDLED_AVATARS, bundledAvatarUrl } from './main.js'
 
 export const AppContext = createContext(null)
@@ -332,14 +333,17 @@ export function AppProvider({ children }) {
   // The in-memory copy changes first, then it is saved, so a second change
   // made while the first is still being written builds on it instead of
   // overwriting it with an older copy.
-  async function putCharacter(character) {
+  async function putCharacter(input) {
+    // When it last changed, so Drive sync knows which copy is newer.
+    const character = { ...input, syncAt: Date.now() }
     const list = charactersRef.current.some((c) => c.id === character.id)
       ? charactersRef.current.map((c) => (c.id === character.id ? character : c))
       : [...charactersRef.current, character]
     setCharacters(list)
     await (await getDb()).put('characters', character)
   }
-  async function putConversation(conv) {
+  async function putConversation(input) {
+    const conv = { ...input, syncAt: Date.now() }
     const list = [conv, ...conversationsRef.current.filter((c) => c.id !== conv.id)]
     list.sort((a, b) => b.updatedAt - a.updatedAt)
     setConversations(list)
@@ -349,7 +353,8 @@ export function AppProvider({ children }) {
     const conv = findConversation(id)
     if (conv) await putConversation({ ...conv, ...patch })
   }
-  async function putMessage(message, touchConversation = true) {
+  async function putMessage(input, touchConversation = true) {
+    const message = { ...input, syncAt: Date.now() }
     setMessages(
       messagesRef.current.some((m) => m.id === message.id)
         ? messagesRef.current.map((m) => (m.id === message.id ? message : m))
@@ -382,6 +387,7 @@ export function AppProvider({ children }) {
     const db = await getDb()
     const doomed = messagesRef.current.filter(predicate)
     for (const m of doomed) await db.delete('messages', m.id)
+    noteDeleted('messages', doomed.map((m) => m.id))
     setMessages(messagesRef.current.filter((m) => !predicate(m)))
     return doomed
   }
@@ -2353,6 +2359,7 @@ Each note under 15 words. Only new information that is not already kept. "outdat
     const ids = rec?.kind === 'comic' ? [id, ...imagesRef.current.filter((i) => i.comicId === id).map((i) => i.id)] : [id]
     const db = await getDb()
     for (const x of ids) await db.delete('images', x)
+    noteDeleted('images', ids)
     for (const r of imagesRef.current.filter((i) => ids.includes(i.id))) if (r.src?.startsWith('blob:')) URL.revokeObjectURL(r.src)
     setImages(imagesRef.current.filter((i) => !ids.includes(i.id)))
   }
@@ -2498,9 +2505,12 @@ Each note under 15 words. Only new information that is not already kept. "outdat
   async function deleteConversationData(convId) {
     const db = await getDb()
     await deleteMessagesWhere((m) => m.conversationId === convId)
-    for (const img of imagesRef.current.filter((i) => i.conversationId === convId)) await db.delete('images', img.id)
+    const pics = imagesRef.current.filter((i) => i.conversationId === convId)
+    for (const img of pics) await db.delete('images', img.id)
+    noteDeleted('images', pics.map((i) => i.id))
     setImages(imagesRef.current.filter((i) => i.conversationId !== convId))
     await db.delete('conversations', convId)
+    noteDeleted('conversations', convId)
     setConversations(conversationsRef.current.filter((c) => c.id !== convId))
   }
   async function trashConversation(convId, { leave = true } = {}) {
@@ -2669,6 +2679,7 @@ Each note under 15 words. Only new information that is not already kept. "outdat
   }
   async function deleteCharacter(id) {
     await (await getDb()).delete('characters', id)
+    noteDeleted('characters', id)
     setCharacters(charactersRef.current.filter((c) => c.id !== id))
   }
   async function resetCharacter(id) {
@@ -2850,6 +2861,17 @@ Each note under 15 words. Only new information that is not already kept. "outdat
     }
   }, [])
 
+  // Reads everything from the database (at start, and after Drive sync
+  // brought in changes from another device).
+  async function reloadData() {
+    const db = await getDb()
+    const [chars, convs, msgs, imgs] = await Promise.all([db.getAll('characters'), db.getAll('conversations'), db.getAll('messages'), db.getAll('images')])
+    for (const r of imagesRef.current) if (r.src?.startsWith('blob:')) URL.revokeObjectURL(r.src)
+    setCharacters(chars)
+    setConversations(convs.sort((a, b) => b.updatedAt - a.updatedAt))
+    setMessages(msgs)
+    setImages(imgs.map((r) => ({ ...r, src: imageRecordSrc(r) })))
+  }
   useEffect(() => {
     let cancelled = false
     getDb().then(async (db) => {
@@ -3047,10 +3069,23 @@ Each note under 15 words. Only new information that is not already kept. "outdat
     lookRefsFor: (convId) => mediaRef.current?.lookRefsFor(convId),
   })
 
+  // Drive sync: a new token whenever saved data changes.
+  const dataVersion = useMemo(() => ({}), [characters, conversations, messages, images])
+  const sync = useSync({
+    settingsRef,
+    updateSettings: (patch) => commitSettings({ ...settingsRef.current, ...patch }),
+    ready,
+    reloadData,
+    showToast,
+    dataVersion,
+  })
+
   const value = {
     ...life,
     ...media,
     ...art,
+    ...sync,
+    reloadData,
     noteEvent,
     lastRecall,
     searchMemory,

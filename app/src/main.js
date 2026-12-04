@@ -1535,6 +1535,7 @@ async function putAvatarBlob(e, t) {
     ).put(`avatarBlobs`, {
       id: e,
       blob: t,
+      syncAt: Date.now(),
     }));
 }
 function seedMessage(e) {

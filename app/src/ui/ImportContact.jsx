@@ -14,6 +14,13 @@ const SYSTEM = `You study material about one person (or an existing fictional ch
 Ground everything in the material. Capture their real voice: vocabulary, slang, spelling, punctuation, emoji habits, message length, humour, wit, how they banter, tease and react, and how they talk to the user. Fill gaps plausibly but never contradict the material.
 Return only valid JSON, no markdown fences.`
 
+const STEPS = [
+  ['who', 'Who'],
+  ['chats', 'Chats'],
+  ['videos', 'Videos'],
+  ['review', 'Review'],
+]
+
 function instructions(name, appearance) {
   return `Build a contact for: ${name || 'the main person in this material'}.
 ${appearance ? `Their appearance, from a photo: ${appearance}\n` : ''}
@@ -105,6 +112,30 @@ export function ImportContact() {
   const [picker, setPicker] = useState(false)
   const fileRef = useRef(null)
   const [restored, setRestored] = useState(false)
+  // The wizard: who → chats → videos → review. The step survives a reload.
+  const [step, setStep] = useState(() => {
+    try {
+      return Math.min(3, Number(sessionStorage.getItem('import-step')) || 0)
+    } catch {
+      return 0
+    }
+  })
+  function goStep(i) {
+    setStep(i)
+    try {
+      sessionStorage.setItem('import-step', String(i))
+    } catch {
+      /* ignore */
+    }
+    window.scrollTo?.(0, 0)
+    document.querySelector('.import-screen .settings-body')?.scrollTo?.(0, 0)
+  }
+  // A finished draft (from Auto or Build) is shown on the review step.
+  const hadDraft = useRef(false)
+  useEffect(() => {
+    if (draft && !hadDraft.current) goStep(3)
+    hadDraft.current = !!draft
+  }, [draft])
 
   // Typed text: saved instantly on every change.
   useEffect(() => {
@@ -159,6 +190,7 @@ export function ImportContact() {
 
   function startOver() {
     clearImportDraft()
+    goStep(0)
     setName('')
     setPasted('')
     setVideoLinks('')
@@ -179,6 +211,19 @@ export function ImportContact() {
   const media = sources.filter((s) => s.kind === 'media')
   const others = sources.filter((s) => !['chat', 'media'].includes(s.kind))
   const photos = sources.filter((s) => s.photo)
+  const transcripts = chats.filter((s) => s.platform === 'transcript')
+  const filledLinks = links.filter((l) => l.value.trim())
+  const videoCount = media.length + videoLinks.split(/\s+/).filter((u) => /^https?:/.test(u)).length
+  const badges = { who: filledLinks.length || '', chats: chats.length - transcripts.length || '', videos: videoCount + transcripts.length || '' }
+  const pickedMessages = selectedChats.reduce((n, c) => n + c.messages.length, 0)
+  const summary = [
+    [name.trim() ? `Name: ${name.trim()}` : 'No name yet', 0],
+    filledLinks.length ? [`${filledLinks.length} profile link${filledLinks.length === 1 ? '' : 's'}`, 0] : null,
+    chats.length - transcripts.length ? [`${selectedChats.filter((c) => c.platform !== 'transcript').length} of ${chats.length - transcripts.length} chats picked · ${pickedMessages.toLocaleString()} messages`, 1] : null,
+    pasted.trim() ? [`Pasted text (${pasted.trim().length.toLocaleString()} characters)`, 1] : null,
+    others.length ? [`${others.length} other file${others.length === 1 ? '' : 's'} and photos`, 1] : null,
+    videoCount ? [`${videoCount} video${videoCount === 1 ? '' : 's'}${transcripts.length ? ` · ${transcripts.length} transcribed` : ''}`, 2] : null,
+  ].filter(Boolean)
   const aliasList = aliases.split(',').map((a) => a.trim()).filter(Boolean)
 
   // Keep the who's-who roles in step with the chosen conversations.
@@ -441,6 +486,11 @@ export function ImportContact() {
   async function save(chat) {
     const id = await app.saveCharacter(draft, true, { stay: true })
     await clearImportDraft()
+    try {
+      sessionStorage.removeItem('import-step')
+    } catch {
+      /* ignore */
+    }
     app.showToast(`${draft.name} saved to Contacts`)
     if (chat) app.startChat([id])
     else app.go({ name: 'contacts' })
@@ -473,40 +523,6 @@ export function ImportContact() {
         </button>
       </header>
       <div className="settings-body">
-        <label className="field">
-          Their name
-          <input value={name} placeholder="e.g. a streamer, a character, a friend" onChange={(e) => setName(e.target.value)} data-testid="import-name" />
-        </label>
-        <button type="button" className="auto-btn" disabled={!!running} onClick={auto} data-testid="import-auto">
-          {running === 'auto' ? status || 'Working…' : '✨ Auto'}
-        </button>
-        <p className="hint">
-          Type a known name and tap Auto: I search the web, fill in the whole profile and grab a profile photo. Add chats, videos or anything else below for an even closer copy.
-        </p>
-
-        <h2>Grab chats</h2>
-        <p className="hint">Pick the app you talk to them on for step-by-step instructions. Your messages and theirs are kept apart automatically.</p>
-        <div className="guide-grid">
-          {CHAT_GUIDES.map((g) => (
-            <button key={g.id} type="button" className="guide-tile" onClick={() => setGuide(g)} data-testid={`guide-${g.id}`}>
-              <span>{g.icon}</span>
-              {g.label}
-            </button>
-          ))}
-        </div>
-        <div className="grab-row">
-          <button type="button" className="grab-btn" onClick={() => shotRef.current?.click()} disabled={!!reading}>
-            📸 Read screenshots
-          </button>
-          <button type="button" className="grab-btn" onClick={pasteClipboard} disabled={!!reading}>
-            📋 Paste clipboard
-          </button>
-          <button type="button" className="grab-btn" onClick={() => fileRef.current?.click()} disabled={!!reading}>
-            ＋ Add files
-          </button>
-        </div>
-        <p className="hint">On Android, once this app is on your home screen you can share exported chats from WhatsApp and other apps straight into it.</p>
-        {reading && <p className="reading-line">{reading}</p>}
         <input
           ref={fileRef}
           type="file"
@@ -530,136 +546,6 @@ export function ImportContact() {
           }}
         />
 
-        {chats.length > 0 && (
-          <>
-            <h2>Conversations found</h2>
-            {groups.map((g) => {
-              const list = chats.filter((s) => s.group === g)
-              const q = threadQuery.trim().toLowerCase()
-              const shown = list.filter((s) => !q || `${s.title} ${s.people.join(' ')}`.toLowerCase().includes(q))
-              return (
-                <div key={g} className="thread-box">
-                  <div className="thread-head">
-                    <b>{g}</b>
-                    <small>
-                      {list.filter((s) => s.selected).length} of {list.length} picked
-                    </small>
-                  </div>
-                  {list.length > 6 && <input className="thread-search" placeholder="Search conversations" value={threadQuery} onChange={(e) => setThreadQuery(e.target.value)} />}
-                  <div className="thread-list" data-testid="thread-list">
-                    {shown.slice(0, 200).map((s) => (
-                      <label key={s.id} className={s.selected ? 'on' : ''}>
-                        <input type="checkbox" checked={!!s.selected} onChange={() => setSources((prev) => prev.map((x) => (x.id === s.id ? { ...x, selected: !x.selected } : x)))} />
-                        <span className="src-copy">
-                          <b>{s.title}</b>
-                          <small>
-                            {s.messages.length} messages · {s.platform}
-                          </small>
-                        </span>
-                      </label>
-                    ))}
-                  </div>
-                </div>
-              )
-            })}
-            <ul className="source-list">
-              {chats
-                .filter((s) => !s.group)
-                .map((s) => (
-                  <li key={s.id}>
-                    <span className="src-icon">{s.platform === 'transcript' ? '🎬' : s.platform === 'screenshots' ? '📸' : '💬'}</span>
-                    <span className="src-copy">
-                      <b>{s.title || s.name}</b>
-                      <small>{s.label}</small>
-                    </span>
-                    <button type="button" className="src-x" aria-label="Remove" onClick={() => setSources(sources.filter((x) => x.id !== s.id))}>
-                      ✕
-                    </button>
-                  </li>
-                ))}
-            </ul>
-          </>
-        )}
-
-        {senders.length > 0 && (
-          <>
-            <h2>Who&apos;s who</h2>
-            <p className="hint">Tell me who is them and who is you. Everyone else is kept as context.</p>
-            <div className="role-list" data-testid="roles">
-              {senders.slice(0, 30).map(([s, n]) => (
-                <div key={s} className="role-row">
-                  <span className="role-name">
-                    {s} <small>{n}</small>
-                  </span>
-                  <span className="role-seg">
-                    {['them', 'me', 'other'].map((r) => (
-                      <button
-                        key={r}
-                        type="button"
-                        className={roles[s] === r ? `on ${r}` : ''}
-                        onClick={() => {
-                          setRolesTouched(true)
-                          setRoles((prev) => {
-                            const next = { ...prev, [s]: r }
-                            if (r === 'them') for (const k of Object.keys(next)) if (k !== s && next[k] === 'them') next[k] = 'other'
-                            return next
-                          })
-                        }}
-                      >
-                        {r === 'them' ? 'Them' : r === 'me' ? 'Me' : 'Other'}
-                      </button>
-                    ))}
-                  </span>
-                </div>
-              ))}
-            </div>
-            <label className="field">
-              Your names and handles in chats (comma separated)
-              <input
-                value={aliases}
-                placeholder="e.g. Chris, chrisL_92"
-                onChange={(e) => {
-                  setAliases(e.target.value)
-                  app.updateSettings({ myAliases: e.target.value })
-                }}
-              />
-            </label>
-            {preview.length > 0 && (
-              <div className="role-preview">
-                {preview.map((m, i) => {
-                  const r = m.mine ? 'me' : roles[m.sender] ?? 'other'
-                  return (
-                    <div key={i} className={`rp ${r}`}>
-                      <small>{r === 'me' ? 'You' : m.sender}</small>
-                      <span>{m.text.length > 160 ? `${m.text.slice(0, 159)}…` : m.text}</span>
-                    </div>
-                  )
-                })}
-              </div>
-            )}
-          </>
-        )}
-
-        <h2>Videos &amp; voice clips</h2>
-        <p className="hint">
-          Their videos show how they really talk. I transcribe them into a script with each speaker kept apart, then study their humour, timing and mannerisms. YouTube links work
-          directly; for TikTok, Instagram, Twitch, Kick or Clapper, save the video to your device and upload it.
-        </p>
-        <textarea className="paste-box short" rows={2} value={videoLinks} onChange={(e) => setVideoLinks(e.target.value)} placeholder="YouTube links, one per line" data-testid="video-links" />
-        <div className="grab-row">
-          <button type="button" className="grab-btn" onClick={() => mediaRef.current?.click()} disabled={!!reading}>
-            🎞️ Upload video / audio
-          </button>
-          <button
-            type="button"
-            className="grab-btn primary-ish"
-            onClick={transcribeAll}
-            disabled={!!reading || (!media.length && !videoLinks.split(/\s+/).some((u) => isYouTube(u)))}
-            data-testid="transcribe"
-          >
-            📝 Transcribe {media.length + videoLinks.split(/\s+/).filter((u) => /^https?:/.test(u)).length || ''}
-          </button>
-        </div>
         <input
           ref={mediaRef}
           type="file"
@@ -671,117 +557,361 @@ export function ImportContact() {
             e.target.value = ''
           }}
         />
-        {media.length > 0 && (
-          <ul className="source-list">
-            {media.map((s) => (
-              <li key={s.id}>
-                <span className="src-icon">🎞️</span>
-                <span className="src-copy">
-                  <b>{s.name}</b>
-                  <small>{s.label}</small>
-                </span>
-                <button type="button" className="src-x" aria-label="Remove" onClick={() => setSources(sources.filter((x) => x.id !== s.id))}>
-                  ✕
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-
-        <h2>Profiles &amp; links</h2>
-        <p className="hint">Auto fills these when it finds their accounts. Profile photos come from these accounts.</p>
-        <div className="link-grid">
-          {links.map((l, i) => (
-            <label key={l.id} className="link-field">
-              <span>
-                {l.icon} {l.label}
-              </span>
-              <input value={l.value} placeholder={l.placeholder} onChange={(e) => setLinks(links.map((x, j) => (j === i ? { ...x, value: e.target.value } : x)))} />
-            </label>
+        <nav className="import-steps" data-testid="import-steps" aria-label="Import steps">
+          {STEPS.map(([id, label], i) => (
+            <button
+              key={id}
+              type="button"
+              className={`import-step ${step === i ? 'on' : ''} ${i < step ? 'done' : ''}`}
+              aria-current={step === i ? 'step' : undefined}
+              onClick={() => goStep(i)}
+              data-testid={`import-step-${id}`}
+            >
+              <span className="step-dot">{i < step ? '✓' : i + 1}</span>
+              <span className="step-label">{label}</span>
+              {badges[id] ? <small className="step-badge">{badges[id]}</small> : null}
+            </button>
           ))}
-        </div>
+        </nav>
+        {reading && <p className="reading-line">{reading}</p>}
 
-        <h2>Paste anything</h2>
-        <textarea
-          className="paste-box"
-          rows={6}
-          value={pasted}
-          onChange={(e) => setPasted(e.target.value)}
-          placeholder={'Bios, posts, captions, comments, video transcripts, texts, emails, a Character.AI definition…\n\nChat logs work best as "Name: message" lines.'}
-        />
-
-        {others.length > 0 && (
+        {step === 0 && (
           <>
-            <h2>Other files &amp; photos</h2>
-            <ul className="source-list" data-testid="import-sources">
-              {others.map((s) => (
-                <li key={s.id} className={s.kind === 'error' ? 'bad' : ''}>
-                  {s.photo ? <img src={s.photo} alt="" /> : <span className="src-icon">{{ email: '✉️', card: '🎴', text: '📄', error: '⚠️' }[s.kind] ?? '📄'}</span>}
-                  <span className="src-copy">
-                    <b>{s.name}</b>
-                    <small>{s.label}</small>
+            <label className="field">
+              Their name
+              <input value={name} placeholder="e.g. a streamer, a character, a friend" onChange={(e) => setName(e.target.value)} data-testid="import-name" />
+            </label>
+            <button type="button" className="auto-btn" disabled={!!running} onClick={auto} data-testid="import-auto">
+              {running === 'auto' ? status || 'Working…' : '✨ Auto'}
+            </button>
+            <p className="hint">
+              Type a known name and tap Auto: I search the web, fill in the whole profile and grab a profile photo. Add chats, videos or anything else below for an even closer copy.
+            </p>
+
+            <h2>Profiles &amp; links</h2>
+            <p className="hint">Auto fills these when it finds their accounts. Profile photos come from these accounts.</p>
+            <div className="link-grid">
+              {links.map((l, i) => (
+                <label key={l.id} className="link-field">
+                  <span>
+                    {l.icon} {l.label}
                   </span>
-                  <button type="button" className="src-x" aria-label="Remove" onClick={() => setSources(sources.filter((x) => x.id !== s.id))}>
-                    ✕
-                  </button>
-                </li>
+                  <input value={l.value} placeholder={l.placeholder} onChange={(e) => setLinks(links.map((x, j) => (j === i ? { ...x, value: e.target.value } : x)))} />
+                </label>
               ))}
-            </ul>
+            </div>
+
           </>
         )}
 
-        <button type="button" className="primary build-btn" disabled={!!running || !!reading} onClick={() => analyse(research)} data-testid="import-build">
-          {running === 'build' ? status || 'Working…' : '🧠 Build contact from everything'}
-        </button>
-
-        {draft && (
-          <div className="import-result" data-testid="import-result">
-            <div className="editor-hero">
-              <Avatar id="import-draft" name={draft.name} description={draft.description} category={draft.category} gender={draft.gender} override={draft.avatarOverride} size={72} />
-              <div>
-                <h2 className="draft-name">{draft.name}</h2>
-                <p className="hint">Review and tweak anything, then save.</p>
-              </div>
+        {step === 1 && (
+          <>
+            <h2>Grab chats</h2>
+            <p className="hint">Pick the app you talk to them on for step-by-step instructions. Your messages and theirs are kept apart automatically.</p>
+            <div className="guide-grid">
+              {CHAT_GUIDES.map((g) => (
+                <button key={g.id} type="button" className="guide-tile" onClick={() => setGuide(g)} data-testid={`guide-${g.id}`}>
+                  <span>{g.icon}</span>
+                  {g.label}
+                </button>
+              ))}
             </div>
-            <button type="button" className="text-action" onClick={() => setPicker(true)} data-testid="import-photo-more">
-              {draft.avatarOverride ? '🖼️ Change photo (search, upload, link)' : '🖼️ Add a photo (search, upload, link)'}
-            </button>
-            {picker && <PhotoPicker character={draft} onPick={(patch) => setDraft((d) => ({ ...d, ...patch, photoFrom: undefined }))} onClose={() => setPicker(false)} />}
-            {allPhotoChoices.length > 0 && (
-              <div className="photo-picks" data-testid="photo-picks">
-                {allPhotoChoices.map((c) => (
-                  <button key={c.url} type="button" className={draft.photoFrom === c.url ? 'on' : ''} onClick={() => choosePhoto(c.url)} title={c.label}>
-                    <img src={c.url} alt="" referrerPolicy="no-referrer" />
-                    <small>{c.label}</small>
-                  </button>
+            <div className="grab-row">
+              <button type="button" className="grab-btn" onClick={() => shotRef.current?.click()} disabled={!!reading}>
+                📸 Read screenshots
+              </button>
+              <button type="button" className="grab-btn" onClick={pasteClipboard} disabled={!!reading}>
+                📋 Paste clipboard
+              </button>
+              <button type="button" className="grab-btn" onClick={() => fileRef.current?.click()} disabled={!!reading}>
+                ＋ Add files
+              </button>
+            </div>
+            <p className="hint">On Android, once this app is on your home screen you can share exported chats from WhatsApp and other apps straight into it.</p>
+            {chats.length > 0 && (
+              <>
+                <h2>Conversations found</h2>
+                {groups.map((g) => {
+                  const list = chats.filter((s) => s.group === g)
+                  const q = threadQuery.trim().toLowerCase()
+                  const shown = list.filter((s) => !q || `${s.title} ${s.people.join(' ')}`.toLowerCase().includes(q))
+                  return (
+                    <div key={g} className="thread-box">
+                      <div className="thread-head">
+                        <b>{g}</b>
+                        <small>
+                          {list.filter((s) => s.selected).length} of {list.length} picked
+                        </small>
+                      </div>
+                      {list.length > 6 && <input className="thread-search" placeholder="Search conversations" value={threadQuery} onChange={(e) => setThreadQuery(e.target.value)} />}
+                      <div className="thread-list" data-testid="thread-list">
+                        {shown.slice(0, 200).map((s) => (
+                          <label key={s.id} className={s.selected ? 'on' : ''}>
+                            <input type="checkbox" checked={!!s.selected} onChange={() => setSources((prev) => prev.map((x) => (x.id === s.id ? { ...x, selected: !x.selected } : x)))} />
+                            <span className="src-copy">
+                              <b>{s.title}</b>
+                              <small>
+                                {s.messages.length} messages · {s.platform}
+                              </small>
+                            </span>
+                          </label>
+                        ))}
+                      </div>
+                    </div>
+                  )
+                })}
+                <ul className="source-list">
+                  {chats
+                    .filter((s) => !s.group)
+                    .map((s) => (
+                      <li key={s.id}>
+                        <span className="src-icon">{s.platform === 'transcript' ? '🎬' : s.platform === 'screenshots' ? '📸' : '💬'}</span>
+                        <span className="src-copy">
+                          <b>{s.title || s.name}</b>
+                          <small>{s.label}</small>
+                        </span>
+                        <button type="button" className="src-x" aria-label="Remove" onClick={() => setSources(sources.filter((x) => x.id !== s.id))}>
+                          ✕
+                        </button>
+                      </li>
+                    ))}
+                </ul>
+              </>
+            )}
+
+            {senders.length > 0 && (
+              <>
+                <h2>Who&apos;s who</h2>
+                <p className="hint">Tell me who is them and who is you. Everyone else is kept as context.</p>
+                <div className="role-list" data-testid="roles">
+                  {senders.slice(0, 30).map(([s, n]) => (
+                    <div key={s} className="role-row">
+                      <span className="role-name">
+                        {s} <small>{n}</small>
+                      </span>
+                      <span className="role-seg">
+                        {['them', 'me', 'other'].map((r) => (
+                          <button
+                            key={r}
+                            type="button"
+                            className={roles[s] === r ? `on ${r}` : ''}
+                            onClick={() => {
+                              setRolesTouched(true)
+                              setRoles((prev) => {
+                                const next = { ...prev, [s]: r }
+                                if (r === 'them') for (const k of Object.keys(next)) if (k !== s && next[k] === 'them') next[k] = 'other'
+                                return next
+                              })
+                            }}
+                          >
+                            {r === 'them' ? 'Them' : r === 'me' ? 'Me' : 'Other'}
+                          </button>
+                        ))}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+                <label className="field">
+                  Your names and handles in chats (comma separated)
+                  <input
+                    value={aliases}
+                    placeholder="e.g. Chris, chrisL_92"
+                    onChange={(e) => {
+                      setAliases(e.target.value)
+                      app.updateSettings({ myAliases: e.target.value })
+                    }}
+                  />
+                </label>
+                {preview.length > 0 && (
+                  <div className="role-preview">
+                    {preview.map((m, i) => {
+                      const r = m.mine ? 'me' : roles[m.sender] ?? 'other'
+                      return (
+                        <div key={i} className={`rp ${r}`}>
+                          <small>{r === 'me' ? 'You' : m.sender}</small>
+                          <span>{m.text.length > 160 ? `${m.text.slice(0, 159)}…` : m.text}</span>
+                        </div>
+                      )
+                    })}
+                  </div>
+                )}
+              </>
+            )}
+
+            <h2>Paste anything</h2>
+            <textarea
+              className="paste-box"
+              rows={6}
+              value={pasted}
+              onChange={(e) => setPasted(e.target.value)}
+              placeholder={'Bios, posts, captions, comments, video transcripts, texts, emails, a Character.AI definition…\n\nChat logs work best as "Name: message" lines.'}
+            />
+
+            {others.length > 0 && (
+              <>
+                <h2>Other files &amp; photos</h2>
+                <ul className="source-list" data-testid="import-sources">
+                  {others.map((s) => (
+                    <li key={s.id} className={s.kind === 'error' ? 'bad' : ''}>
+                      {s.photo ? <img src={s.photo} alt="" /> : <span className="src-icon">{{ email: '✉️', card: '🎴', text: '📄', error: '⚠️' }[s.kind] ?? '📄'}</span>}
+                      <span className="src-copy">
+                        <b>{s.name}</b>
+                        <small>{s.label}</small>
+                      </span>
+                      <button type="button" className="src-x" aria-label="Remove" onClick={() => setSources(sources.filter((x) => x.id !== s.id))}>
+                        ✕
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+
+          </>
+        )}
+
+        {step === 2 && (
+          <>
+            <h2>Videos &amp; voice clips</h2>
+            <p className="hint">
+              Their videos show how they really talk. I transcribe them into a script with each speaker kept apart, then study their humour, timing and mannerisms. YouTube links work
+              directly; for TikTok, Instagram, Twitch, Kick or Clapper, save the video to your device and upload it.
+            </p>
+            <textarea className="paste-box short" rows={2} value={videoLinks} onChange={(e) => setVideoLinks(e.target.value)} placeholder="YouTube links, one per line" data-testid="video-links" />
+            <div className="grab-row">
+              <button type="button" className="grab-btn" onClick={() => mediaRef.current?.click()} disabled={!!reading}>
+                🎞️ Upload video / audio
+              </button>
+              <button
+                type="button"
+                className="grab-btn primary-ish"
+                onClick={transcribeAll}
+                disabled={!!reading || (!media.length && !videoLinks.split(/\s+/).some((u) => isYouTube(u)))}
+                data-testid="transcribe"
+              >
+                📝 Transcribe {media.length + videoLinks.split(/\s+/).filter((u) => /^https?:/.test(u)).length || ''}
+              </button>
+            </div>
+            {media.length > 0 && (
+              <ul className="source-list">
+                {media.map((s) => (
+                  <li key={s.id}>
+                    <span className="src-icon">🎞️</span>
+                    <span className="src-copy">
+                      <b>{s.name}</b>
+                      <small>{s.label}</small>
+                    </span>
+                    <button type="button" className="src-x" aria-label="Remove" onClick={() => setSources(sources.filter((x) => x.id !== s.id))}>
+                      ✕
+                    </button>
+                  </li>
                 ))}
+              </ul>
+            )}
+
+            {transcripts.length > 0 && (
+              <ul className="source-list" data-testid="transcripts">
+                {transcripts.map((s) => (
+                  <li key={s.id}>
+                    <span className="src-icon">📝</span>
+                    <span className="src-copy">
+                      <b>{s.title || s.name}</b>
+                      <small>{s.label}</small>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </>
+        )}
+
+        {step === 3 && (
+          <>
+            {!draft && (
+              <div className="import-summary" data-testid="import-summary">
+                <h2>Ready to build</h2>
+                <ul>
+                  {summary.map(([text, at]) => (
+                    <li key={text}>
+                      <span>{text}</span>
+                      {at != null && (
+                        <button type="button" className="text-action" onClick={() => goStep(at)}>
+                          Change
+                        </button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+                {summary.length <= 1 && <p className="hint">The more you add, the closer the copy. A name alone works too: Auto looks them up on the web.</p>}
               </div>
             )}
-            {draft.realPerson && <ConsentChoice character={draft} onChange={(patch) => setDraft((d) => ({ ...d, ...patch }))} />}
-            {field('name', 'Name')}
-            <label className="field">
-              Gender
-              <select value={draft.gender} onChange={(e) => setDraft({ ...draft, gender: e.target.value })}>
-                {['female', 'male', 'nonbinary', 'creature', 'object'].map((g) => (
-                  <option key={g} value={g}>
-                    {g}
-                  </option>
-                ))}
-              </select>
-            </label>
-            {field('description', 'Description', 3)}
-            {field('greeting', 'Greeting', 3)}
-            {field('persona', 'Persona', 14)}
-            <div className="import-actions">
-              <button type="button" className="btn" onClick={() => save(false)}>
-                Save
-              </button>
-              <button type="button" className="btn primary" onClick={() => save(true)} data-testid="import-save-chat">
-                Save &amp; start chatting
-              </button>
-            </div>
-          </div>
+            <button type="button" className="primary build-btn" disabled={!!running || !!reading} onClick={() => analyse(research)} data-testid="import-build">
+              {running === 'build' ? status || 'Working…' : '🧠 Build contact from everything'}
+            </button>
+
+            {draft && (
+              <div className="import-result" data-testid="import-result">
+                <div className="editor-hero">
+                  <Avatar id="import-draft" name={draft.name} description={draft.description} category={draft.category} gender={draft.gender} override={draft.avatarOverride} size={72} />
+                  <div>
+                    <h2 className="draft-name">{draft.name}</h2>
+                    <p className="hint">Review and tweak anything, then save.</p>
+                  </div>
+                </div>
+                <button type="button" className="text-action" onClick={() => setPicker(true)} data-testid="import-photo-more">
+                  {draft.avatarOverride ? '🖼️ Change photo (search, upload, link)' : '🖼️ Add a photo (search, upload, link)'}
+                </button>
+                {picker && <PhotoPicker character={draft} onPick={(patch) => setDraft((d) => ({ ...d, ...patch, photoFrom: undefined }))} onClose={() => setPicker(false)} />}
+                {allPhotoChoices.length > 0 && (
+                  <div className="photo-picks" data-testid="photo-picks">
+                    {allPhotoChoices.map((c) => (
+                      <button key={c.url} type="button" className={draft.photoFrom === c.url ? 'on' : ''} onClick={() => choosePhoto(c.url)} title={c.label}>
+                        <img src={c.url} alt="" referrerPolicy="no-referrer" />
+                        <small>{c.label}</small>
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {draft.realPerson && <ConsentChoice character={draft} onChange={(patch) => setDraft((d) => ({ ...d, ...patch }))} />}
+                {field('name', 'Name')}
+                <label className="field">
+                  Gender
+                  <select value={draft.gender} onChange={(e) => setDraft({ ...draft, gender: e.target.value })}>
+                    {['female', 'male', 'nonbinary', 'creature', 'object'].map((g) => (
+                      <option key={g} value={g}>
+                        {g}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                {field('description', 'Description', 3)}
+                {field('greeting', 'Greeting', 3)}
+                {field('persona', 'Persona', 14)}
+                <div className="import-actions">
+                  <button type="button" className="btn" onClick={() => save(false)}>
+                    Save
+                  </button>
+                  <button type="button" className="btn primary" onClick={() => save(true)} data-testid="import-save-chat">
+                    Save &amp; start chatting
+                  </button>
+                </div>
+              </div>
+            )}
+          </>
         )}
+
+        <div className="import-nav">
+          {step > 0 && (
+            <button type="button" className="btn" onClick={() => goStep(step - 1)} data-testid="import-prev">
+              Back
+            </button>
+          )}
+          {step < STEPS.length - 1 && (
+            <button type="button" className="btn primary" onClick={() => goStep(step + 1)} data-testid="import-next">
+              Next: {STEPS[step + 1][1]}
+            </button>
+          )}
+        </div>
       </div>
 
       {guide && (

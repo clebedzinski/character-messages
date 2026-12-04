@@ -296,14 +296,17 @@ export function useMedia(core) {
     try {
       const pic = await core.profilePicture(c)
       if (!pic) return
+      const info = {}
       const out = await editWithReference(
         st,
         'Edit this picture so the person has their eyes gently closed, mid-blink. Change nothing else at all: the same framing, pose, expression, lighting, colours, background and style.',
         pic,
         'square',
+        info,
       )
       const src = await shrinkImage(out, 384)
-      await core.patchCharacter(c.id, { blink: { key, src } })
+      const gen = info.gen && { ...info.gen, brief: 'The blink frame for the living profile picture.', from: 'The profile picture was sent as the reference picture.' }
+      await core.patchCharacter(c.id, { blink: { key, src, ...(gen ? { gen } : {}) } })
     } catch {
       await core.patchCharacter(c.id, { blink: { failed: key } })
     } finally {

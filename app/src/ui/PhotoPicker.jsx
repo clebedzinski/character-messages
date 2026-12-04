@@ -6,6 +6,7 @@ import { fileToDataUrl, imagePrompt } from '../main.js'
 import { findPhotos, photoToDataUrl, imageLoads } from '../research.js'
 import { makeImage } from '../images.js'
 import { Floating } from './Floating.jsx'
+import { noteGen } from '../gen.js'
 
 export function PhotoPicker({ character, onPick, onClose, autoSearch = true }) {
   const app = useApp()
@@ -83,7 +84,9 @@ export function PhotoPicker({ character, onPick, onClose, autoSearch = true }) {
             const r = await makeImage(app.settings, imagePrompt(`portrait photo of ${character.name || 'a person'}. ${character.description ?? ''}`), 0)
             if (r.demo) return setStatus('No image service answered.')
             const src = r.blob ? await fileToDataUrl(r.blob) : r.url
-            onPick({ avatarOverride: src, avatarSource: 'generated' })
+            const avatarGen = r.gen ? { ...r.gen, brief: 'A generated profile picture.', from: `Built by the app from the name and description: ${character.name || 'a person'}. ${character.description ?? ''}` } : undefined
+            if (avatarGen) noteGen(src, { gen: avatarGen })
+            onPick({ avatarOverride: src, avatarSource: 'generated', avatarGen })
             onClose()
           }}
         >

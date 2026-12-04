@@ -10,6 +10,7 @@ import {
 import { jsx, jsxs, Fragment } from "react/jsx-runtime";
 import { diag, setQueueProbe } from "./diagnostics.js";
 import { localChat, LOCAL_PREFIX } from "./local.js";
+import { noteGen, genAt, openGen } from "./gen.js";
 import "@fontsource/roboto/400.css";
 import "@fontsource/roboto/500.css";
 import "@fontsource/roboto/700.css";
@@ -289,6 +290,16 @@ function ImageMenu({ x: e, y: t, src: n, name: r, onClose: i, actions: extra = [
                 e.preventDefault(), e.stopPropagation(), i(), shareImage(n, a);
               },
               children: `Share`,
+            }),
+          // AI pictures: what went into them (also: keep holding the picture).
+          genAt(n) &&
+            jsx(`button`, {
+              type: `button`,
+              "data-testid": `image-how-made`,
+              onPointerDown: (e) => {
+                e.preventDefault(), e.stopPropagation(), i(), openGen(n);
+              },
+              children: `🔍 How it was made`,
             }),
           ...extra.map((x) =>
             jsx(
@@ -1830,9 +1841,25 @@ function Avatar({
         category: r,
         gender: i,
       },
-      c = (e) => {
+      c = (t) => {
         o.objectUrl && URL.revokeObjectURL(o.objectUrl),
-          (o.objectUrl = URL.createObjectURL(e)),
+          (o.objectUrl = URL.createObjectURL(t)),
+          // The automatic picture of a premade character is AI-made too.
+          !a &&
+            isPremadeId(e) &&
+            !BUNDLED_AVATARS.has(e) &&
+            noteGen(o.objectUrl, {
+              gen: {
+                prompt: avatarPrompt(s),
+                provider: `Pollinations`,
+                via: `text`,
+                shape: `square`,
+                size: `256×256`,
+                seed: hashSeed(e),
+                brief: `The automatic profile picture for this premade character.`,
+                from: `Built by the app from their name, category and description.`,
+              },
+            }),
           v(o.objectUrl),
           b(!0);
       },

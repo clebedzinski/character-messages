@@ -3,7 +3,7 @@
 // posts and like yours. Runs inside useLife(); the feed is one 'meta' record.
 import { useEffect, useRef, useState } from 'react'
 import { completeOnce, stripHiddenTags, clip, makeId, hasUsableModel, getDb } from './main.js'
-import { makePhoto, imageRecordSrc } from './images.js'
+import { makePhoto, imageRecordSrc, genWith } from './images.js'
 
 const DAY = 86_400_000
 const STORY_GAP = 25 * 60_000 // between any two stories
@@ -60,18 +60,24 @@ export function useSocial(core, { saveImage, bumpBond, s, once, json }) {
 
   // ---------- stories ----------
   async function postStory(c) {
-    const out = await completeOnce(
-      s(),
-      'You write social media stories for characters. Reply with JSON only.',
-      `${brief(c)}\nPersona: ${clip(c.persona ?? '', 800)}${c.growth ? `\nLately: ${c.growth}` : ''}\nIt's ${new Date().toLocaleString([], { weekday: 'long', hour: 'numeric', minute: '2-digit' })}.\n\nWhat would ${c.name} post to their 24-hour story right now, from their day? Return {"photo":"what the photo shows: a place, food, an object, a view, a pet; no people","caption":"short caption in their voice, emoji welcome, under 12 words"}. Keep it friendly and non-explicit.`,
-      200,
-      { temperature: 0.95, validate: has(['photo', 'caption']), maxAttempts: 3, priority: 'low' },
-    )
+    const sys = 'You write social media stories for characters. Reply with JSON only.'
+    const input = `${brief(c)}\nPersona: ${clip(c.persona ?? '', 800)}${c.growth ? `\nLately: ${c.growth}` : ''}\nIt's ${new Date().toLocaleString([], { weekday: 'long', hour: 'numeric', minute: '2-digit' })}.\n\nWhat would ${c.name} post to their 24-hour story right now, from their day? Return {"photo":"what the photo shows: a place, food, an object, a view, a pet; no people","caption":"short caption in their voice, emoji welcome, under 12 words"}. Keep it friendly and non-explicit.`
+    const out = await completeOnce(s(), sys, input, 200, { temperature: 0.95, validate: has(['photo', 'caption']), maxAttempts: 3, priority: 'low' })
     const j = json(out)
     const prompt = `${String(j.photo).slice(0, 300)}. ${SNAP_STYLE}`
     const r = await makePhoto(s(), prompt, { shape: 'portrait' })
     if (r.demo) throw new Error('No image service answered')
-    const rec = await saveImage({ id: makeId('img'), from: c.id, kind: 'story', prompt, blob: r.blob, dataUrl: r.blob ? undefined : r.url, createdAt: Date.now(), provider: `📸 ${c.name.split(' ')[0]} · ${r.provider}` })
+    const rec = await saveImage({
+      id: makeId('img'),
+      from: c.id,
+      kind: 'story',
+      prompt,
+      blob: r.blob,
+      dataUrl: r.blob ? undefined : r.url,
+      createdAt: Date.now(),
+      provider: `📸 ${c.name.split(' ')[0]} · ${r.provider}`,
+      gen: genWith(r, { brief: `A story photo ${c.name} posted: ${String(j.photo).slice(0, 300)}`, writer: { system: sys, input, output: out } }),
+    })
     const story = { id: makeId('st'), at: Date.now(), imageId: rec.id, caption: stripHiddenTags(String(j.caption ?? '')).slice(0, 120) }
     const fresh = core.findCharacter(c.id)
     await core.patchCharacter(c.id, { stories: [...liveStories(fresh), story], storyAt: story.at })
@@ -144,13 +150,9 @@ export function useSocial(core, { saveImage, bumpBond, s, once, json }) {
     }
   }
   async function characterPost(c) {
-    const out = await completeOnce(
-      s(),
-      'You write social media posts for characters. Reply with JSON only.',
-      `${brief(c)}\nPersona: ${clip(c.persona ?? '', 800)}${c.growth ? `\nLately: ${c.growth}` : ''}\nIt's ${new Date().toLocaleString([], { weekday: 'long', hour: 'numeric' })}.\n\nWrite a post ${c.name} would share on their feed right now: a thought, news, a hot take, something from their day. Return {"text":"the post, 1 to 3 sentences, their voice","photo":"what an attached photo shows (no people), or empty for text only"}. Keep it non-explicit.`,
-      300,
-      { temperature: 0.95, validate: has(['text']), maxAttempts: 3, priority: 'low' },
-    )
+    const sys = 'You write social media posts for characters. Reply with JSON only.'
+    const input = `${brief(c)}\nPersona: ${clip(c.persona ?? '', 800)}${c.growth ? `\nLately: ${c.growth}` : ''}\nIt's ${new Date().toLocaleString([], { weekday: 'long', hour: 'numeric' })}.\n\nWrite a post ${c.name} would share on their feed right now: a thought, news, a hot take, something from their day. Return {"text":"the post, 1 to 3 sentences, their voice","photo":"what an attached photo shows (no people), or empty for text only"}. Keep it non-explicit.`
+    const out = await completeOnce(s(), sys, input, 300, { temperature: 0.95, validate: has(['text']), maxAttempts: 3, priority: 'low' })
     const j = json(out)
     let imageId = null
     const photo = String(j.photo ?? '').trim()
@@ -158,7 +160,20 @@ export function useSocial(core, { saveImage, bumpBond, s, once, json }) {
       try {
         const prompt = `${photo.slice(0, 300)}. ${SNAP_STYLE.replace('vertical framing, like an Instagram story', 'square framing')}`
         const r = await makePhoto(s(), prompt, { shape: 'square' })
-        if (!r.demo) imageId = (await saveImage({ id: makeId('img'), from: c.id, kind: 'post', prompt, blob: r.blob, dataUrl: r.blob ? undefined : r.url, createdAt: Date.now(), provider: `📰 ${c.name.split(' ')[0]} · ${r.provider}` })).id
+        if (!r.demo)
+          imageId = (
+            await saveImage({
+              id: makeId('img'),
+              from: c.id,
+              kind: 'post',
+              prompt,
+              blob: r.blob,
+              dataUrl: r.blob ? undefined : r.url,
+              createdAt: Date.now(),
+              provider: `📰 ${c.name.split(' ')[0]} · ${r.provider}`,
+              gen: genWith(r, { brief: `The photo on ${c.name}'s post: ${photo.slice(0, 300)}`, writer: { system: sys, input, output: out } }),
+            })
+          ).id
       } catch {
         /* text-only is fine */
       }

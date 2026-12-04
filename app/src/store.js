@@ -42,7 +42,7 @@ import {
 import { diag } from './diagnostics.js'
 import { recall, recallPrompt } from './recall.js'
 import { speak, stopVoice, unlockAudio, playBlob } from './voice.js'
-import { makeImage, makePhoto, imageRecordSrc } from './images.js'
+import { makeImage, makePhoto, imageRecordSrc, genWith, noteGen } from './images.js'
 import { guessMood } from './mood.js'
 import { closeTopmost } from './backstack.js'
 import { applyAppearance, applyDiscreet, watchSystemTheme } from './appearance.js'
@@ -695,10 +695,9 @@ export function AppProvider({ children }) {
       }
       const mem = memoryText(m.conversationId, c.id)
       const notes = [...mem.selfAll, ...mem.selfChat].map((n) => `- ${n}`).join('\n')
-      const out = await completeOnce(
-        settingsRef.current,
-        'You turn a moment from a texting roleplay into a prompt for a photorealistic image generator. The picture must look exactly like a real photo the sender just took on their phone and texted. Return only JSON: {"prompt":"...","shape":"portrait|square|landscape"}.',
-        [
+      const dirSystem =
+        'You turn a moment from a texting roleplay into a prompt for a photorealistic image generator. The picture must look exactly like a real photo the sender just took on their phone and texted. Return only JSON: {"prompt":"...","shape":"portrait|square|landscape"}.'
+      const dirInput = [
           `Sender: ${c.name}. ${c.description}`,
           kind === 'selfie' && appearance ? `How ${c.name} looks: ${appearance}` : '',
           kind === 'selfie' && mem.selfLooks.length ? `Lasting features of ${c.name}, keep every one:\n${mem.selfLooks.map((n) => `- ${n}`).join('\n')}` : '',
@@ -715,10 +714,12 @@ export function AppProvider({ children }) {
 - Any person shown is an adult. No text, captions or watermarks. Never illustration or render.`,
         ]
           .filter(Boolean)
-          .join('\n\n'),
-        700,
-        { temperature: 0.6, validate: (x) => x.includes('{') && x.includes('prompt'), maxAttempts: 5 },
-      )
+          .join('\n\n')
+      const out = await completeOnce(settingsRef.current, dirSystem, dirInput, 700, {
+        temperature: 0.6,
+        validate: (x) => x.includes('{') && x.includes('prompt'),
+        maxAttempts: 5,
+      })
       const j = JSON.parse(out.slice(out.indexOf('{'), out.lastIndexOf('}') + 1))
       const prompt = `${String(j.prompt ?? '').trim()} ${PHOTO_STYLE}`
       const shapeName = ['portrait', 'square', 'landscape'].includes(j.shape) ? j.shape : 'portrait'
@@ -742,6 +743,10 @@ export function AppProvider({ children }) {
         dataUrl: result.blob ? undefined : result.url,
         createdAt: Date.now(),
         provider: `📷 ${c.name.split(' ')[0]} · ${result.provider}`,
+        gen: genWith(result, {
+          brief: `${kind === 'selfie' ? 'A selfie' : 'A photo'} ${c.name} chose to send: ${v.photo.brief}`,
+          writer: { system: dirSystem, input: dirInput, output: out },
+        }),
       }
       await (await getDb()).put('images', record)
       setImages([...imagesRef.current, { ...record, src: imageRecordSrc(record) }])
@@ -787,6 +792,7 @@ export function AppProvider({ children }) {
         dataUrl: result.blob ? undefined : result.url,
         createdAt: Date.now(),
         provider: `📷 ${c.name.split(' ')[0]} · ${result.provider}`,
+        gen: genWith(result, { brief: `A changed version of an earlier photo: ${ask}`, from: 'The earlier photo was sent as the reference picture.' }),
       }
       await (await getDb()).put('images', record)
       setImages([...imagesRef.current, { ...record, src: imageRecordSrc(record) }])
@@ -2369,7 +2375,10 @@ ${
     setBusy(`imagine:${messageId}`, 'Imagining…')
     showToast('Imagining… it will appear in the Storybook.')
     try {
-      await addImage(m.conversationId, prompt, 0, messageId)
+      await addImage(m.conversationId, prompt, 0, messageId, {
+        brief: `Imagine: a picture of this ${note.sense ?? 'sensory'} note.`,
+        from: `Built by the app from the message and the note:\n${clip(stripHiddenTags(messageText(m)), 200)}\n${clip(text, 420)}`,
+      })
       showToast('Added to the Storybook.')
     } catch (err) {
       fail(err)
@@ -2417,7 +2426,10 @@ ${
     setBusy(`imagine:${messageId}`, 'Imagining…')
     showToast('Imagining… it will appear in the Storybook.')
     try {
-      await addImage(m.conversationId, prompt, 0, messageId)
+      await addImage(m.conversationId, prompt, 0, messageId, {
+        brief: 'Imagine: a picture of this message.',
+        from: `Built by the app from the people in the chat (${clip(names, 300)}) and the message:\n${clip(stripHiddenTags(messageText(m)), 400)}`,
+      })
       showToast('Added to the Storybook.')
     } catch (err) {
       fail(err)
@@ -2427,7 +2439,7 @@ ${
   }
 
   // ---------- images (Storybook) ----------
-  async function addImage(convId, prompt, index, messageId) {
+  async function addImage(convId, prompt, index, messageId, shaped) {
     // Characters with a locked look keep their faces in Storybook pictures.
     const look = mediaRef.current?.lookRefsFor(convId)
     const result = look?.refs.length
@@ -2452,6 +2464,7 @@ ${
       createdAt: Date.now(),
       demo: result.demo,
       provider: result.provider,
+      gen: genWith(result, shaped ?? { brief: 'A Storybook picture.' }),
     }
     await (await getDb()).put('images', record)
     const withSrc = { ...record, src: imageRecordSrc(record) }
@@ -2460,7 +2473,7 @@ ${
   }
   async function snapPhotos(convId, prompt) {
     const count = Math.min(12, Math.max(1, settingsRef.current.imagesPerRequest || 1))
-    const results = await Promise.all(Array.from({ length: count }, (_, i) => addImage(convId, prompt, i).catch((err) => err)))
+    const results = await Promise.all(Array.from({ length: count }, (_, i) => addImage(convId, prompt, i, undefined, { brief: `Asked for in the Storybook: ${clip(prompt, 300)}` }).catch((err) => err)))
     const failed = results.filter((r) => r instanceof Error)
     if (failed.length === results.length) fail(failed[0])
     else if (failed.length) showToast(`${results.length - failed.length} of ${results.length} photos made it.`)
@@ -3183,6 +3196,13 @@ ${
 
   // Drive sync: a new token whenever saved data changes.
   const dataVersion = useMemo(() => ({}), [characters, conversations, messages, images])
+  // Generated profile pictures and blink frames can be held for their prompt too.
+  useEffect(() => {
+    for (const c of characters) {
+      if (c.avatarGen && c.avatarOverride && c.avatarSource === 'generated') noteGen(c.avatarOverride, { gen: c.avatarGen })
+      if (c.blink?.gen && c.blink.src) noteGen(c.blink.src, { gen: c.blink.gen })
+    }
+  }, [characters])
   const sync = useSync({
     settingsRef,
     updateSettings: (patch) => commitSettings({ ...settingsRef.current, ...patch }),

@@ -26,3 +26,8 @@ export function closeTopmost() {
   top.close()
   return true
 }
+
+// How many things are open right now (so a gesture can close what it opened).
+export function backDepth() {
+  return stack.length
+}

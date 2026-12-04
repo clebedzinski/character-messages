@@ -6,7 +6,7 @@ import { Avatar } from '../main.js'
 import { Floating } from './Floating.jsx'
 import { ago } from '../recall.js'
 
-function NoteList({ notes, onAdd, onEdit, onDelete, placeholder, testId }) {
+export function NoteList({ notes, onAdd, onEdit, onDelete, placeholder, testId }) {
   const [draft, setDraft] = useState('')
   const [editing, setEditing] = useState(null)
   const [value, setValue] = useState('')
@@ -38,6 +38,7 @@ function NoteList({ notes, onAdd, onEdit, onDelete, placeholder, testId }) {
               title="Tap to edit"
             >
               {n.auto && <span className="note-auto" title="Noticed in conversation">✨</span>}
+              {n.imported && <span className="note-auto" title="From the import">📥</span>}
               {n.text}
             </button>
             <button type="button" className="note-x" aria-label="Forget" onClick={() => onDelete(n.id)}>

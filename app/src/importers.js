@@ -702,6 +702,7 @@ export function buildCorpus({ sources, roles, themName, pasted, links, research,
   if (research) parts.push(`RESEARCH FROM THE WEB:\n${research}`)
   const chats = sources.filter((s) => s.kind === 'chat' && s.selected !== false)
   const theirs = []
+  const mine = []
   const spoken = []
   const dialogue = []
   for (const s of chats)
@@ -709,11 +710,17 @@ export function buildCorpus({ sources, roles, themName, pasted, links, research,
       const role = m.mine ? 'me' : roles[m.sender] ?? 'other'
       const who = role === 'them' ? themName : role === 'me' ? 'Me' : m.sender
       if (role === 'them') (s.platform === 'transcript' ? spoken : theirs).push(m.text)
+      if (role === 'me') mine.push(m.text)
       dialogue.push(`${who}: ${m.text}`)
     }
   if (theirs.length) {
     const step = Math.max(1, Math.floor(theirs.length / 450))
     parts.push(`MESSAGES WRITTEN BY ${themName} (verbatim, oldest to newest):\n${theirs.filter((_, i) => i % step === 0).slice(0, 450).map((t) => `- ${t.replace(/\n/g, ' ')}`).join('\n')}`)
+  }
+  // The user's own side, spread over the whole history: what they told them.
+  if (mine.length) {
+    const step = Math.max(1, Math.floor(mine.length / 220))
+    parts.push(`MESSAGES WRITTEN BY Me, THE USER (sampled, oldest to newest):\n${mine.filter((_, i) => i % step === 0).slice(0, 220).map((t) => `- ${t.replace(/\n/g, ' ').slice(0, 300)}`).join('\n')}`)
   }
   if (spoken.length) parts.push(`WORDS SPOKEN BY ${themName} IN VIDEOS (verbatim transcript lines):\n${spoken.slice(0, 400).map((t) => `- ${t}`).join('\n')}`)
   for (const s of sources.filter((x) => x.platform === 'transcript' && x.selected !== false && x.notes)) parts.push(`DELIVERY NOTES FOR "${s.title}":\n${s.notes}`)
@@ -729,7 +736,7 @@ export function buildCorpus({ sources, roles, themName, pasted, links, research,
   if (linkLines.length) parts.push(`PROFILES AND LINKS:\n${linkLines.join('\n')}`)
   let text = parts.join('\n\n====\n\n')
   if (text.length > budget) text = `${text.slice(0, budget)}\n[...trimmed]`
-  return { text, theirCount: theirs.length + spoken.length, examples: pickExamples([...theirs, ...spoken]) }
+  return { text, theirCount: theirs.length + spoken.length, mineCount: mine.length, examples: pickExamples([...theirs, ...spoken]) }
 }
 
 function pickExamples(list) {

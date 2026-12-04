@@ -2,7 +2,8 @@
 // character) and build a contact that talks like them.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useApp } from '../store.js'
-import { IconBack, completeOnce, draftFromText, hasUsableModel, attemptLabel, Avatar, fileToDataUrl, getDb } from '../main.js'
+import { IconBack, completeOnce, draftFromText, hasUsableModel, attemptLabel, Avatar, fileToDataUrl, getDb, makeId } from '../main.js'
+import { NoteList } from './Memory.jsx'
 import { readSources, PLATFORMS, CHAT_GUIDES, linkDetails, autoRoles, threadsWith, buildCorpus, readScreenshots } from '../importers.js'
 import { transcribeLink, transcribeFile, canTranscribe, isYouTube } from '../transcribe.js'
 import { autoResearch, photoToDataUrl } from '../research.js'
@@ -37,9 +38,21 @@ Return JSON with these keys:
 - likes: array of short strings
 - dislikes: array of short strings
 - quirks: array of short strings (habits, tendencies, pet peeves)
-- facts: array of short facts the contact must remember
+- about_them: array of up to 15 short facts they remember about themselves: their life, people in it, places, work, history, routines, things that happened. Plain statements without their name, e.g. "Has a cat called Biscuit"
+- about_user: array of up to 15 short facts they know about the user (the person marked Me): the user's life, work, people, likes, plans and important moments, plus shared history, nicknames and inside jokes between them. Plain statements without a name, e.g. "Works night shifts at the hospital". Only what the material shows; an empty array if the user isn't in it
 - appearance: one sentence about how they look
 - length: their usual message length, one of short, medium, long`
+}
+
+// Facts from the build, as memory notes (marked as coming from the import).
+function importNotes(list) {
+  if (!Array.isArray(list)) return []
+  const seen = new Set()
+  return list
+    .map((t) => String(t ?? '').replace(/\s+/g, ' ').trim().slice(0, 200))
+    .filter((t) => t && !seen.has(t.toLowerCase()) && seen.add(t.toLowerCase()))
+    .slice(0, 20)
+    .map((text, i) => ({ id: makeId('n'), text, at: Date.now() + i, imported: true }))
 }
 
 function cardToDraft(card) {
@@ -396,13 +409,14 @@ export function ImportContact() {
         list('You like', json.likes),
         list('You dislike', json.dislikes),
         list('Your quirks and tendencies', json.quirks),
-        list('Things you know and remember', json.facts),
         json.appearance || appearance ? `Appearance: ${json.appearance || appearance}` : '',
         corpus.examples.length ? `Real lines you said or wrote. Copy this exact voice:\n${corpus.examples.map((e) => `- ${e}`).join('\n')}` : '',
         `You are texting, not writing a novel. Never mention being an AI. Stay in character as ${finalName} at all times.`,
       ]
         .filter(Boolean)
         .join('\n\n')
+      // What they know: saved as their memory for every chat, so it can be edited later in Memory.
+      const memory = { self: importNotes(json.about_them ?? json.facts), user: importNotes(json.about_user) }
       const length = ['short', 'medium', 'long'].includes(json.length) ? json.length : 'medium'
       const fromRealChats = sources.some((s) => s.kind === 'chat' && s.selected && REAL_PLATFORMS.has(s.platform)) || sources.some((s) => s.kind === 'email')
       const real = researchResult?.real === true || fromRealChats || (researchResult?.real !== false && json.kind === 'real_person')
@@ -414,6 +428,7 @@ export function ImportContact() {
           description: json.description || base.description,
           greeting: json.greeting || base.greeting,
           persona,
+          memory,
           length,
           maxTokens: length === 'short' ? 90 : length === 'long' ? 500 : 220,
         },
@@ -505,6 +520,23 @@ export function ImportContact() {
         <input value={draft[key] ?? ''} onChange={(e) => setDraft({ ...draft, [key]: e.target.value })} />
       )}
     </label>
+  )
+
+  // The draft's memory notes, editable before saving.
+  const firstName = (draft?.name ?? '').split(' ')[0] || 'They'
+  const changeMemory = (about, fn) => setDraft((d) => ({ ...d, memory: { self: d.memory?.self ?? [], user: d.memory?.user ?? [], [about]: fn(d.memory?.[about] ?? []) } }))
+  const memoryNotes = (about, title, placeholder, testId) => (
+    <div className="import-memory">
+      <h3>{title}</h3>
+      <NoteList
+        notes={draft?.memory?.[about] ?? []}
+        onAdd={(t) => changeMemory(about, (l) => [...l, { id: makeId('n'), text: t.trim(), at: Date.now() }])}
+        onEdit={(id, t) => changeMemory(about, (l) => (t.trim() ? l.map((n) => (n.id === id ? { ...n, text: t.trim() } : n)) : l.filter((n) => n.id !== id)))}
+        onDelete={(id) => changeMemory(about, (l) => l.filter((n) => n.id !== id))}
+        placeholder={placeholder}
+        testId={testId}
+      />
+    </div>
   )
 
   const groups = [...new Set(chats.filter((s) => s.group).map((s) => s.group))]
@@ -887,6 +919,8 @@ export function ImportContact() {
                 {field('description', 'Description', 3)}
                 {field('greeting', 'Greeting', 3)}
                 {field('persona', 'Persona', 14)}
+                {memoryNotes('self', `What ${firstName} remembers about themselves`, `Something true about ${firstName}`, 'import-mem-self')}
+                {memoryNotes('user', `What ${firstName} knows about you`, 'Something they know about you', 'import-mem-user')}
                 <div className="import-actions">
                   <button type="button" className="btn" onClick={() => save(false)}>
                     Save

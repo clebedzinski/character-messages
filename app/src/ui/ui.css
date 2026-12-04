@@ -1298,3 +1298,7 @@ html[data-theme='dark'] .map-road.main, html[data-theme='black'] .map-road.main 
 .import-nav .primary { margin-left: auto; }
 .import-summary ul { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 6px; }
 .import-summary li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 12px; background: var(--surface); font-size: 14px; }
+
+/* Import: memories on the review step */
+.import-memory { margin: 14px 0 4px; }
+.import-memory h3 { margin: 0 0 6px; font-size: 15px; font-weight: 500; }

@@ -1241,3 +1241,64 @@ html[data-theme='dark'] .map-road.main, html[data-theme='black'] .map-road.main 
 .jr-chapter figcaption span { font-size: 12px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--muted); }
 .jr-chapter figcaption strong { font-size: 22px; }
 .jr-chapter figcaption em { font-size: 14px; color: var(--ink-2); }
+
+/* Long memory */
+.recall-list { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.recall-list li { background: var(--surface-2); border-radius: 12px; padding: 8px 10px; display: flex; flex-direction: column; gap: 3px; font-size: 13px; line-height: 1.35; }
+.recall-list small { color: var(--muted); font-size: 11px; }
+.recall-list span { color: var(--ink-2); }
+.recall-list span.hit { color: var(--ink); }
+.recall-search { display: flex; gap: 6px; margin-top: 8px; }
+.recall-search input { flex: 1; min-width: 0; border: 1px solid var(--line, #0002); border-radius: 18px; padding: 8px 12px; background: var(--surface); color: var(--ink); }
+
+/* Character tuner */
+.persona-tools { display: flex; gap: 12px; margin: -4px 0 8px; }
+.tuner-sliders { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
+.tuner-row { display: grid; grid-template-columns: 7.5em 1fr 6.5em; align-items: center; gap: 8px; font-size: 14px; }
+.tuner-row input { width: 100%; }
+.tuner-row small { color: var(--muted); text-align: right; }
+
+/* Private mode: on-device model */
+.local-device { margin: 4px 0 10px; font-size: 14px; }
+.local-models { display: grid; gap: 6px; margin: 6px 0 10px; }
+.local-model { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--line, rgba(127,127,127,.25)); border-radius: 14px; cursor: pointer; }
+.local-model.picked { border-color: var(--tonal-ink); background: var(--tonal-soft); }
+.local-model input { margin-top: 3px; }
+.local-copy { display: grid; gap: 2px; min-width: 0; }
+.local-copy small { color: var(--muted); }
+.local-tag { font-style: normal; font-size: 11px; font-weight: 500; margin-left: 8px; padding: 1px 7px; border-radius: 99px; background: var(--tonal); color: var(--tonal-ink); }
+.local-tag.on { background: var(--ok); color: #fff; }
+.local-progress { display: grid; gap: 4px; margin: 4px 0 10px; }
+.local-bar { height: 6px; border-radius: 99px; background: var(--tonal-soft); overflow: hidden; }
+.local-bar span { display: block; height: 100%; background: var(--tonal-ink); transition: width .3s; }
+.local-progress small { color: var(--muted); }
+.private-chip { font-size: 11px; padding: 1px 7px; border-radius: 99px; background: var(--tonal); color: var(--tonal-ink); margin-left: 6px; vertical-align: 1px; white-space: nowrap; }
+
+/* Google Drive sync */
+.drive-sync { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
+.drive-sync h3 { margin: 0 0 6px; font-size: 16px; font-weight: 500; }
+.drive-status { margin: 4px 0 8px; font-size: 14px; }
+.drive-help { margin: 4px 0 12px; font-size: 14px; }
+.drive-help summary { cursor: pointer; color: var(--tonal-ink); font-weight: 500; }
+.drive-help ol { margin: 8px 0 0; padding-left: 20px; display: grid; gap: 6px; color: var(--muted); }
+.drive-help code { font-size: 12.5px; word-break: break-all; background: var(--tonal-soft); padding: 1px 5px; border-radius: 6px; color: var(--ink); }
+
+/* The hidden attribute always hides (some input styles set display). */
+[hidden] { display: none !important; }
+
+/* Import contact: step-by-step */
+.import-steps { position: sticky; top: 0; z-index: 3; display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin: -4px -4px 12px; padding: 8px 4px; background: var(--page, var(--bg)); }
+.import-step { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 2px; border: 0; border-radius: 12px; background: none; color: var(--muted); font: inherit; font-size: 12.5px; cursor: pointer; position: relative; }
+.import-step .step-dot { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-weight: 500; background: var(--tonal-soft); color: var(--tonal-ink); }
+.import-step.on { color: var(--ink); font-weight: 500; }
+.import-step.on .step-dot { background: var(--tonal-ink); color: #fff; }
+.import-step.done .step-dot { background: var(--tonal); }
+.import-step .step-badge { position: absolute; top: 2px; right: 14%; min-width: 16px; padding: 0 4px; border-radius: 99px; background: var(--ok); color: #fff; font-size: 10.5px; line-height: 16px; }
+.import-nav { display: flex; justify-content: space-between; gap: 10px; margin: 22px 0 8px; }
+.import-nav .primary { margin-left: auto; }
+.import-summary ul { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 6px; }
+.import-summary li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 12px; background: var(--surface); font-size: 14px; }
+
+/* Import: memories on the review step */
+.import-memory { margin: 14px 0 4px; }
+.import-memory h3 { margin: 0 0 6px; font-size: 15px; font-weight: 500; }

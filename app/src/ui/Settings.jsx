@@ -1,7 +1,7 @@
 // Main settings. AI models are grouped per provider and fold away.
 import { useEffect, useRef, useState } from 'react'
 import { useApp } from '../store.js'
-import { IconBack, IconCheck, IconKey, PROVIDERS, PROVIDER_LABELS, IMAGE_PROVIDERS } from '../main.js'
+import { IconBack, IconCheck, IconKey, PROVIDERS, PROVIDER_LABELS, IMAGE_PROVIDERS, modelTier } from '../main.js'
 import { VOICE_ENGINES, DEFAULT_VOICE_MODELS, activeEngine, speak, engineReady } from '../voice.js'
 import { GAMES } from '../games/engine.js'
 import { GameOverlay } from '../games/GameOverlay.jsx'
@@ -11,6 +11,8 @@ import { SoundPicker, VibePicker } from './SoundPickers.jsx'
 import { inQuietHours } from '../notify.js'
 import { HAPTIC_LEVELS, buzz } from '../haptics.js'
 import { PersonaManager } from './Personas.jsx'
+import { PrivateMode } from './PrivateMode.jsx'
+import { DriveSync } from './DriveSync.jsx'
 
 function Section({ title, children, id }) {
   return (
@@ -113,6 +115,10 @@ export function SettingsScreen() {
     set({ models: s.models.map((m) => (m.provider === provider ? { ...m, enabled, failed: enabled ? false : m.failed } : m)) })
   }
   const groups = [...new Set(s.models.map((m) => m.provider))]
+  const usableModels = s.models.filter((m) => m.enabled && s.keys?.[m.provider]?.trim())
+  const fastModel = usableModels.find((m) => modelTier(m.id) === 0)
+  const bestModel = usableModels.find((m) => modelTier(m.id) === 2)
+  const smartCounts = { fast: !!fastModel, best: !!bestModel, fastName: fastModel?.id, bestName: bestModel?.id }
 
   return (
     <div className="screen settings" data-testid="settings-screen">
@@ -227,6 +233,7 @@ export function SettingsScreen() {
 
         <Section title="Backup & restore" id="set-backup">
           <BackupSection />
+          <DriveSync Toggle={Toggle} />
         </Section>
 
         <Section title="Chat & gestures" id="set-chat">
@@ -275,6 +282,13 @@ export function SettingsScreen() {
             hint="Every few messages, characters note facts about themselves and you (3-dots menu → Memory)."
             checked={s.autoMemory !== false}
             onChange={(v) => set({ autoMemory: v })}
+          />
+          <Toggle
+            label="Long memory"
+            hint="Before each reply, search the whole history for moments that matter to what you're saying, so characters remember things from hundreds of messages ago. Runs on this phone."
+            checked={s.longMemory !== false}
+            onChange={(v) => set({ longMemory: v })}
+            testId="toggle-long-memory"
           />
           <Toggle label="Mood emojis" hint="Characters tag how they feel, shown in Histories and the chat header." checked={s.moodTags !== false} onChange={(v) => set({ moodTags: v })} />
           <Toggle label="Auto banter" hint="In group chats, characters keep talking after a pause." checked={s.autoBanter} onChange={(v) => set({ autoBanter: v })} />
@@ -527,6 +541,17 @@ export function SettingsScreen() {
             </button>
           </div>
           {testResult && <p className="test-result">{testResult}</p>}
+          <Toggle
+            label="Smart model picker"
+            hint={
+              smartCounts.fast && smartCounts.best
+                ? `Small talk and background extras use your fastest checked model (${smartCounts.fastName}); big moments use your best one (${smartCounts.bestName}).`
+                : 'Small talk and background extras use your fastest checked model; big moments use your best one. Check at least one fast model (Flash-Lite, mini, Haiku…) and one big one (Pro, Opus, Sonnet…).'
+            }
+            checked={s.modelPicker === 'smart'}
+            onChange={(v) => set({ modelPicker: v ? 'smart' : 'off' })}
+            testId="toggle-model-picker"
+          />
           <label className="field">
             Minimum delay between requests: {s.minDelayMs} ms
             <input type="range" min={0} max={10000} step={100} value={s.minDelayMs} onChange={(e) => set({ minDelayMs: Number(e.target.value) })} />
@@ -612,6 +637,10 @@ export function SettingsScreen() {
               Add
             </button>
           </div>
+        </Section>
+
+        <Section title="Private mode · on-device AI" id="set-private">
+          <PrivateMode Toggle={Toggle} />
         </Section>
 
         <Section title="Voices" id="set-voice">

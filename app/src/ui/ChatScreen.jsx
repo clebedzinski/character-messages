@@ -440,7 +440,9 @@ function StatusLine({ conv, members }) {
   const app = useApp()
   const single = members.length === 1 ? members[0] : null
   const sim = app.settings.simulatedTexting
-  if (!single) return conv.mood ? <small className="who-mood">{conv.mood} {conv.events}</small> : null
+  // Private mode: replies come from the model on this device.
+  const priv = app.settings.localOnly && app.settings.localModel ? ' · 🔒 on-device' : ''
+  if (!single) return conv.mood || priv ? <small className="who-mood">{conv.mood} {conv.events}{priv}</small> : null
   const where = app.situationOf(conv.id, single.id)
   const a = sim && where === 'texting' ? app.availabilityOf(single.id) : null
   const until = a?.until ? ` until ${a.until.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : ''
@@ -463,6 +465,7 @@ function StatusLine({ conv, members }) {
       {conv.mood ? `${conv.mood}${conv.events ? ` ${conv.events}` : ''} · ` : ''}
       {where === 'in_person' ? '🤝 together' : '💬 texting'}
       {doing ? ` · ${doing}` : ''}
+      {priv}
     </button>
   )
 }

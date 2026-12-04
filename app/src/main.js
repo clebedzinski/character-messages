@@ -9,6 +9,7 @@ import {
 } from "react";
 import { jsx, jsxs, Fragment } from "react/jsx-runtime";
 import { diag, setQueueProbe } from "./diagnostics.js";
+import { localChat, LOCAL_PREFIX } from "./local.js";
 import "@fontsource/roboto/400.css";
 import "@fontsource/roboto/500.css";
 import "@fontsource/roboto/700.css";
@@ -1534,6 +1535,7 @@ async function putAvatarBlob(e, t) {
     ).put(`avatarBlobs`, {
       id: e,
       blob: t,
+      syncAt: Date.now(),
     }));
 }
 function seedMessage(e) {
@@ -2299,8 +2301,23 @@ function isResting(m) {
   let until = resting.get(modelKey(m));
   return !!until && until > Date.now();
 }
+// Smart model picker: 0 = fast and cheap, 1 = standard, 2 = best.
+function modelTier(id = ``) {
+  let s = id.toLowerCase();
+  // Whole words only: "gemini" contains "mini".
+  if (/lite|\b(mini|nano|small|tiny|instant)\b|haiku|flash-8b|\b[1-9](\.\d)?b\b|gemma|^local:/.test(s)) return 0;
+  if (/\bpro\b|opus|ultra|\blarge\b|405b|70b|sonnet|reason|think|^o\d|gpt-5(?!.*\b(mini|nano)\b)/.test(s)) return 2;
+  return 1;
+}
+var lastGoodByTier = {};
+function byTier(pool, tier) {
+  let want = tier === `best` ? [2, 1, 0] : [0, 1, 2];
+  return [...pool].sort((a, b) => want.indexOf(modelTier(a.id)) - want.indexOf(modelTier(b.id)));
+}
 async function completeWithRetries(o) {
   let settings = o.settings;
+  // Background extras count as small talk.
+  let tier = settings.modelPicker === `smart` ? (o.tier ?? (o.priority === `low` ? `fast` : void 0)) : void 0;
   if (!hasUsableModel(settings))
     throw new ProviderError(
       `no_model`,
@@ -2314,17 +2331,27 @@ async function completeWithRetries(o) {
     refused = new Set(),
     lastError = null,
     attempt = 0,
-    guard = 0;
+    guard = 0,
+    local = localEntry(settings),
+    cloudFails = 0,
+    lastWasLocal = !1;
   while (attempt < max && guard < max * 4) {
     guard += 1;
+    // Private mode, or no connection: only the model on this device.
+    let onlyLocal = !!local && (settings.localOnly || isOffline());
     let usable = models.filter(
       (m) =>
+        !onlyLocal &&
         m.enabled &&
         settings.keys[m.provider]?.trim() &&
         !authFailed.has(m.provider),
     );
+    if (local && !authFailed.has(`local`) && (!usable.length || isOffline())) usable = [local];
     if (!usable.length) break;
     let pool = usable.filter((m) => !refused.has(modelKey(m)) && !isResting(m));
+    // Online models keep failing (or it's the last try): the on-device one
+    // answers instead of waiting.
+    if (local && usable[0] !== local && !authFailed.has(`local`) && !refused.has(modelKey(local)) && (!pool.length || cloudFails >= 3 || attempt === max - 1)) pool = [local];
     if (!pool.length) {
       refused.clear();
       pool = usable.filter((m) => !isResting(m));
@@ -2339,9 +2366,16 @@ async function completeWithRetries(o) {
         (a, b) => (resting.get(modelKey(a)) ?? 0) - (resting.get(modelKey(b)) ?? 0),
       );
     }
-    // The model that answered last time goes first.
-    let model = pool.find((m) => modelKey(m) === lastGoodModel) ?? pool[0];
+    // The model that answered last time goes first. With the smart picker,
+    // the right kind of model goes first, and the last good one of that kind.
+    let model;
+    if (tier) {
+      let ordered = byTier(pool, tier),
+        top = ordered.filter((m) => modelTier(m.id) === modelTier(ordered[0].id));
+      model = top.find((m) => modelKey(m) === lastGoodByTier[tier]) ?? ordered[0];
+    } else model = pool.find((m) => modelKey(m) === lastGoodModel) ?? pool[0];
     attempt += 1;
+    if (model.provider !== `local`) cloudFails += 1;
     o.onAttempt?.(attempt, model);
     try {
       let raw = await callModel(settings, model, {
@@ -2369,16 +2403,19 @@ async function completeWithRetries(o) {
         continue;
       }
       model.failed = !1;
-      lastGoodModel = modelKey(model);
+      if (tier) lastGoodByTier[tier] = modelKey(model);
+      else lastGoodModel = modelKey(model);
       o.onModels?.(models, [...authFailed]);
       return {
         value,
         attempts: attempt,
         modelId: model.id,
         provider: model.provider,
+        tier,
       };
     } catch (err) {
       lastError = err;
+      lastWasLocal = model.provider === `local`;
       let kind = err instanceof ProviderError ? err.kind : `network`;
       if (kind === `auth`) {
         authFailed.add(model.provider);
@@ -2395,6 +2432,7 @@ async function completeWithRetries(o) {
           // A model that didn't answer at all sits out much longer.
           rest(model, err?.timedOut ? 10 * 60e3 : kind === `rate_limit` ? 60e3 : 20e3);
           if (lastGoodModel === modelKey(model)) lastGoodModel = null;
+      if (tier && lastGoodByTier[tier] === modelKey(model)) delete lastGoodByTier[tier];
         } else {
           // Last model standing: wait it out instead of giving up.
           await new Promise((r) =>
@@ -2409,6 +2447,8 @@ async function completeWithRetries(o) {
     lastError instanceof Error
       ? lastError.message.slice(0, 160)
       : `no model answered`;
+  // Only the on-device model was left: say what went wrong with it first.
+  if (lastWasLocal) throw new ProviderError(`exhausted`, why.replace(/^On-device model: /, ``));
   throw new ProviderError(
     `exhausted`,
     attempt >= max
@@ -2966,7 +3006,14 @@ function withProxy(e, t) {
     : e;
 }
 function hasUsableModel(e) {
-  return e.models.some((t) => t.enabled && !!e.keys[t.provider]?.trim());
+  return !!e.localModel || e.models.some((t) => t.enabled && !!e.keys[t.provider]?.trim());
+}
+// The on-device model (Settings → Private mode), when one is downloaded.
+function localEntry(settings) {
+  return settings.localModel ? { id: `${LOCAL_PREFIX}${settings.localModel}`, provider: `local`, enabled: !0, failed: !1 } : null;
+}
+function isOffline() {
+  return typeof navigator !== `undefined` && navigator.onLine === !1;
 }
 function authHeaders(e, t) {
   if (e === `gemini`)
@@ -3092,6 +3139,22 @@ function requestTimeout(model, opts) {
   return opts.priority === `low` ? (slow ? 90e3 : 60e3) : slow ? 60e3 : 30e3;
 }
 async function callModel(e, t, n) {
+  if (t.provider === `local`)
+    try {
+      return await localChat({
+        modelId: t.id.slice(LOCAL_PREFIX.length),
+        system: n.system,
+        messages: n.messages,
+        maxTokens: n.maxTokens,
+        temperature: n.temperature,
+        priority: n.priority,
+        seed: n.seed,
+      });
+    } catch (err) {
+      let msg = err instanceof Error ? err.message : String(err);
+      // Couldn't load at all (memory, storage, no GPU): stop trying it for this reply.
+      throw new ProviderError(/load|memory|OOM|allocate|device|gpu|storage|quota|fetch/i.test(msg) ? `auth` : `other`, `On-device model: ${msg.slice(0, 200)}`);
+    }
   let r = e.keys[t.provider]?.trim();
   if (!r) throw new ProviderError(`auth`, `Missing API key`);
   n.skipQueue || (await throttle(e.minDelayMs, n.priority));
@@ -3410,11 +3473,13 @@ async function generateReply(e) {
       onAttempt: e.onAttempt,
       onModels: e.onModels,
       priority: e.priority,
+      tier: e.tier,
     });
   return {
     text: r.value,
     attempts: r.attempts,
     modelId: r.modelId,
+    tier: r.tier,
     demo: !1,
   };
 }
@@ -3436,6 +3501,7 @@ async function completeOnce(settings, system, user, maxTokens, extra = {}) {
       validate: extra.validate,
       maxAttempts: extra.maxAttempts,
       priority: extra.priority,
+      tier: extra.tier,
     })
   ).value;
 }
@@ -3792,6 +3858,8 @@ function defaultSettings() {
     autoRemoveCharacters: !0,
     displayName: `You`,
     proxyBase: ``,
+    localModel: ``,
+    localOnly: !1,
     imagesPerRequest: 1,
     imageProviders: mergeImageProviders(void 0),
     imageKeys: {},
@@ -4639,6 +4707,7 @@ function NewChat() {
   });
 }
 export {
+  modelTier,
   buildSystemPrompt,
   withProxy,
   isRealPerson,

@@ -1,7 +1,7 @@
 // App state and every action the screens call. Data lives in IndexedDB
 // (characters, conversations, messages, images, audio) and settings live in
 // localStorage.
-import { createContext, useContext, useEffect, useRef, useState } from 'react'
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { jsx } from 'react/jsx-runtime'
 import {
   getDb,
@@ -40,6 +40,7 @@ import {
   ProviderError,
 } from './main.js'
 import { diag } from './diagnostics.js'
+import { recall, recallPrompt } from './recall.js'
 import { speak, stopVoice, unlockAudio, playBlob } from './voice.js'
 import { makeImage, makePhoto, imageRecordSrc } from './images.js'
 import { guessMood } from './mood.js'
@@ -57,6 +58,7 @@ import { useLife, extractStoryTags } from './life.js'
 import { useMedia } from './media.js'
 import { useArt } from './art.js'
 import { loadAudio } from './voicenotes.js'
+import { useSync, noteDeleted } from './sync.js'
 import { keepsNonSexual, isRealPerson, BUNDLED_AVATARS, bundledAvatarUrl } from './main.js'
 
 export const AppContext = createContext(null)
@@ -167,6 +169,7 @@ export function AppProvider({ children }) {
   toastRef.current = toast
   const lifeRef = useRef(null)
   const mediaRef = useRef(null)
+  const recallRef = useRef(new Map()) // convId → { at, characterId, moments }
   const [busy, setBusyState] = useState({})
   const [route, setRoute] = useState(() => parseRoute(window.location.hash))
   const [focus, setFocus] = useState(null)
@@ -330,14 +333,17 @@ export function AppProvider({ children }) {
   // The in-memory copy changes first, then it is saved, so a second change
   // made while the first is still being written builds on it instead of
   // overwriting it with an older copy.
-  async function putCharacter(character) {
+  async function putCharacter(input) {
+    // When it last changed, so Drive sync knows which copy is newer.
+    const character = { ...input, syncAt: Date.now() }
     const list = charactersRef.current.some((c) => c.id === character.id)
       ? charactersRef.current.map((c) => (c.id === character.id ? character : c))
       : [...charactersRef.current, character]
     setCharacters(list)
     await (await getDb()).put('characters', character)
   }
-  async function putConversation(conv) {
+  async function putConversation(input) {
+    const conv = { ...input, syncAt: Date.now() }
     const list = [conv, ...conversationsRef.current.filter((c) => c.id !== conv.id)]
     list.sort((a, b) => b.updatedAt - a.updatedAt)
     setConversations(list)
@@ -347,7 +353,8 @@ export function AppProvider({ children }) {
     const conv = findConversation(id)
     if (conv) await putConversation({ ...conv, ...patch })
   }
-  async function putMessage(message, touchConversation = true) {
+  async function putMessage(input, touchConversation = true) {
+    const message = { ...input, syncAt: Date.now() }
     setMessages(
       messagesRef.current.some((m) => m.id === message.id)
         ? messagesRef.current.map((m) => (m.id === message.id ? message : m))
@@ -380,6 +387,7 @@ export function AppProvider({ children }) {
     const db = await getDb()
     const doomed = messagesRef.current.filter(predicate)
     for (const m of doomed) await db.delete('messages', m.id)
+    noteDeleted('messages', doomed.map((m) => m.id))
     setMessages(messagesRef.current.filter((m) => !predicate(m)))
     return doomed
   }
@@ -413,6 +421,63 @@ export function AppProvider({ children }) {
       .sort((a, b) => a.createdAt - b.createdAt)
       .slice(-40)
   }
+  // ---------- smart model picker ----------
+  // Big moments get your best model; small talk the fastest one.
+  const BIG_MOMENT = /\b(love|loved|kiss|kissed|marry|married|propose|wedding|pregnant|baby|die|died|dying|death|dead|kill|killed|funeral|hospital|cancer|sorry|forgive|betray\w*|cheat\w*|secret|truth|confess\w*|goodbye|divorce|break up|broke up|scared|afraid|terrified|hate|crying|tears|hurt|miss you|forever|promise|alone|lonely|help me)\b/i
+  function momentTier(convId, opts = {}) {
+    if (settingsRef.current.modelPicker !== 'smart') return undefined
+    if (opts.mode === 'spontaneous' && !opts.keep) return 'fast'
+    const conv = findConversation(convId)
+    const last = conversationMessages(convId)
+      .filter((m) => m.sender === 'user')
+      .at(-1)
+    const text = last ? stripHiddenTags(messageText(last)).trim() : ''
+    if (conv?.activeDate || text.length >= 220 || BIG_MOMENT.test(text)) return 'best'
+    if (opts.mode === 'regen') return undefined
+    if (text.length <= 60) return 'fast'
+    return undefined
+  }
+
+  // ---------- long memory ----------
+  // Every older message this character shared with you (this chat and any
+  // other chat they're in), minus what the prompt already has.
+  function memoryPool(convId, characterId) {
+    const recent = new Set(recentHistory(convId).map((m) => m.id))
+    const convs = new Map(conversationsRef.current.filter((c) => c.id === convId || (c.characterIds ?? []).includes(characterId)).map((c) => [c.id, c]))
+    const pool = []
+    for (const m of messagesRef.current) {
+      if (!convs.has(m.conversationId) || recent.has(m.id) || (m.sender !== 'user' && m.sender !== 'character')) continue
+      const text = stripHiddenTags(messageText(m)).trim()
+      if (!text) continue
+      pool.push({
+        id: m.id,
+        createdAt: m.createdAt,
+        who: m.sender === 'user' ? userNameFor(m.conversationId) : findCharacter(m.characterId)?.name ?? 'Someone',
+        text,
+        where: m.conversationId === convId ? undefined : 'in another chat',
+      })
+    }
+    return pool.sort((a, b) => a.createdAt - b.createdAt)
+  }
+  function longMemory(convId, characterId) {
+    if (settingsRef.current.longMemory === false || !characterId) return []
+    const last = recentHistory(convId)
+      .filter((m) => m.sender === 'user' || m.sender === 'character')
+      .slice(-4)
+    const query = last.map((m, i) => ({ text: stripHiddenTags(messageText(m)), weight: m.sender === 'user' && i === last.length - 1 ? 2 : i >= last.length - 2 ? 1.2 : 1 }))
+    const moments = recall(memoryPool(convId, characterId), query, { k: 4 })
+    recallRef.current.set(convId, { at: Date.now(), characterId, moments })
+    return moments
+  }
+  function lastRecall(convId) {
+    return recallRef.current.get(convId) ?? null
+  }
+  function searchMemory(convId, characterId, text) {
+    return recall(memoryPool(convId, characterId), [{ text, weight: 1 }], { k: 6 })
+  }
+  function memoryPoolSize(convId, characterId) {
+    return memoryPool(convId, characterId).length
+  }
   function pinnedNotes(convId) {
     const names = (id) => (id ? findCharacter(id)?.name ?? 'Someone' : userNameFor(convId))
     return conversationMessages(convId)
@@ -441,6 +506,10 @@ export function AppProvider({ children }) {
     extras.push(...(lifeRef.current?.promptExtras(convId, characterId) ?? []))
     const edit = !opts.call && characterId ? mediaRef.current?.editPromptLine(convId, characterId) : null
     if (edit) extras.push(edit)
+    if (characterId && opts.recall !== false) {
+      const moments = longMemory(convId, characterId)
+      if (moments.length) extras.push(recallPrompt(moments, { userName }))
+    }
     const lastSaid = conversationMessages(convId).filter((m) => m.sender !== 'system').at(-1)
     if (!opts.call && lastSaid?.sender === 'user' && lastSaid.image)
       extras.push(`${userName} just sent you a photo. Look at it closely and react to specific details you notice (what they're wearing, the food, the view, the mess, the expression), the way a real person texting back would. Never describe it like a caption.`)
@@ -1201,13 +1270,14 @@ Each note under 15 words. Only new information that is not already kept. "outdat
           onModels,
           // Daily moments and other unprompted texts wait behind replies you're waiting for.
           priority: opts.priority ?? (opts.mode === 'spontaneous' && !opts.keep ? 'low' : 'high'),
+          tier: momentTier(convId, opts),
         })
       } catch (err) {
         diag('error', `No reply from ${character.name}`, { kind: err?.kind, status: err?.status, error: String(err?.message ?? err), mode: opts.mode })
         if (live()) fail(err)
         return null
       }
-      diag('ok', `${character.name} replied`, { model: result.modelId, attempts: result.attempts, mode: opts.mode, chars: result.text?.length })
+      diag('ok', `${character.name} replied`, { model: result.modelId, attempts: result.attempts, mode: opts.mode, chars: result.text?.length, ...(result.tier ? { picked: result.tier === 'best' ? 'best model (big moment)' : 'fast model (small talk)' } : {}) })
       if (!live()) return null
       const final = mediaRef.current?.claimEdit(convId, characterId, await finalizeReply(convId, result.text)) ?? (await finalizeReply(convId, result.text))
       const texting = situationOf(convId, characterId) === 'texting'
@@ -2289,6 +2359,7 @@ Each note under 15 words. Only new information that is not already kept. "outdat
     const ids = rec?.kind === 'comic' ? [id, ...imagesRef.current.filter((i) => i.comicId === id).map((i) => i.id)] : [id]
     const db = await getDb()
     for (const x of ids) await db.delete('images', x)
+    noteDeleted('images', ids)
     for (const r of imagesRef.current.filter((i) => ids.includes(i.id))) if (r.src?.startsWith('blob:')) URL.revokeObjectURL(r.src)
     setImages(imagesRef.current.filter((i) => !ids.includes(i.id)))
   }
@@ -2434,9 +2505,12 @@ Each note under 15 words. Only new information that is not already kept. "outdat
   async function deleteConversationData(convId) {
     const db = await getDb()
     await deleteMessagesWhere((m) => m.conversationId === convId)
-    for (const img of imagesRef.current.filter((i) => i.conversationId === convId)) await db.delete('images', img.id)
+    const pics = imagesRef.current.filter((i) => i.conversationId === convId)
+    for (const img of pics) await db.delete('images', img.id)
+    noteDeleted('images', pics.map((i) => i.id))
     setImages(imagesRef.current.filter((i) => i.conversationId !== convId))
     await db.delete('conversations', convId)
+    noteDeleted('conversations', convId)
     setConversations(conversationsRef.current.filter((c) => c.id !== convId))
   }
   async function trashConversation(convId, { leave = true } = {}) {
@@ -2605,6 +2679,7 @@ Each note under 15 words. Only new information that is not already kept. "outdat
   }
   async function deleteCharacter(id) {
     await (await getDb()).delete('characters', id)
+    noteDeleted('characters', id)
     setCharacters(charactersRef.current.filter((c) => c.id !== id))
   }
   async function resetCharacter(id) {
@@ -2786,6 +2861,17 @@ Each note under 15 words. Only new information that is not already kept. "outdat
     }
   }, [])
 
+  // Reads everything from the database (at start, and after Drive sync
+  // brought in changes from another device).
+  async function reloadData() {
+    const db = await getDb()
+    const [chars, convs, msgs, imgs] = await Promise.all([db.getAll('characters'), db.getAll('conversations'), db.getAll('messages'), db.getAll('images')])
+    for (const r of imagesRef.current) if (r.src?.startsWith('blob:')) URL.revokeObjectURL(r.src)
+    setCharacters(chars)
+    setConversations(convs.sort((a, b) => b.updatedAt - a.updatedAt))
+    setMessages(msgs)
+    setImages(imgs.map((r) => ({ ...r, src: imageRecordSrc(r) })))
+  }
   useEffect(() => {
     let cancelled = false
     getDb().then(async (db) => {
@@ -2983,11 +3069,27 @@ Each note under 15 words. Only new information that is not already kept. "outdat
     lookRefsFor: (convId) => mediaRef.current?.lookRefsFor(convId),
   })
 
+  // Drive sync: a new token whenever saved data changes.
+  const dataVersion = useMemo(() => ({}), [characters, conversations, messages, images])
+  const sync = useSync({
+    settingsRef,
+    updateSettings: (patch) => commitSettings({ ...settingsRef.current, ...patch }),
+    ready,
+    reloadData,
+    showToast,
+    dataVersion,
+  })
+
   const value = {
     ...life,
     ...media,
     ...art,
+    ...sync,
+    reloadData,
     noteEvent,
+    lastRecall,
+    searchMemory,
+    memoryPoolSize,
     patchConversation,
     userNameFor,
     personaFor,

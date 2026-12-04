@@ -9,7 +9,20 @@ import { ConsentChoice } from './ConsentChoice.jsx'
 import { PhotoPicker } from './PhotoPicker.jsx'
 import { SoundPicker, VibePicker } from './SoundPickers.jsx'
 import { findPhotos } from '../research.js'
-import { DAYS, defaultSchedule, describeSchedule, availability, generateSchedule } from '../schedule.js'
+import { DAYS, defaultSchedule, describeSchedule, availability, generateSchedule, timeIn } from '../schedule.js'
+import { PlacePicker } from './WorldWindows.jsx'
+
+let ZONES = null
+function allZones() {
+  if (!ZONES) {
+    try {
+      ZONES = Intl.supportedValuesOf('timeZone')
+    } catch {
+      ZONES = ['UTC', 'America/New_York', 'America/Chicago', 'America/Denver', 'America/Los_Angeles', 'Europe/London', 'Europe/Paris', 'Europe/Berlin', 'Asia/Tokyo', 'Asia/Seoul', 'Asia/Kolkata', 'Australia/Sydney']
+    }
+  }
+  return ZONES
+}
 
 export function EditCharacter({ id }) {
   const app = useApp()
@@ -296,6 +309,25 @@ export function EditCharacter({ id }) {
           Their birthday
           <input type="date" value={c.birthday ?? ''} onChange={(e) => patch({ birthday: e.target.value })} data-testid="char-birthday" />
           <small className="hint">On the day, they know it and you get a reminder.</small>
+        </label>
+        <PlacePicker
+          label="Where they live"
+          value={c.place}
+          onChange={(p) => patch({ place: p ?? undefined })}
+          testId="char-place"
+          placeholder="A city, for their weather and time zone"
+        />
+        <label className="field" data-keywords="time zone timezone clock">
+          Their time zone
+          <select value={c.timeZone ?? ''} onChange={(e) => patch({ timeZone: e.target.value || undefined })} data-testid="char-timezone">
+            <option value="">{c.place?.tz ? `Same as where they live (${c.place.tz.replace(/_/g, ' ')})` : 'Same as yours'}</option>
+            {allZones().map((z) => (
+              <option key={z} value={z}>
+                {z.replace(/_/g, ' ')}
+              </option>
+            ))}
+          </select>
+          {(c.timeZone || c.place?.tz) && <small className="hint">It's {timeIn(c.timeZone || c.place.tz, new Date(), true)} there now. They live on their own clock: their schedule shifts to match.</small>}
         </label>
         <SoundPicker value={c.notifySound} onChange={(v) => patch({ notifySound: v })} allowDefault label="Their message sound" testId="char-sound" />
         <VibePicker value={c.notifyVibe} onChange={(v) => patch({ notifyVibe: v })} allowDefault label="Their vibration" />

@@ -14,7 +14,7 @@ function take(text, name) {
 
 export function extractTextingTags(raw) {
   let text = String(raw ?? '')
-  let react, song, location, gif, later, seen, unsend, voice, call
+  let react, song, location, gif, later, seen, unsend, voice, call, effect, hidden, viewOnce, hesitate, status, countdown, finger
   ;[text, react] = take(text, 'REACT')
   ;[text, song] = take(text, 'SONG')
   ;[text, location] = take(text, 'LOCATION')
@@ -24,7 +24,25 @@ export function extractTextingTags(raw) {
   ;[text, unsend] = take(text, 'UNSEND')
   ;[text, voice] = take(text, '(?:VOICE|VOICE_NOTE)')
   ;[text, call] = take(text, '(?:CALL|PHONE_CALL)')
+  ;[text, effect] = take(text, '(?:EFFECT|SCREEN_EFFECT)')
+  ;[text, hidden] = take(text, '(?:HIDDEN|INVISIBLE[ _]INK|INK)')
+  ;[text, viewOnce] = take(text, 'VIEW[ _-]?ONCE')
+  ;[text, hesitate] = take(text, 'HESITATE')
+  ;[text, status] = take(text, 'STATUS')
+  ;[text, countdown] = take(text, 'COUNTDOWN')
+  ;[text, finger] = take(text, '(?:FINGER|FINGER_DOWN)')
   const out = { text }
+  if (effect) out.effect = typeof effect === 'string' ? effect : 'confetti'
+  if (hidden) out.hidden = true
+  if (viewOnce) out.viewOnce = true
+  if (hesitate) out.hesitate = true
+  if (finger) out.finger = true
+  if (typeof status === 'string') out.status = status.replace(/^["']|["']$/g, '').trim().slice(0, 40)
+  if (typeof countdown === 'string') {
+    const [title, when] = countdown.split('|').map((x) => x.trim())
+    const at = parseDay(when)
+    if (title && at) out.countdown = { title: title.slice(0, 50), at }
+  }
   if (voice) out.voice = true
   if (call) out.call = true
   if (typeof react === 'string') {
@@ -87,6 +105,55 @@ export function parseWhen(input, now = new Date()) {
   if (!dayShift && d.getTime() < now.getTime() - 60_000) dayShift = 1
   d.setDate(d.getDate() + dayShift)
   return d.getTime()
+}
+
+// A day for a countdown: "2026-12-24", "Dec 24", "24 December", "next Friday",
+// "in 5 days", "tomorrow". Returns local midnight of that day, or null.
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
+const WEEKDAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat']
+export function parseDay(input, now = new Date()) {
+  const s = String(input ?? '').toLowerCase().trim()
+  if (!s) return null
+  const day = (d) => {
+    const x = new Date(d)
+    x.setHours(0, 0, 0, 0)
+    return x.getTime()
+  }
+  const today = day(now)
+  const plus = (n) => {
+    const d = new Date(today)
+    d.setDate(d.getDate() + n)
+    return day(d)
+  }
+  let m = s.match(/(\d{4})-(\d{1,2})-(\d{1,2})/)
+  if (m) return day(new Date(+m[1], +m[2] - 1, +m[3]))
+  if (/\btoday\b|\btonight\b/.test(s)) return today
+  if (/\btomorrow\b/.test(s)) return plus(1)
+  m = s.match(/in\s+(\d+)\s*(day|week|month)s?/)
+  if (m) return m[2] === 'day' ? plus(+m[1]) : m[2] === 'week' ? plus(+m[1] * 7) : day(new Date(now.getFullYear(), now.getMonth() + +m[1], now.getDate()))
+  const mi = MONTHS.findIndex((x) => new RegExp(`\\b${x}`).test(s))
+  if (mi >= 0) {
+    const dm = s.match(/\b(\d{1,2})(?:st|nd|rd|th)?\b/)
+    if (!dm) return null
+    const yy = s.match(/\b(20\d{2})\b/)
+    let d = new Date(yy ? +yy[1] : now.getFullYear(), mi, +dm[1])
+    if (!yy && day(d) < today) d = new Date(now.getFullYear() + 1, mi, +dm[1])
+    return day(d)
+  }
+  const wi = WEEKDAYS.findIndex((x) => new RegExp(`\\b${x}`).test(s))
+  if (wi >= 0) {
+    let n = (wi - now.getDay() + 7) % 7
+    if (n === 0 || /\bnext\b/.test(s)) n = n === 0 ? 7 : n
+    return plus(n)
+  }
+  m = s.match(/^(\d{1,2})[/.](\d{1,2})(?:[/.](\d{2,4}))?$/)
+  if (m) {
+    const y = m[3] ? (+m[3] < 100 ? 2000 + +m[3] : +m[3]) : now.getFullYear()
+    const us = /^en-us/i.test(navigator.language ?? '')
+    const [mm, dd] = us ? [+m[1], +m[2]] : [+m[2], +m[1]]
+    return day(new Date(y, mm - 1, dd))
+  }
+  return null
 }
 
 // Long replies become two to four texts, split where a person would hit send.
@@ -167,7 +234,7 @@ export function makeTypo(text, seed = Date.now()) {
 }
 
 // ---------- instructions for the model ----------
-export function textingInstructions({ userName, bursts = true, gifs = true, voiceNotes = 'sometimes', calls = true }) {
+export function textingInstructions({ userName, bursts = true, gifs = true, voiceNotes = 'sometimes', calls = true, effects = true, status = true }) {
   return [
     `Texting extras (all optional, use them like a real person would, not every message):`,
     bursts ? `- You may send a few short texts in a row instead of one long one: separate them with a blank line.` : '',
@@ -178,6 +245,12 @@ export function textingInstructions({ userName, bursts = true, gifs = true, voic
     `- Promise to text later and mean it: [[LATER: time like 8pm or "in 2 hours" | what you will text about]]. You will be reminded when it is time.`,
     `- If ${userName} genuinely hurt or angered you, you may leave them on read: reply with only [[SEEN: minutes]] and no text, or answer with one cold word.`,
     `- Rarely, at a dramatic moment, send something and regret it: add [[UNSEND]] and it disappears a few seconds after they see it.`,
+    effects ? `- For a real celebration or a big feeling (news, love, a birthday, New Year), add [[EFFECT: confetti, hearts, fireworks, balloons, sparkles or snow]] and it plays across ${userName}'s screen. Rarely.` : '',
+    `- For a spoiler, a confession or a surprise, add [[HIDDEN]]: the text (and any photo) sits under a shimmer until ${userName} taps it.`,
+    `- A photo you only want seen once (a teasing reveal): add [[VIEW ONCE]] next to the photo tag. It disappears after one look.`,
+    `- When you're unsure how to say something (nervous, guilty, holding back), add [[HESITATE]]: ${userName} sees you typing, stopping and starting again. Then send the shorter, safer version.`,
+    status ? `- The short status under your name: when what you're doing changes, set it with [[STATUS: a few words, maybe an emoji]] like "at the gym 🏋️", "do not disturb" or "in Lisbon ✈️". Under 30 characters.` : '',
+    `- When you and ${userName} fix a date for something to look forward to (a trip, a concert, seeing each other), add [[COUNTDOWN: what | the date, like Dec 24 or next Friday]] and a countdown appears in the chat.`,
     voiceNotes !== 'off'
       ? `- ${voiceNotes === 'often' ? 'Often' : 'Now and then'}, send a voice note instead of typing (telling a story, big feelings, laughing too hard to type, hands busy): start with [[VOICE]] and write exactly the words you say out loud, no *actions*.`
       : '',

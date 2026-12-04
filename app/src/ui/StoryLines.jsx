@@ -84,13 +84,31 @@ export function StoryLine({ m }) {
         {messageText(m)}
       </p>
     )
+  if (m.timeSkip)
+    return (
+      <div className="skip-card" data-testid="time-skip-card" data-mid={m.id}>
+        <span className="skip-icon" aria-hidden="true">
+          ⏩
+        </span>
+        <span className="skip-copy">
+          <b>{m.timeSkip.label}</b>
+          {m.timeSkip.summary && <small>{m.timeSkip.summary}</small>}
+        </span>
+      </div>
+    )
+  if (m.twistLine)
+    return (
+      <div className={`twist-line twist-${m.twist ?? 'spicy'}`} data-testid="twist-line" data-mid={m.id}>
+        <span>{messageText(m)}</span>
+      </div>
+    )
   if (m.scenarioCard)
     return (
       <div className="scenario-line" data-testid="scenario-line" data-mid={m.id}>
         {messageText(m)}
       </div>
     )
-  const cls = m.dateStart || m.dateEnd || m.datePlan ? 'system-line date-line' : m.gameLine ? 'system-line game-line' : 'system-line'
+  const cls = m.dateStart || m.dateEnd || m.datePlan ? 'system-line date-line' : m.gameLine ? 'system-line game-line' : m.countdownLine ? 'system-line countdown-line' : 'system-line'
   return (
     <div className={cls} data-testid="system-line" data-mid={m.id}>
       {messageText(m)}

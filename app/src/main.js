@@ -2908,6 +2908,10 @@ function buildHistoryMessages(e) {
       n.image &&
         !seeable.has(n.id) &&
         (o = `[sent a photo${n.imageCaption ? `: ${n.imageCaption}` : ``}]${o && o !== `Sent a photo.` ? ` ${o}` : ``}`);
+      n.viewOnce && n.image && seeable.has(n.id) && (o = `[sends you a view-once photo: one look and it's gone]${o && o !== `Sent a photo.` ? ` ${o}` : ``}`);
+      n.viewOnce && !n.image && (o = `[sent you a view-once photo, now gone${n.imageCaption ? `: ${n.imageCaption}` : ``}]${o && o !== `Sent a photo.` ? ` ${o}` : ``}`);
+      n.hidden && (o = `[sent under invisible ink, revealed with a tap] ${o}`);
+      n.effect && (o = `${o} [sent with a ${n.effect} screen effect]`);
       t.push({
         role: `user`,
         content: `${e.userName}: ${o}`,
@@ -2921,7 +2925,7 @@ function buildHistoryMessages(e) {
     else if (n.characterId === e.character.id)
       t.push({
         role: `assistant`,
-        content: `${n.versions[n.versionIndex]?.voice ? `[voice note] ` : ``}${r}${n.versions[n.versionIndex]?.photo ? `\n[you sent a photo: ${n.versions[n.versionIndex].photo.brief}]` : ``}${attachmentNote(n, `you`)}${n.unsent ? `\n[you unsent this a few seconds after sending it, but ${e.userName} may have seen it]` : ``}`.trim(),
+        content: `${n.versions[n.versionIndex]?.voice ? `[voice note] ` : ``}${n.versions[n.versionIndex]?.hidden ? `[under invisible ink] ` : ``}${r}${n.versions[n.versionIndex]?.photo ? `\n[you sent a ${n.versions[n.versionIndex].photo.viewOnce ? `view-once ` : ``}photo: ${n.versions[n.versionIndex].photo.brief}]` : ``}${n.versions[n.versionIndex]?.effect ? ` [with a ${n.versions[n.versionIndex].effect} screen effect]` : ``}${attachmentNote(n, `you`)}${n.unsent ? `\n[you unsent this a few seconds after sending it, but ${e.userName} may have seen it]` : ``}`.trim(),
       });
     else {
       let i =

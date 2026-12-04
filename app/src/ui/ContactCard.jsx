@@ -1,12 +1,15 @@
 // A character's contact card: cover, photo with the relationship ring, phone
 // number, birthday, socials, the relationship meter and label, how they have
 // changed (with roll back), and everything they've shared with you.
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useApp } from '../store.js'
 import { Avatar, IconBack, ViewableImage, isRealPerson } from '../main.js'
 import { LABELS, bondLevel, bondUnlocks, DEFAULT_BOND } from '../life.js'
 import { Confirm } from './Floating.jsx'
 import { LookSection } from './MediaWindows.jsx'
+import { timeIn, zoneOf } from '../schedule.js'
+import { cachedWeather, usesFahrenheit, weatherAt } from '../weather.js'
+import { WrappedWindow } from './Wrapped.jsx'
 
 // Three thin arcs around a photo: closeness, trust and tension.
 export function BondRing({ bond, size = 48, children, onClick, testId, hidden }) {
@@ -66,6 +69,18 @@ export function ContactCard({ id }) {
   const bond = conv ? app.bondOf(conv.id, c.id) : DEFAULT_BOND
   const [confirm, setConfirm] = useState(null)
   const [growing, setGrowing] = useState(false)
+  const [wrapped, setWrapped] = useState(false)
+  const [, setWeatherIn] = useState(0)
+  useEffect(() => {
+    if (!app.settings.weather || c?.place?.lat == null) return
+    let alive = true
+    weatherAt(c.place, usesFahrenheit(app.settings))
+      .then(() => alive && setWeatherIn((n) => n + 1))
+      .catch(() => null)
+    return () => {
+      alive = false
+    }
+  }, [c?.place?.lat, c?.place?.lon, app.settings.weather, app.settings.tempUnit])
   const shared = useMemo(() => {
     if (!c) return { photos: [], songs: [], places: [] }
     const mine = app.messages.filter((m) => m.characterId === c.id)
@@ -113,6 +128,11 @@ export function ContactCard({ id }) {
             {c.label && <span className="cc-label">{LABELS.find(([k]) => k === c.label)?.[1]}</span>}
             <span>{bondLevel(bond)}</span>
           </p>
+          {c.status?.text && Date.now() - (c.status.at ?? 0) < 8 * 3600_000 && (
+            <p className="cc-status" data-testid="cc-status">
+              💭 {c.status.text}
+            </p>
+          )}
           {c.description && <p className="cc-desc">{c.description}</p>}
         </div>
         <div className="cc-actions">
@@ -134,13 +154,30 @@ export function ContactCard({ id }) {
               <span>🎬</span>Scenario
             </button>
           )}
+          <button type="button" onClick={() => setWrapped(true)} data-testid="cc-wrapped">
+            <span>🎁</span>Wrapped
+          </button>
         </div>
+        {wrapped && <WrappedWindow characterId={c.id} onClose={() => setWrapped(false)} />}
 
         <section className="cc-section cc-info">
           <div>
             <small>Mobile</small>
             <b>{c.phone || fakeNumber(c.id)}</b>
           </div>
+          {(c.place?.label || zoneOf(c)) && (
+            <div data-testid="cc-local">
+              <small>{c.place?.label ? 'Lives in' : 'Local time'}</small>
+              <b>
+                {c.place?.label ? `${c.place.label} · ` : ''}
+                {zoneOf(c) ? timeIn(zoneOf(c)) : ''}
+                {(() => {
+                  const w = app.settings.weather && c.place ? cachedWeather(c.place, usesFahrenheit(app.settings)) : null
+                  return w ? ` · ${w.emoji} ${w.temp}${w.unit}` : ''
+                })()}
+              </b>
+            </div>
+          )}
           {c.birthday && (
             <div>
               <small>Birthday</small>

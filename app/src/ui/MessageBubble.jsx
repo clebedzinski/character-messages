@@ -10,6 +10,8 @@ import { SensoryNote } from './SensoryNote.jsx'
 import { EmojiPicker } from './EmojiPicker.jsx'
 import { GAMES } from '../games/engine.js'
 import { SongCard, LocationCard, GifView, Sticker, GiftCard } from './Cards.jsx'
+import { EFFECTS, playEffect, jumboCount, jumboMotion } from '../effects.js'
+import { useBackHandler } from '../backstack.js'
 
 // "Replied to their story": a small thumbnail of the story above your text.
 function StoryReplyThumb({ reply, mine }) {
@@ -95,8 +97,22 @@ export function MessageBubble({ message, mine, speaker, showSpeaker, highlight, 
   const gif = message.gif ?? version?.gif
   // A voice note shows a player instead of the words (they are a tap away).
   const voice = mine ? (message.voiceNote ? { status: 'ready', ...message.voiceNote } : null) : version?.voice && version.voice.status !== 'failed' ? version.voice : null
+  // A text of only one to three emoji shows big, without a bubble.
+  const jumbo = !voice && !message.image && !message.forward && !message.replyTo && !version?.photo && !gif && !message.sticker && !message.gift ? jumboCount(text) : 0
   // Stickers, GIFs and gifts stand on their own, without a bubble behind them.
-  const bare = !text && !message.image && !message.forward && !message.replyTo && !version?.photo && (message.sticker || gif || message.gift)
+  const bare = jumbo > 0 || (!text && !message.image && !message.forward && !message.replyTo && !version?.photo && (message.sticker || gif || message.gift))
+  const effect = message.effect ?? version?.effect
+  const fresh = Date.now() - message.createdAt < 5000
+  // Invisible ink: a shimmer until tapped, back again after a while.
+  const [revealed, setRevealed] = useState(false)
+  const inked = !!(message.hidden || version?.hidden) && !revealed && !message.unsent
+  useEffect(() => {
+    if (!revealed) return
+    const t = window.setTimeout(() => setRevealed(false), 20000)
+    return () => window.clearTimeout(t)
+  }, [revealed])
+  const [heart, setHeart] = useState(0)
+  const lastTap = useRef({ at: 0, x: 0, y: 0 })
 
   const [drag, setDrag] = useState(0)
   const [anim, setAnim] = useState('')
@@ -106,6 +122,12 @@ export function MessageBubble({ message, mine, speaker, showSpeaker, highlight, 
   const [dialog, setDialog] = useState(null)
   const wrapRef = useRef(null)
   const g = useRef({ id: null, x: 0, y: 0, dx: 0, dy: 0, timer: 0, long: false, swiping: false })
+  // ↑ in an empty message box (or a keyboard shortcut) edits your last text.
+  useEffect(() => {
+    const on = (e) => e.detail?.id === message.id && setDialog({ kind: 'edit' })
+    window.addEventListener('edit-message', on)
+    return () => window.removeEventListener('edit-message', on)
+  }, [message.id])
 
   function openMenu(x, y) {
     if (settings.vibrate !== false) buzz('menu')
@@ -142,6 +164,7 @@ export function MessageBubble({ message, mine, speaker, showSpeaker, highlight, 
     s.dy = 0
     s.long = false
     s.swiping = false
+    s.at = Date.now()
     window.clearTimeout(s.timer)
     s.timer = window.setTimeout(() => {
       s.long = true
@@ -167,6 +190,18 @@ export function MessageBubble({ message, mine, speaker, showSpeaker, highlight, 
     s.id = null
     if (s.swiping && Math.abs(s.dx) > 64) finishSwipe(s.dx)
     else setDrag(0)
+    // Double-tap their bubble to ❤️ it.
+    const tap = !s.swiping && !s.long && Math.hypot(s.dx, s.dy) < 10 && Date.now() - (s.at ?? 0) < 320
+    if (tap && !mine && settings.doubleTapHeart !== false && !e.target.closest?.('button, a, img, input, textarea, .ink-cover, .voice-note')) {
+      const t = lastTap.current
+      if (Date.now() - t.at < 340 && Math.hypot(e.clientX - t.x, e.clientY - t.y) < 30) {
+        lastTap.current = { at: 0, x: 0, y: 0 }
+        if (message.reaction !== '❤️') app.setReaction(message.id, '❤️')
+        buzz('tap')
+        setHeart(Date.now())
+        window.setTimeout(() => setHeart(0), 800)
+      } else lastTap.current = { at: Date.now(), x: e.clientX, y: e.clientY }
+    }
     s.swiping = false
   }
 
@@ -232,7 +267,7 @@ export function MessageBubble({ message, mine, speaker, showSpeaker, highlight, 
         </div>
       ) : (
       <div
-        className={`bubble ${mine ? 'out' : 'in'} ${message.pinned ? 'is-pinned' : ''} ${bare ? 'bare' : ''}`}
+        className={`bubble ${mine ? 'out' : 'in'} ${message.pinned ? 'is-pinned' : ''} ${bare ? 'bare' : ''} ${jumbo ? 'jumbo' : ''} ${inked ? 'inked' : ''}`}
         data-testid={mine ? 'bubble-out' : 'bubble-in'}
         style={{ transform, transition, opacity }}
         onPointerDown={onPointerDown}
@@ -272,7 +307,13 @@ export function MessageBubble({ message, mine, speaker, showSpeaker, highlight, 
             </div>
           </div>
         )}
-        {message.image && <ViewableImage className="shot" src={message.image} name="photo" alt="" />}
+        {message.viewOnce ? (
+          <div className={`view-once ${message.viewOnceOpened ? 'opened' : ''}`} data-testid="view-once-mine">
+            <span className="vo-badge">1</span> {message.viewOnceOpened ? 'Opened' : 'Photo'}
+          </div>
+        ) : (
+          message.image && <ViewableImage className="shot" src={message.image} name="photo" alt="" />
+        )}
         {version?.photo && <PhotoAttachment photo={version.photo} message={message} vi={message.versionIndex} speaker={speaker} />}
         {message.gift && <GiftCard gift={message.gift} from={mine ? 'You' : speaker ?? 'They'} />}
         {message.sticker && <Sticker value={message.sticker} />}
@@ -286,7 +327,12 @@ export function MessageBubble({ message, mine, speaker, showSpeaker, highlight, 
             onNeed={() => app.renderVoiceNote(message.id, message.versionIndex)}
           />
         )}
-        {text && !voice && <RichText text={text} highlight={highlight} />}
+        {text && !voice && !jumbo && <RichText text={text} highlight={highlight} />}
+        {jumbo > 0 && (
+          <p className={`jumbo-emoji n${jumbo} ${fresh && settings.animations !== false ? `move-${jumboMotion(text)}` : ''}`} data-testid="jumbo-emoji">
+            {text.trim()}
+          </p>
+        )}
         {version?.song && <SongCard song={version.song} mine={mine} />}
         {version?.location && <LocationCard location={version.location} />}
         <div className="meta">
@@ -308,12 +354,49 @@ export function MessageBubble({ message, mine, speaker, showSpeaker, highlight, 
             <span>
               {message.pinned && <span title="Pinned"> 📌</span>}
               {message.starred && <span title="Starred"> ⭐</span>}
+              {effect && EFFECTS[effect] && (
+                <button
+                  type="button"
+                  className="fx-replay"
+                  title={`Replay ${EFFECTS[effect].label.toLowerCase()}`}
+                  aria-label={`Replay ${EFFECTS[effect].label.toLowerCase()}`}
+                  data-testid="fx-replay"
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    playEffect(effect)
+                  }}
+                >
+                  {EFFECTS[effect].icon}
+                </button>
+              )}
               {(version?.edited || version?.redirected) && <span title="Edited"> ✍️</span>}
               {message.versions.length > 1 && <span> 🔁 {message.versions.length}</span>}
             </span>
             {version?.attempt > 1 && <span className="attempt">{version.attempt} attempts</span>}
           </span>
         </div>
+        {inked && (
+          <button
+            type="button"
+            className="ink-cover"
+            aria-label="Hidden message, tap to reveal"
+            data-testid="ink-cover"
+            onClick={(e) => {
+              e.stopPropagation()
+              if (g.current.long) return
+              buzz('tap')
+              setRevealed(true)
+            }}
+          >
+            <span>Tap to reveal</span>
+          </button>
+        )}
+        {heart > 0 && (
+          <span className="heart-pop" aria-hidden="true" data-testid="heart-pop">
+            ❤️
+          </span>
+        )}
         {message.reaction && (
           <button type="button" className="reaction" onClick={() => app.setReaction(message.id, message.reaction)}>
             {message.reaction}
@@ -640,6 +723,42 @@ function EditDialog({ message, text, onClose }) {
 function PhotoAttachment({ photo, message, vi, speaker }) {
   const app = useApp()
   const [asking, setAsking] = useState(false)
+  const [viewing, setViewing] = useState(false)
+  if (photo.viewOnce && photo.status === 'sent') {
+    const src = app.images.find((i) => i.id === photo.imageId)?.src
+    if (message.viewedOnce || !src)
+      return (
+        <div className="view-once opened" data-testid="view-once-opened">
+          <span className="vo-badge">1</span> Opened
+        </div>
+      )
+    return (
+      <>
+        <button
+          type="button"
+          className="view-once"
+          data-testid="view-once"
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation()
+            setViewing(true)
+          }}
+        >
+          <span className="vo-badge">1</span> Photo · tap to view once
+        </button>
+        {viewing && (
+          <ViewOnceViewer
+            src={src}
+            from={speaker}
+            onClose={() => {
+              setViewing(false)
+              app.openedViewOnce(message.id)
+            }}
+          />
+        )}
+      </>
+    )
+  }
   if (photo.status === 'sent') {
     const src = app.images.find((i) => i.id === photo.imageId)?.src
     if (src)
@@ -675,6 +794,25 @@ function PhotoAttachment({ photo, message, vi, speaker }) {
   return (
     <div className="photo-dev" data-testid="photo-developing">
       <span>📷</span> {photo.kind === 'selfie' ? 'Taking a selfie…' : 'Taking a photo…'}
+    </div>
+  )
+}
+
+// A view-once photo, full screen. Closing it is the only look you get.
+function ViewOnceViewer({ src, from, onClose }) {
+  useBackHandler(true, onClose)
+  return (
+    <div className="view-once-viewer" role="dialog" aria-label="View-once photo" data-testid="view-once-viewer" onContextMenu={(e) => e.preventDefault()}>
+      <div className="vov-top">
+        <span>
+          <span className="vo-badge">1</span> {from ? `${from.split(' ')[0]} · ` : ''}View once
+        </span>
+        <button type="button" className="btn" onClick={onClose} data-testid="view-once-close">
+          Done
+        </button>
+      </div>
+      <img src={src} alt="" draggable={false} />
+      <p className="vov-hint">This photo disappears when you close it.</p>
     </div>
   )
 }

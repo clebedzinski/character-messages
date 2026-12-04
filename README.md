@@ -24,7 +24,7 @@ Live app: https://clebedzinski.github.io/character-messages/
   - `src/achievements.js`: milestones worked out from saved chats
   - `src/life.js`: characters' lives and the story around them (relationship meter and labels, characters who change, personas in prompts, scene cards, narrator, "Previously on…", chapters, scenarios, dates, story map, games in a chat)
   - `src/social.js`: 24-hour stories and the social feed
-  - `src/chatgames.js`: rules and computer players for truth or dare, 20 questions, trivia, tic-tac-toe and chess
+  - `src/chatgames.js`: rules and computer players for truth or dare, 20 questions, trivia, tic-tac-toe, chess, "how well do you know me", never have I ever, and two truths and a lie
   - `src/media.js`: voice notes, phone and video calls, voicemail, "same photo, but…", locked looks, the gallery's favourites and albums
   - `src/voicenotes.js`, `src/calls.js`: recording and waveforms; phone and video call turns
   - `src/ambience.js`: ambient sound for scenes and "hear it for real"
@@ -36,6 +36,11 @@ Live app: https://clebedzinski.github.io/character-messages/
   - `src/local.js`: private mode, an AI model that runs on the device with WebLLM (WebGPU); the library loads only when it's used
   - `src/sync.js`: Google Drive sync (a hidden app folder in your own Drive; newest change wins, deletions travel)
   - `src/gen.js`, `src/ui/ImageInfo.jsx`: what went into each AI picture (exact prompt, reference pictures, service, size, seed, and the AI call that wrote the prompt); hold a picture a little longer than a long-press to see it
+  - `src/effects.js`, `src/ui/Effects.jsx`: screen effects (confetti, hearts, fireworks, balloons, sparkles, snow) and big animated emoji
+  - `src/world.js`: the real world around the story (late nights, time zones, seasons and holidays, real weather, countdowns) plus time skips and plot twists
+  - `src/seasons.js`, `src/weather.js`: holiday dates by country and the seasons; real weather from Open-Meteo (no key), cached
+  - `src/wrapped.js`, `src/ui/Wrapped.jsx`: your year with one character or with everyone, as tap-through cards
+  - `src/ui/Keys.jsx`, `src/ui/Storage.jsx`: keyboard and home-screen shortcuts; Settings → Storage (what takes up room, safe clean-ups, keep data safe)
   - `src/ui/`: screens and windows
 - `site/` is the built app that GitHub Pages publishes. Don't edit it by hand.
 

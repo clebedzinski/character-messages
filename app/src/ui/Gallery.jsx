@@ -10,7 +10,7 @@ import { Floating, PromptDialog, Confirm } from './Floating.jsx'
 import { DifferentShot } from './MediaWindows.jsx'
 
 const KIND_LABEL = { photo: 'Photo', story: 'Story', post: 'Post', scene: 'Scene', chapter: 'Chapter cover', comic: 'Comic', wallpaper: 'Wallpaper' }
-const sentByThem = (i) => i.from && i.from !== 'user' && i.src
+const sentByThem = (i) => i.from && i.from !== 'user' && i.src && !i.viewOnce
 const storybook = (i) => !i.from && i.src && i.kind !== 'wallpaper' && i.kind !== 'comic-panel'
 
 function monthOf(t) {

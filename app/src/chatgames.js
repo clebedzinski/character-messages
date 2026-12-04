@@ -9,6 +9,9 @@ export const CHAT_GAMES = [
   { id: 'trivia', icon: '🧠', title: 'Trivia', blurb: 'Five questions. You against them, scores kept.' },
   { id: 'ttt', icon: '⭕', title: 'Tic-tac-toe', blurb: "Quick rounds. They'll talk trash." },
   { id: 'chess', icon: '♟️', title: 'Chess', blurb: 'A full game, with commentary on your moves.' },
+  { id: 'quiz', icon: '💯', title: 'How well do you know me', blurb: 'Five questions from what you\'ve told each other. Scores are kept.' },
+  { id: 'never', icon: '🙋', title: 'Never have I ever', blurb: 'Five fingers each. Confess, or stay innocent.' },
+  { id: 'truths', icon: '🤥', title: 'Two truths and a lie', blurb: 'Spot their lie, then try to fool them with yours.' },
 ]
 export const gameTitle = (kind) => CHAT_GAMES.find((g) => g.id === kind)?.title ?? 'a game'
 
@@ -152,10 +155,56 @@ export function parseTrivia(out) {
     .map((q) => ({ q: String(q.q), options: q.options.slice(0, 4).map(String), answer: q.answer }))
 }
 
+// ---------- how well do you know me ----------
+export function quizPrompt({ aboutThem, name, user, description, notes, chat, invent, platonic }) {
+  return `Write 5 multiple-choice questions for a "how well do you know me" quiz. ${aboutThem ? `The questions are about ${name}; ${user} answers them.` : `The questions are about ${user}; ${name} answers them.`}
+Use facts from the notes and the chat below${aboutThem ? `, and ${name}'s description` : ''}. ${invent ? `If there aren't enough facts, use details that fit ${name} and would come up between close friends.` : 'Only use facts that are actually stated; if there are fewer than five, write fewer questions (at least two).'}${platonic ? ' Nothing sexual.' : ''}
+Each question has 4 short options with exactly one correct, and the wrong ones are believable. Mix the position of the right answer.
+Return JSON only: {"questions":[{"q":"question","options":["A","B","C","D"],"answer":0}]}
+
+${aboutThem && description ? `${name}: ${description}\n` : ''}Notes about ${aboutThem ? name : user}:
+${notes.length ? notes.map((n) => `- ${n}`).join('\n') : '(none yet)'}
+
+Recent chat:
+${chat || '(nothing yet)'}`
+}
+
+// ---------- two truths and a lie ----------
+export function truthsPrompt({ name, description, notes, invent, platonic, used = [] }) {
+  return `Write a round of "two truths and a lie" for ${name}: three short first-person statements (under 15 words each) about ${name}'s life, two true and one believable lie.${invent ? '' : ' The two truths must come from the notes below; only the lie is made up.'}${platonic ? ' Nothing sexual.' : ''} Mix where the lie goes.
+Return JSON only: {"statements":["…","…","…"],"lie":0} where lie is the index of the false one.
+${used.length ? `\nAlready used in earlier rounds, don't repeat or rephrase these:\n${used.map((u) => `- ${u}`).join('\n')}\n` : ''}
+${description ? `${name}: ${description}\n` : ''}What's known about ${name}:
+${notes.length ? notes.map((n) => `- ${n}`).join('\n') : '(nothing yet)'}`
+}
+export function parseTruths(out) {
+  const j = JSON.parse(out.slice(out.indexOf('{'), out.lastIndexOf('}') + 1))
+  const statements = (j.statements ?? []).map((x) => String(x).trim()).filter(Boolean)
+  if (statements.length !== 3 || !Number.isInteger(j.lie) || j.lie < 0 || j.lie > 2) throw new Error('bad round')
+  return { statements, lie: j.lie }
+}
+
 // ---------- what the character knows about the game ----------
-export function gamePrompt(game, user, name) {
+export function gamePrompt(game, user, name, platonic = false) {
   if (!game || game.status === 'over') return null
   switch (game.kind) {
+    case 'quiz':
+      return game.about === 'you'
+        ? `You're taking ${user}'s "how well do you know me" quiz in the app (question ${Math.min((game.i ?? 0) + 1, game.questions?.length || 5)}, ${game.score ?? 0} right so far). Be playful about how well you know them.`
+        : `${user} is taking your "how well do you know me" quiz in the app (question ${Math.min((game.i ?? 0) + 1, game.questions?.length || 5)}, ${game.score ?? 0} right so far). Tease or cheer them on, in character. Never give away answers.`
+    case 'never':
+      if (!game.fingers) return `${user} just put down their last finger in never have I ever, so you won the game. React to their confession and to winning, in character.`
+      return `You and ${user} are playing never have I ever by text, five fingers each (${user} has ${game.fingers ?? 5} left, you have ${game.theirs ?? 5}). Take turns. On your turn, say one "Never have I ever…" that's fun and a little revealing${platonic ? ', nothing sexual' : ''}. When ${user} says one, answer honestly in character; if you HAVE done it, add [[FINGER]] (you put a finger down) and tell the story in a line. Be curious about their answers.`
+    case 'truths':
+      if (game.turn === 'them' && game.statements?.length === 3 && game.guess != null)
+        return game.guess === game.lie
+          ? `Two truths and a lie: ${user} guessed number ${game.guess + 1} ("${game.statements[game.guess]}") and they're right, that was your lie. React, then tell the real story behind one of your truths in a line or two.`
+          : `Two truths and a lie: ${user} guessed number ${game.guess + 1}, but that one's true! Your lie was number ${game.lie + 1} ("${game.statements[game.lie]}"). Gloat a little, then tell the story behind the truth they doubted.`
+      if (game.turn === 'you' && game.scored)
+        return game.fooled ? `Two truths and a lie: you guessed ${user}'s lie wrong, they fooled you. React in character and ask about the one you got wrong.` : `Two truths and a lie: you spotted ${user}'s lie. React in character and ask about one of their truths.`
+      if (game.turn === 'them' && game.statements?.length === 3)
+        return `You and ${user} are playing two truths and a lie (score: ${user} ${game.you ?? 0}, you ${game.them ?? 0}). Your three statements are: 1) ${game.statements[0]} 2) ${game.statements[1]} 3) ${game.statements[2]}. The lie is number ${game.lie + 1}. Never reveal or hint which one until ${user} guesses.`
+      return `You and ${user} are playing two truths and a lie (score: ${user} ${game.you ?? 0}, you ${game.them ?? 0}). It's ${user}'s turn: when they give three statements, guess which one is the lie, with your reasoning, in character, and commit to one number.`
     case 'truth':
       return `You and ${user} are playing truth or dare by text, taking turns. When ${user} picks truth, ask one juicy but kind question. When they pick dare, give a fun dare they can do from where they are (send a photo of something, a confession, a voice impression, a song…). On your turn, answer truthfully in character or describe doing the dare, then ask "${user}, truth or dare?". Keep dares safe and never pushy.`
     case 'twenty':

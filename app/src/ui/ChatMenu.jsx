@@ -14,6 +14,7 @@ import { TimeSkipWindow, PlotTwistWindow, CountdownWindow } from './WorldWindows
 import { WrappedWindow } from './Wrapped.jsx'
 import { GoalWindow, ListsWindow } from './StoryTools.jsx'
 import { DiaryWindow, MoodWindow } from './Lives.jsx'
+import { BringInWindow, PollWindow, JokesSection, WorldBookWindow } from './Cast.jsx'
 
 function snippet(text, term, size = 120) {
   const t = stripHiddenTags(text).replace(/\s+/g, ' ')
@@ -135,6 +136,11 @@ export function ChatMenu({ conversation, members, messages }) {
             {app.settings.storyChoices !== false && item('🔀', 'What now?', () => app.askChoices(convId), { testId: 'menu-what-now' })}
             {item('🎯', conversation.goal ? `Goal · ${conversation.goal.done ? 'done' : `${conversation.goal.progress}%`}` : 'Story goal', () => setWin('goal'), { testId: 'menu-goal' })}
             {item('📝', 'Shared lists', () => setWin('lists'), { testId: 'menu-lists' })}
+            {conversation.cameo && members.some((m) => m.id === conversation.cameo.id)
+              ? item('👋', 'Send them off', () => app.sendOff(convId), { testId: 'menu-send-off' })
+              : item('🚪', 'Bring someone in', () => setWin('bring-in'), { testId: 'menu-bring-in' })}
+            {item('📊', 'Poll', () => setWin('poll'), { testId: 'menu-poll' })}
+            {item('📚', 'World book', () => setWin('world-book'), { testId: 'menu-world-book' })}
             {single && item('🎁', 'Wrapped', () => setWin('wrapped'), { testId: 'menu-wrapped' })}
             {single && item('📔', 'Their diary', () => setWin('diary'), { testId: 'menu-diary' })}
             {single && item('📅', 'Mood calendar', () => setWin('moods'), { testId: 'menu-moods' })}
@@ -153,6 +159,9 @@ export function ChatMenu({ conversation, members, messages }) {
       {win === 'countdowns' && <CountdownWindow conversation={conversation} onClose={close} />}
       {win === 'goal' && <GoalWindow conversation={conversation} onClose={close} />}
       {win === 'lists' && <ListsWindow conversation={conversation} members={members} onClose={close} />}
+      {win === 'bring-in' && <BringInWindow conversation={conversation} onClose={close} />}
+      {win === 'poll' && <PollWindow conversation={conversation} onClose={close} />}
+      {win === 'world-book' && <WorldBookWindow onClose={close} />}
       {win === 'wrapped' && single && <WrappedWindow characterId={single.id} onClose={close} />}
       {win === 'diary' && single && <DiaryWindow character={single} onClose={close} />}
       {win === 'moods' && single && <MoodWindow character={single} onClose={close} />}
@@ -379,6 +388,7 @@ function PeopleWindow({ conversation, members, onClose }) {
           ))}
           {members.length < 2 && <p className="float-hint">At least one character stays in the chat.</p>}
           <p className="float-hint">🪄 plays out a story event over a few messages that takes the person out of the scene.</p>
+          <JokesSection conversation={conversation} />
         </div>
       )}
       {confirm && (

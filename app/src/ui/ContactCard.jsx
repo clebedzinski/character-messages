@@ -11,6 +11,7 @@ import { timeIn, zoneOf } from '../schedule.js'
 import { cachedWeather, usesFahrenheit, weatherAt } from '../weather.js'
 import { WrappedWindow } from './Wrapped.jsx'
 import { DiaryWindow, MoodWindow, NotesWindow, LivesButtons, TodaySection, SecretsSection, LifeSection } from './Lives.jsx'
+import { CastSection, LinksSection } from './Cast.jsx'
 
 // Three thin arcs around a photo: closeness, trust and tension.
 export function BondRing({ bond, size = 48, children, onClick, testId, hidden }) {
@@ -306,6 +307,8 @@ export function ContactCard({ id }) {
         <TodaySection c={c} first={first} />
         <SecretsSection c={c} first={first} />
         <LifeSection c={c} first={first} />
+        <CastSection c={c} first={first} />
+        <LinksSection c={c} first={first} />
         <StyleSection c={c} first={first} />
 
         <LookSection c={c} first={first} sharedPhotos={shared.photos} />

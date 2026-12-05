@@ -43,6 +43,7 @@ Live app: https://clebedzinski.github.io/character-messages/
   - `src/lives.js`, `src/ui/Lives.jsx`: their lives: a private diary after each day of texting, things that happen to them over the weeks, secrets that unlock as you get closer, what they're listening to, their notes app, today's outfit, and the mood calendar
   - `src/story.js`, `src/ui/StoryTools.jsx`: choice moments, story goals with a progress ring, shared lists, and link, clue and list cards in texts (mystery mode lives with the other chat games in `src/chatgames.js` and `src/life.js`)
   - `src/replyinfo.js`, `src/ui/ReplyInfo.jsx`: what went into each reply (instructions, the conversation and memories it saw, model, timing, the raw answer), kept on this device only for the last 200; hold a text a little longer than a long-press to see it. 👍 / 👎 teach each character style notes
+  - `src/cast.js`, `src/ui/Cast.jsx`: the cast: the people in each character's life (and their news), characters who know each other and the texts between them you can peek at, bringing someone into a chat for a scene, polls, a group's running jokes and colors, and the world book every character shares
   - `src/ui/Keys.jsx`, `src/ui/Storage.jsx`: keyboard and home-screen shortcuts; Settings → Storage (what takes up room, safe clean-ups, keep data safe)
   - `src/ui/`: screens and windows
 - `site/` is the built app that GitHub Pages publishes. Don't edit it by hand.

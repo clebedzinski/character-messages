@@ -20,6 +20,8 @@ import { WallpaperLayer } from './ArtWindows.jsx'
 import { AMBIENCES, sceneOfChat, startAmbience, stopAmbience, setAmbienceVolume } from '../ambience.js'
 import { CountdownPill, CountdownWindow } from './WorldWindows.jsx'
 import { ChoiceCards, GoalPill, GoalWindow } from './StoryTools.jsx'
+import { CameoPill } from './Cast.jsx'
+import { groupColor } from '../cast.js'
 import { timeIn, zoneOf, zoneOffset } from '../schedule.js'
 import { cachedWeather, usesFahrenheit } from '../weather.js'
 
@@ -278,6 +280,7 @@ export function ChatScreen({ id, tab }) {
             <div className="pill-row">
               <CountdownPill conversation={conv} onOpen={() => setCountdowns(true)} />
               <GoalPill conversation={conv} onOpen={() => setGoalOpen(true)} />
+              <CameoPill conversation={conv} />
             </div>
             {sceneKey && !app.call && (
               <div className={`ambience-pill ${ambientFresh ? 'fresh' : ''}`} data-testid="ambience-pill" data-scene={sceneKey}>
@@ -349,6 +352,7 @@ export function ChatScreen({ id, tab }) {
                           mine={m.sender === 'user'}
                           speaker={speaker?.name}
                           showSpeaker={conv.characterIds.length > 1 && m.sender === 'character' && prev?.characterId !== m.characterId}
+                          who={conv.characterIds.length > 1 && m.sender === 'character' && app.settings.groupColors !== false ? groupColor(conv, m.characterId) : null}
                           highlight={highlight}
                           flash={flash === m.id}
                         />

@@ -19,6 +19,7 @@ import { StorageManager } from './Storage.jsx'
 import { SHORTCUTS } from './Keys.jsx'
 import { regionOf } from '../seasons.js'
 import { usesFahrenheit } from '../weather.js'
+import { WorldBookWindow } from './Cast.jsx'
 
 const REGIONS = [
   ['US', 'United States'],
@@ -69,6 +70,7 @@ export function SettingsScreen() {
   const [voiceTest, setVoiceTest] = useState('')
   const [tryGame, setTryGame] = useState(null)
   const [tryResult, setTryResult] = useState('')
+  const [worldBook, setWorldBook] = useState(false)
   const expanded = s.expandedProviders ?? {}
   const [query, setQuery] = useState('')
   const bodyRef = useRef(null)
@@ -425,6 +427,18 @@ export function SettingsScreen() {
             onChange={(v) => set({ outfits: v })}
             testId="toggle-outfits"
           />
+          <Toggle
+            label="People in their lives"
+            hint="Characters keep a steady cast of family, friends and coworkers, mention them by name and pass on their news. Fill it in on a contact card. Real people only get the ones you add."
+            checked={s.castLife !== false}
+            onChange={(v) => set({ castLife: v })}
+            testId="toggle-cast"
+          />
+          <Toggle label="Group chat colors" hint="Each person in a group chat gets their own color." checked={s.groupColors !== false} onChange={(v) => set({ groupColors: v })} testId="toggle-group-colors" />
+          <button type="button" className="btn wide" data-testid="open-world-book" data-keywords="world book lore lorebook places" onClick={() => setWorldBook(true)}>
+            📚 World book{(s.worldBook ?? []).length ? ` (${s.worldBook.length})` : ''}
+          </button>
+          {worldBook && <WorldBookWindow onClose={() => setWorldBook(false)} />}
           <label className="field" data-keywords="grow growth change evolve persona">
             Characters change every
             <select value={s.growthEvery ?? 50} onChange={(e) => set({ growthEvery: Number(e.target.value) })}>

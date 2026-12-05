@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import { useApp } from '../store.js'
 import { Floating } from './Floating.jsx'
-import { CHAT_GAMES, gameTitle, tttResult, loadChess, PIECES } from '../chatgames.js'
+import { CHAT_GAMES, gameTitle, tttResult, loadChess, PIECES, MYSTERY_FLAVORS } from '../chatgames.js'
 
 export function GamesWindow({ conversation, members, onClose }) {
   const app = useApp()
@@ -40,7 +40,7 @@ export function GamesWindow({ conversation, members, onClose }) {
             <button
               key={g.id}
               type="button"
-              onClick={() => (g.id === 'twenty' || g.id === 'trivia' || g.id === 'quiz' ? setKind(g.id) : start(g.id))}
+              onClick={() => (g.id === 'twenty' || g.id === 'trivia' || g.id === 'quiz' || g.id === 'mystery' ? setKind(g.id) : start(g.id))}
               data-testid={`game-${g.id}`}
             >
               <span className="game-icon">{g.icon}</span>
@@ -67,6 +67,18 @@ export function GamesWindow({ conversation, members, onClose }) {
               <small>{first} asks the questions.</small>
             </span>
           </button>
+        </div>
+      ) : kind === 'mystery' ? (
+        <div className="game-pick">
+          {MYSTERY_FLAVORS.map((f) => (
+            <button key={f.id} type="button" onClick={() => start('mystery', { flavor: f.id })} data-testid={`mystery-${f.id}`}>
+              <span className="game-icon">{f.icon}</span>
+              <span className="persona-copy">
+                <b>{f.label}</b>
+                <small>{f.what[0].toUpperCase() + f.what.slice(1)}.</small>
+              </span>
+            </button>
+          ))}
         </div>
       ) : kind === 'quiz' ? (
         <div className="game-pick">
@@ -422,6 +434,78 @@ function Truths({ conv, game, first }) {
   )
 }
 
+function Mystery({ conv, game, first }) {
+  const app = useApp()
+  const [guess, setGuess] = useState('')
+  const [open, setOpen] = useState(false)
+  if (game.status === 'loading') return <p className="hint game-status">{first} is dreaming up a mystery…</p>
+  if (game.status === 'failed')
+    return (
+      <p className="hint game-status" data-testid="mystery-failed">
+        Couldn't make a mystery.{' '}
+        <button type="button" className="link" onClick={() => app.loadMystery(conv.id)}>
+          Try again
+        </button>
+      </p>
+    )
+  const last = game.guesses?.at(-1)
+  return (
+    <div className="mystery" data-testid="mystery">
+      <button type="button" className="mystery-title" onClick={() => setOpen(!open)} aria-expanded={open} data-testid="mystery-title">
+        <b>{game.title}</b> <span className="chev">{open ? '▾' : '▸'}</span>
+      </button>
+      {open && (
+        <div className="mystery-case">
+          <p>{game.setup}</p>
+          {game.suspects?.length > 0 && (
+            <ul className="mystery-suspects">
+              {game.suspects.map((x) => (
+                <li key={x}>{x}</li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+      <div className="clue-board" data-testid="clue-board">
+        <small>
+          Clue board · {game.clues?.length ?? 0} found{game.plan?.length ? ` of about ${game.plan.length}` : ''}
+        </small>
+        {(game.clues ?? []).length ? (
+          <ol>
+            {game.clues.map((c, i) => (
+              <li key={i} data-testid="clue">
+                {c.text}
+              </li>
+            ))}
+          </ol>
+        ) : (
+          <p className="hint">Ask {first} questions. Clues land here as they come up.</p>
+        )}
+      </div>
+      {last && (
+        <p className={`game-status mystery-verdict ${last.verdict}`} data-testid="mystery-verdict">
+          {last.verdict === 'close' ? '🤏 Close!' : last.verdict === 'right' ? '🎉 Solved!' : '❌ Not it.'} <small>{last.why}</small>
+        </p>
+      )}
+      <form
+        className="mystery-guess"
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (!guess.trim() || game.judging) return
+          app.mysteryGuess(conv.id, guess)
+          setGuess('')
+        }}
+      >
+        <input value={guess} onChange={(e) => setGuess(e.target.value)} placeholder="I think it was…" data-testid="mystery-guess" disabled={game.judging} />
+        <button type="submit" className="chip" disabled={!guess.trim() || game.judging} data-testid="mystery-guess-go">
+          {game.judging ? '…' : 'Guess'}
+        </button>
+      </form>
+      <TalkButtons conv={conv} items={[['🔎 A clue, please', 'Can I get a clue? 🔎']]} />
+    </div>
+  )
+}
+
 function TalkButtons({ conv, items }) {
   const app = useApp()
   return (
@@ -458,13 +542,13 @@ export function ChatGamePanel({ conversation }) {
         <button type="button" className="game-name" onClick={() => setSmall(!small)} aria-expanded={!small}>
           {meta?.icon} {meta?.title} <span className="chev">{small ? '▴' : '▾'}</span>
         </button>
-        {!over && ['chess', 'ttt', 'trivia', 'never', 'truths'].includes(game.kind) && (
+        {!over && ['chess', 'ttt', 'trivia', 'never', 'truths', 'mystery'].includes(game.kind) && (
           <button type="button" className="link" onClick={() => app.endChatGame(conversation.id, { resign: true })} data-testid="game-resign">
-            {game.kind === 'chess' ? 'Resign' : game.kind === 'never' || game.kind === 'truths' ? 'End game' : 'Quit'}
+            {game.kind === 'chess' ? 'Resign' : game.kind === 'mystery' ? 'Give up' : game.kind === 'never' || game.kind === 'truths' ? 'End game' : 'Quit'}
           </button>
         )}
         {over && (
-          <button type="button" className="link" onClick={() => app.endChatGame(conversation.id).then(() => app.startChatGame(conversation.id, game.kind, game.characterId, { thinker: game.thinker, topic: game.topic, about: game.about }))}>
+          <button type="button" className="link" onClick={() => app.endChatGame(conversation.id).then(() => app.startChatGame(conversation.id, game.kind, game.characterId, { thinker: game.thinker, topic: game.topic, about: game.about, flavor: game.flavor }))}>
             Play again
           </button>
         )}
@@ -486,6 +570,12 @@ export function ChatGamePanel({ conversation }) {
           {game.kind === 'quiz' && !over && <Quiz conv={conversation} game={game} first={first} />}
           {game.kind === 'never' && !over && <Never conv={conversation} game={game} first={first} />}
           {game.kind === 'truths' && !over && <Truths conv={conversation} game={game} first={first} />}
+          {game.kind === 'mystery' && !over && <Mystery conv={conversation} game={game} first={first} />}
+          {game.kind === 'mystery' && over && game.solution && (
+            <p className="hint" data-testid="mystery-answer">
+              <b>The answer:</b> {game.solution}
+            </p>
+          )}
           {game.kind === 'truth' && !over && (
             <TalkButtons
               conv={conversation}

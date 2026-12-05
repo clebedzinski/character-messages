@@ -12,6 +12,7 @@ export const CHAT_GAMES = [
   { id: 'quiz', icon: '💯', title: 'How well do you know me', blurb: 'Five questions from what you\'ve told each other. Scores are kept.' },
   { id: 'never', icon: '🙋', title: 'Never have I ever', blurb: 'Five fingers each. Confess, or stay innocent.' },
   { id: 'truths', icon: '🤥', title: 'Two truths and a lie', blurb: 'Spot their lie, then try to fool them with yours.' },
+  { id: 'mystery', icon: '🔎', title: 'Mystery', blurb: 'They set you a mystery and drop clues as you talk. Solve it.' },
 ]
 export const gameTitle = (kind) => CHAT_GAMES.find((g) => g.id === kind)?.title ?? 'a game'
 
@@ -184,8 +185,40 @@ export function parseTruths(out) {
   return { statements, lie: j.lie }
 }
 
+// ---------- mystery ----------
+export const MYSTERY_FLAVORS = [
+  { id: 'cozy', icon: '🫖', label: 'Cozy', what: 'a cozy, low-stakes puzzle: something missing, a strange note, a prank, a secret admirer' },
+  { id: 'classic', icon: '🕵️', label: 'Whodunit', what: 'a classic whodunit with a handful of suspects, a theft or a disappearance, nothing gory' },
+  { id: 'spooky', icon: '🕯️', label: 'Spooky', what: 'an eerie mystery with a rational explanation in the end: odd noises, a locked room, a vanished guest' },
+]
+export function mysteryPrompt({ name, user, description, flavor, real, platonic, place }) {
+  const f = MYSTERY_FLAVORS.find((x) => x.id === flavor) ?? MYSTERY_FLAVORS[0]
+  return `Design a short mystery that ${name} sets for ${user} in a texting game. ${name} knows the answer and drops clues while they talk; ${user} has to work it out.
+Kind: ${f.what}.${real ? ` ${name} is a real person: keep it everyday and light, nothing criminal.` : ''}${platonic ? ' Nothing sexual or romantic.' : ''} No graphic violence.
+It should fit ${name}'s world${place ? ` (${place})` : ''}${description ? `: ${description}` : ''}.
+Make it fair: the clues, taken together, point to one answer, and the answer can be said in a sentence.
+Return JSON only: {"title":"a short title","setup":"2 or 3 sentences ${name} would text to start it, in their voice","suspects":["name: a few words"],"solution":"who or what, how and why, in one or two sentences","clues":["5 clues, from vague to telling, each under 20 words"]}
+Suspects are optional (use 3 or 4 for a whodunit, none if it isn't that kind).`
+}
+export function parseMystery(out) {
+  const j = JSON.parse(out.slice(out.indexOf('{'), out.lastIndexOf('}') + 1))
+  const clues = (j.clues ?? []).map((x) => String(x).trim()).filter(Boolean)
+  if (!j.title || !j.setup || !j.solution || clues.length < 3) throw new Error('bad mystery')
+  return {
+    title: String(j.title).slice(0, 80),
+    setup: String(j.setup).slice(0, 600),
+    suspects: (j.suspects ?? []).map((x) => String(x).trim()).filter(Boolean).slice(0, 5),
+    solution: String(j.solution).slice(0, 400),
+    plan: clues.slice(0, 6),
+  }
+}
+
 // ---------- what the character knows about the game ----------
 export function gamePrompt(game, user, name, platonic = false) {
+  if (game?.kind === 'mystery' && game.status === 'over' && game.solution && Date.now() - (game.endedAt ?? 0) < 180000)
+    return game.result === 'you'
+      ? `${user} just solved your mystery "${game.title}" (the answer: ${game.solution}). React in character: impressed, a sore loser, or proud of them, and say which clue gave it away.`
+      : `${user} gave up on your mystery "${game.title}". The answer: ${game.solution}. Reveal it in your own words and walk them through how the clues fit together.`
   if (!game || game.status === 'over') return null
   switch (game.kind) {
     case 'quiz':
@@ -205,6 +238,16 @@ export function gamePrompt(game, user, name, platonic = false) {
       if (game.turn === 'them' && game.statements?.length === 3)
         return `You and ${user} are playing two truths and a lie (score: ${user} ${game.you ?? 0}, you ${game.them ?? 0}). Your three statements are: 1) ${game.statements[0]} 2) ${game.statements[1]} 3) ${game.statements[2]}. The lie is number ${game.lie + 1}. Never reveal or hint which one until ${user} guesses.`
       return `You and ${user} are playing two truths and a lie (score: ${user} ${game.you ?? 0}, you ${game.them ?? 0}). It's ${user}'s turn: when they give three statements, guess which one is the lie, with your reasoning, in character, and commit to one number.`
+    case 'mystery': {
+      if (!game.solution) return null
+      const given = game.clues ?? []
+      const left = (game.plan ?? []).filter((p) => !given.some((g) => g.plan === p))
+      const last = game.guesses?.at(-1)
+      const lastLine = last && Date.now() - last.at < 120000 ? ` ${user} just guessed "${last.text}": ${last.verdict === 'close' ? `that's close but not all of it (${last.why}). Say so, warmly, without giving the rest away.` : `that's wrong (${last.why}). Tease them a little and nudge them.`}` : ''
+      return `You're running a mystery for ${user} by text: "${game.title}". The setup you gave: ${game.setup}${game.suspects?.length ? ` Suspects: ${game.suspects.join('; ')}.` : ''}
+The secret answer: ${game.solution}. Never say it or hint at it directly unless ${user} solves it or gives up.
+Answer their questions in character, as the one who knows. When it helps (when they ask for a clue, seem stuck, or every few messages), work the next clue into your text in your own words and add [[CLUE: the clue in a few words]] so it goes on their clue board.${left.length ? ` Clues still to give, in order: ${left.map((c, i) => `${i + 1}) ${c}`).join(' ')}` : ' You have given every planned clue; you may improvise a small, fair one if they are stuck.'}${given.length ? ` Already given: ${given.map((c) => c.text).join('; ')}.` : ''}${lastLine}`
+    }
     case 'truth':
       return `You and ${user} are playing truth or dare by text, taking turns. When ${user} picks truth, ask one juicy but kind question. When they pick dare, give a fun dare they can do from where they are (send a photo of something, a confession, a voice impression, a song…). On your turn, answer truthfully in character or describe doing the dare, then ask "${user}, truth or dare?". Keep dares safe and never pushy.`
     case 'twenty':

@@ -6,7 +6,7 @@ import { useRef } from 'react'
 import { completeOnce, stripHiddenTags, messageText, clip, makeId, hasUsableModel, getDb, isRealPerson, keepsNonSexual } from './main.js'
 import { makeImage, imageRecordSrc, genWith } from './images.js'
 import { useSocial } from './social.js'
-import { CHAT_GAMES, gameTitle, gamePrompt, tttResult, tttMove, loadChess, chessMove, triviaPrompt, parseTrivia, quizPrompt, truthsPrompt, parseTruths } from './chatgames.js'
+import { CHAT_GAMES, gameTitle, gamePrompt, tttResult, tttMove, loadChess, chessMove, triviaPrompt, parseTrivia, quizPrompt, truthsPrompt, parseTruths, mysteryPrompt, parseMystery } from './chatgames.js'
 
 // ---------- relationship meter ----------
 export const DEFAULT_BOND = { closeness: 30, trust: 35, tension: 10 }
@@ -346,7 +346,7 @@ export function useLife(core) {
         `You are on a date with ${user} at ${conv.activeDate.place} right now, in person. Make it feel real: the setting, small gestures, food or drinks, little moments between you. Once in a while you may share a photo of the moment (the view, the food, something you noticed).`,
       )
     const game = conv?.chatGame
-    if (game && game.status !== 'over' && c) {
+    if (game && (game.status !== 'over' || (game.kind === 'mystery' && Date.now() - (game.endedAt ?? 0) < 180000)) && c) {
       if (game.characterId === c.id) {
         const g = gamePrompt(game, user, c.name, platonic)
         if (g) out.push(g)
@@ -699,6 +699,7 @@ export function useLife(core) {
     if (kind === 'quiz') game = { ...game, status: 'loading', about: opts.about === 'you' ? 'you' : 'them', questions: [], i: 0, score: 0 }
     if (kind === 'never') game = { ...game, fingers: 5, theirs: 5 }
     if (kind === 'truths') game = { ...game, status: 'loading', turn: 'them', round: 1, you: 0, them: 0 }
+    if (kind === 'mystery') game = { ...game, status: 'loading', flavor: opts.flavor ?? 'cozy', clues: [], guesses: [] }
     if (kind === 'twenty') {
       game = { ...game, thinker: opts.thinker === 'you' ? 'you' : 'them', asked: 0 }
       if (game.thinker === 'them') {
@@ -719,6 +720,7 @@ export function useLife(core) {
     if (kind === 'trivia') loadTrivia(convId)
     if (kind === 'quiz') loadQuiz(convId)
     if (kind === 'truths') loadTruths(convId)
+    if (kind === 'mystery') loadMystery(convId)
     const open = kind === 'twenty' ? OPENERS[game.thinker === 'them' ? 'twentyThem' : 'twentyYou'] : OPENERS[kind]
     if (open) gameTalk(convId, characterId, open(user, game))
   }
@@ -942,6 +944,114 @@ export function useLife(core) {
     await loadTruths(convId)
   }
 
+  // ----- mystery -----
+  async function loadMystery(convId) {
+    const g = core.findConversation(convId)?.chatGame
+    const c = g && core.findCharacter(g.characterId)
+    if (!g || g.kind !== 'mystery' || !c) return
+    await setGame(convId, { status: 'loading', why: '' })
+    const user = core.userNameFor(convId)
+    try {
+      const out = await completeOnce(
+        s(),
+        'You design small, fair mysteries for a texting game. Reply with JSON only.',
+        mysteryPrompt({ name: c.name, user, description: clip(c.description ?? '', 700), flavor: g.flavor, real: isRealPerson(c), platonic: keepsNonSexual(c), place: c.place?.label }),
+        900,
+        {
+          temperature: 1,
+          maxAttempts: 4,
+          validate: (v) => {
+            try {
+              return !!parseMystery(v)
+            } catch {
+              return false
+            }
+          },
+        },
+      )
+      const m = parseMystery(out)
+      await setGame(convId, { status: 'playing', ...m, clues: [], guesses: [] })
+      gameTalk(
+        convId,
+        g.characterId,
+        `You're starting a mystery game with ${user}, called "${m.title}". Text them the setup in your own voice: ${m.setup}${m.suspects.length ? ` Mention the suspects: ${m.suspects.join('; ')}.` : ''} Invite them to ask you anything. Don't give a clue yet, and never the answer.`,
+      )
+    } catch (err) {
+      await setGame(convId, { status: 'failed' })
+      core.fail(err)
+    }
+  }
+  async function mysteryClue(convId, characterId, text) {
+    const g = core.findConversation(convId)?.chatGame
+    if (!g || g.kind !== 'mystery' || g.status !== 'playing' || g.characterId !== characterId) return
+    const clues = g.clues ?? []
+    if (clues.some((x) => x.text.toLowerCase() === text.toLowerCase())) return
+    const plan = (g.plan ?? []).find((p) => !clues.some((x) => x.plan === p)) ?? null
+    await setGame(convId, { clues: [...clues, { text: clip(text, 160), at: Date.now(), plan }] })
+  }
+  async function endMystery(convId, result, detail) {
+    const g = core.findConversation(convId)?.chatGame
+    if (!g || g.kind !== 'mystery' || g.status === 'over') return null
+    await setGame(convId, { status: 'over', result, detail, endedAt: Date.now(), judging: false })
+    await systemLine(convId, result === 'you' ? `🔎 You solved “${g.title}”${detail ? ` (${detail})` : ''}` : `🔎 The answer to “${g.title}”: ${g.solution}`, { gameLine: true })
+    if (result === 'you') core.noteEvent?.('game-win')
+    if (core.findConversation(convId)?.characterIds.length === 1) bumpBond(convId, g.characterId, { closeness: 2 }, 'Solved a mystery together')
+    return g
+  }
+  async function mysteryGuess(convId, guess) {
+    const g = core.findConversation(convId)?.chatGame
+    const text = String(guess ?? '').trim()
+    if (!g || g.kind !== 'mystery' || g.status !== 'playing' || g.judging || !text) return null
+    await setGame(convId, { judging: true })
+    const user = core.userNameFor(convId)
+    let verdict = 'wrong'
+    let why = ''
+    try {
+      const out = await completeOnce(
+        s(),
+        'You judge guesses in a mystery game. Reply with JSON only.',
+        `The mystery: "${g.title}". ${g.setup}
+The true answer: ${g.solution}
+${user}'s guess: "${text}"
+Is the guess right (it gets the key point: who or what, and roughly how or why), close (part of it), or wrong? Be fair, not picky about wording.
+Return {"verdict":"right"|"close"|"wrong","why":"a few words"}`,
+        200,
+        {
+          temperature: 0,
+          maxAttempts: 3,
+          tier: 'fast',
+          validate: (v) => {
+            try {
+              return ['right', 'close', 'wrong'].includes(JSON.parse(v.slice(v.indexOf('{'), v.lastIndexOf('}') + 1)).verdict)
+            } catch {
+              return false
+            }
+          },
+        },
+      )
+      const j = JSON.parse(out.slice(out.indexOf('{'), out.lastIndexOf('}') + 1))
+      verdict = j.verdict
+      why = clip(String(j.why ?? ''), 140)
+    } catch (err) {
+      await setGame(convId, { judging: false })
+      core.fail(err)
+      return null
+    }
+    const guesses = [...(g.guesses ?? []), { text: clip(text, 200), verdict, why, at: Date.now() }]
+    await setGame(convId, { guesses, judging: false })
+    if (verdict === 'right') {
+      const n = (g.clues ?? []).length
+      await endMystery(convId, 'you', `${n} clue${n === 1 ? '' : 's'}, ${guesses.length} guess${guesses.length === 1 ? '' : 'es'}`)
+      await core.send(convId, `🔎 My answer: ${text}`)
+    } else await core.send(convId, `🔎 My guess: ${text}`)
+    return verdict
+  }
+  async function mysteryGiveUp(convId) {
+    const g = await endMystery(convId, 'them', 'you gave up')
+    if (!g) return
+    gameTalk(convId, g.characterId, `${core.userNameFor(convId)} gave up on your mystery "${g.title}". Reveal the answer (${g.solution}) in your own words and walk them through how the clues fit together.`)
+  }
+
   async function tttPlay(convId, cell) {
     const g = core.findConversation(convId)?.chatGame
     if (!g || g.kind !== 'ttt' || g.turn !== 'X' || g.board[cell] || g.roundOver || g.status !== 'playing') return
@@ -1060,6 +1170,7 @@ export function useLife(core) {
     const g = core.findConversation(convId)?.chatGame
     if (!g) return
     if (g.status === 'playing' && resign && (g.kind === 'chess' || g.kind === 'ttt' || g.kind === 'trivia')) return finishGame(convId, 'them', g.kind === 'chess' ? 'you resigned' : 'you quit')
+    if (resign && g.status === 'playing' && g.kind === 'mystery') return mysteryGiveUp(convId)
     if (resign && g.status !== 'over' && g.kind === 'truths' && (g.you || g.them)) return finishGame(convId, g.you > g.them ? 'you' : g.them > g.you ? 'them' : 'draw', `${g.you ?? 0}–${g.them ?? 0}`)
     if (resign && g.status === 'playing' && g.kind === 'never') {
       const d = (g.fingers ?? 5) - (g.theirs ?? 5)
@@ -1130,6 +1241,10 @@ export function useLife(core) {
     truthsYourTurn,
     truthsScore,
     truthsNext,
+    loadMystery,
+    mysteryClue,
+    mysteryGuess,
+    mysteryGiveUp,
     tttPlay,
     tttNextRound,
     chessPlay,

@@ -384,6 +384,14 @@ export function SettingsScreen() {
           />
           <Toggle label="Double-tap to ❤️" hint="Double-tap one of their texts to heart it." checked={s.doubleTapHeart !== false} onChange={(v) => set({ doubleTapHeart: v })} testId="toggle-double-tap" />
           <Toggle
+            label="Choice moments"
+            hint="At a turning point, they may offer you two or three ways forward as cards above the message box. ⋮ → What now? asks for some any time."
+            checked={s.storyChoices !== false}
+            onChange={(v) => set({ storyChoices: v })}
+            testId="toggle-story-choices"
+          />
+          <Toggle label="Link previews" hint="Links they share show a picture made from the title. Off: just an icon." checked={s.linkThumbs !== false} onChange={(v) => set({ linkThumbs: v })} testId="toggle-link-thumbs" />
+          <Toggle
             label="Late-night texting"
             hint="After midnight they get sleepier, softer and more honest, and may ask why you're still up."
             checked={s.lateNight !== false}
@@ -400,6 +408,22 @@ export function SettingsScreen() {
             checked={s.relationships !== false}
             onChange={(v) => set({ relationships: v })}
             testId="toggle-relationships"
+          />
+          <Toggle label="Diaries" hint="After a day of texting, each character writes a private diary entry you can read on their contact card." checked={s.diaries !== false} onChange={(v) => set({ diaries: v })} testId="toggle-diaries" />
+          <Toggle
+            label="Their lives move on"
+            hint="Every week or so something happens to a character (a new job, a move, a pet) and they tell you. Not for real people."
+            checked={s.lifeEvents !== false}
+            onChange={(v) => set({ lifeEvents: v })}
+            testId="toggle-life-events"
+          />
+          <Toggle label="Secrets" hint="Each character keeps three secrets that come out as you get closer. Not for real people." checked={s.secrets !== false} onChange={(v) => set({ secrets: v })} testId="toggle-secrets" />
+          <Toggle
+            label="Today's outfit"
+            hint="They decide what they wear each day, their selfies match it, and some mornings they ask you to pick. Not for real people."
+            checked={s.outfits !== false}
+            onChange={(v) => set({ outfits: v })}
+            testId="toggle-outfits"
           />
           <label className="field" data-keywords="grow growth change evolve persona">
             Characters change every
@@ -657,6 +681,20 @@ export function SettingsScreen() {
             checked={s.modelPicker === 'smart'}
             onChange={(v) => set({ modelPicker: v ? 'smart' : 'off' })}
             testId="toggle-model-picker"
+          />
+          <Toggle
+            label="Continuity check"
+            hint="Before a text goes out, a quick second look compares any names, numbers and facts in it with what they remember, and fixes slips (like the wrong sister's name). Only runs when a text mentions something specific."
+            checked={s.continuityCheck !== false}
+            onChange={(v) => set({ continuityCheck: v })}
+            testId="toggle-continuity"
+          />
+          <Toggle
+            label="Learn from 👍 and 👎"
+            hint="Rate their texts from the message menu (or hold a text a little longer). After a few, each character turns your ratings into style notes you can see and edit on their profile."
+            checked={s.learnStyle !== false}
+            onChange={(v) => set({ learnStyle: v })}
+            testId="toggle-learn-style"
           />
           <label className="field">
             Minimum delay between requests: {s.minDelayMs} ms

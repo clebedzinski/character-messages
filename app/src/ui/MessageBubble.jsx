@@ -12,6 +12,9 @@ import { GAMES } from '../games/engine.js'
 import { SongCard, LocationCard, GifView, Sticker, GiftCard } from './Cards.jsx'
 import { EFFECTS, playEffect, jumboCount, jumboMotion } from '../effects.js'
 import { useBackHandler } from '../backstack.js'
+import { openReplyInfo, TeachDown } from './ReplyInfo.jsx'
+import { LinkCard, ClueChip, ListChips } from './StoryTools.jsx'
+import { OutfitPick } from './Lives.jsx'
 
 // "Replied to their story": a small thumbnail of the story above your text.
 function StoryReplyThumb({ reply, mine }) {
@@ -335,6 +338,10 @@ export function MessageBubble({ message, mine, speaker, showSpeaker, highlight, 
         )}
         {version?.song && <SongCard song={version.song} mine={mine} />}
         {version?.location && <LocationCard location={version.location} />}
+        {version?.link && <LinkCard link={version.link} />}
+        {message.outfitPick && <OutfitPick message={message} />}
+        {version?.clue && <ClueChip clue={version.clue} />}
+        {version?.lists?.length > 0 && <ListChips lists={version.lists} convId={message.conversationId} />}
         <div className="meta">
           {!mine && (
             <button
@@ -354,6 +361,12 @@ export function MessageBubble({ message, mine, speaker, showSpeaker, highlight, 
             <span>
               {message.pinned && <span title="Pinned"> 📌</span>}
               {message.starred && <span title="Starred"> ⭐</span>}
+              {message.rating?.value && (
+                <span className="rated" title={message.rating.value === 'up' ? 'You liked this one' : `You didn't like this one${message.rating.why ? `: ${message.rating.why}` : ''}`} data-testid="rated-mark">
+                  {' '}
+                  {message.rating.value === 'up' ? '👍' : '👎'}
+                </span>
+              )}
               {effect && EFFECTS[effect] && (
                 <button
                   type="button"
@@ -506,6 +519,21 @@ export function MessageBubble({ message, mine, speaker, showSpeaker, highlight, 
                 <span>🧭</span> Redirect
               </button>
             )}
+            {!mine && message.sender === 'character' && (
+              <>
+                <div className="menu-pair">
+                  <button type="button" className={message.rating?.value === 'up' ? 'on' : ''} onClick={act(() => app.rateReply(message.id, 'up'))} data-testid="menu-rate-up">
+                    <span>👍</span> Good one
+                  </button>
+                  <button type="button" className={message.rating?.value === 'down' ? 'on' : ''} onClick={act(() => (message.rating?.value === 'down' ? app.rateReply(message.id, 'down') : setDialog({ kind: 'teach' })))} data-testid="menu-rate-down">
+                    <span>👎</span> Not quite
+                  </button>
+                </div>
+                <button type="button" onClick={act(() => openReplyInfo(message.id, message.versionIndex))} data-testid="menu-reply-info">
+                  <span>🔍</span> How it was written
+                </button>
+              </>
+            )}
             <button type="button" className="danger-text" onClick={act(() => app.deleteMessage(message.id))}>
               <span>🗑️</span> Delete
             </button>
@@ -577,6 +605,7 @@ export function MessageBubble({ message, mine, speaker, showSpeaker, highlight, 
       )}
       {dialog?.kind === 'branch-name' && <BranchName message={message} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'shot' && <DifferentShot message={message} onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'teach' && <TeachDown messageId={message.id} name={speaker?.split(' ')[0] ?? 'them'} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'comic' && <ComicMaker convId={message.conversationId} fromId={message.id} onClose={() => setDialog(null)} />}
     </div>
   )

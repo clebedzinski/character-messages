@@ -10,6 +10,7 @@ import { LookSection } from './MediaWindows.jsx'
 import { timeIn, zoneOf } from '../schedule.js'
 import { cachedWeather, usesFahrenheit, weatherAt } from '../weather.js'
 import { WrappedWindow } from './Wrapped.jsx'
+import { DiaryWindow, MoodWindow, NotesWindow, LivesButtons, TodaySection, SecretsSection, LifeSection } from './Lives.jsx'
 
 // Three thin arcs around a photo: closeness, trust and tension.
 export function BondRing({ bond, size = 48, children, onClick, testId, hidden }) {
@@ -70,6 +71,7 @@ export function ContactCard({ id }) {
   const [confirm, setConfirm] = useState(null)
   const [growing, setGrowing] = useState(false)
   const [wrapped, setWrapped] = useState(false)
+  const [lifeWin, setLifeWin] = useState(null)
   const [, setWeatherIn] = useState(0)
   useEffect(() => {
     if (!app.settings.weather || c?.place?.lat == null) return
@@ -159,6 +161,10 @@ export function ContactCard({ id }) {
           </button>
         </div>
         {wrapped && <WrappedWindow characterId={c.id} onClose={() => setWrapped(false)} />}
+        <LivesButtons c={c} onOpen={setLifeWin} />
+        {lifeWin === 'diary' && <DiaryWindow character={c} onClose={() => setLifeWin(null)} />}
+        {lifeWin === 'moods' && <MoodWindow character={c} onClose={() => setLifeWin(null)} />}
+        {lifeWin === 'notes' && <NotesWindow character={c} onClose={() => setLifeWin(null)} />}
 
         <section className="cc-section cc-info">
           <div>
@@ -297,6 +303,11 @@ export function ContactCard({ id }) {
           )}
         </section>
 
+        <TodaySection c={c} first={first} />
+        <SecretsSection c={c} first={first} />
+        <LifeSection c={c} first={first} />
+        <StyleSection c={c} first={first} />
+
         <LookSection c={c} first={first} sharedPhotos={shared.photos} />
 
         {(shared.photos.length > 0 || shared.songs.length > 0 || shared.places.length > 0) && (
@@ -341,5 +352,83 @@ export function ContactCard({ id }) {
         />
       )}
     </div>
+  )
+}
+
+// What they learned from your 👍 and 👎: short style notes you can edit.
+function StyleSection({ c, first }) {
+  const app = useApp()
+  const [editing, setEditing] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const rated = app.messages.filter((m) => m.characterId === c.id && m.rating?.value)
+  const ups = rated.filter((m) => m.rating.value === 'up').length
+  const downs = rated.length - ups
+  const fresh = rated.filter((m) => m.rating.at > (c.styleLearnedAt ?? 0)).length
+  if (app.settings.learnStyle === false && !c.styleNotes?.length) return null
+  return (
+    <section className="cc-section" data-testid="cc-style">
+      <h2>How {first} texts you</h2>
+      {editing != null ? (
+        <>
+          <label className="field">
+            One note per line
+            <textarea rows={5} value={editing} onChange={(e) => setEditing(e.target.value)} data-testid="cc-style-edit" />
+          </label>
+          <div className="row-actions">
+            <button type="button" className="text-action" onClick={() => setEditing(null)}>
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="text-action"
+              data-testid="cc-style-save"
+              onClick={() => {
+                app.setStyleNotes(c.id, editing.split('\n'))
+                setEditing(null)
+              }}
+            >
+              Save
+            </button>
+          </div>
+        </>
+      ) : c.styleNotes?.length ? (
+        <ul className="cc-style" data-testid="cc-style-notes">
+          {c.styleNotes.map((n, i) => (
+            <li key={i}>{n}</li>
+          ))}
+        </ul>
+      ) : (
+        <p className="hint">Rate {first}&apos;s texts with 👍 or 👎 (hold one, or use the message menu). After a few, {first} learns how you like to be texted.</p>
+      )}
+      <p className="hint" data-testid="cc-style-count">
+        {rated.length ? `${ups} 👍 · ${downs} 👎${c.styleLearnedAt ? ` · last learned ${new Date(c.styleLearnedAt).toLocaleDateString([], { month: 'short', day: 'numeric' })}` : ''}` : 'No ratings yet.'}
+      </p>
+      {editing == null && (
+        <div className="row-actions">
+          {rated.length > 0 && (
+            <button
+              type="button"
+              className="text-action"
+              disabled={busy}
+              data-testid="cc-style-learn"
+              onClick={() => {
+                setBusy(true)
+                app.maybeLearnStyle(c.id, { force: true }).finally(() => setBusy(false))
+              }}
+            >
+              {busy ? 'Learning…' : fresh ? `Learn from ${fresh} new` : 'Learn again'}
+            </button>
+          )}
+          <button type="button" className="text-action" onClick={() => setEditing((c.styleNotes ?? []).join('\n'))} data-testid="cc-style-edit-open">
+            {c.styleNotes?.length ? 'Edit' : 'Write notes'}
+          </button>
+          {c.styleNotes?.length > 0 && (
+            <button type="button" className="text-action danger-text" onClick={() => app.setStyleNotes(c.id, [])}>
+              Forget
+            </button>
+          )}
+        </div>
+      )}
+    </section>
   )
 }

@@ -1508,7 +1508,7 @@ function getDb() {
   );
 }
 async function openAppDb() {
-  let e = await openDB(`messages-db`, 3, {
+  let e = await openDB(`messages-db`, 4, {
     upgrade(e) {
       for (let t of [
         `characters`,
@@ -1518,6 +1518,7 @@ async function openAppDb() {
         `meta`,
         `avatarBlobs`,
         `audio`,
+        `replyInfo`,
       ])
         e.objectStoreNames.contains(t) ||
           e.createObjectStore(t, {
@@ -3471,7 +3472,8 @@ function toAnthropicMessages(e) {
   );
 }
 async function generateReply(e) {
-  let system = buildSystemPrompt({
+  let t0 = Date.now(),
+    system = buildSystemPrompt({
       character: e.character,
       others: e.characters,
       userName: e.userName,
@@ -3522,6 +3524,9 @@ async function generateReply(e) {
     modelId: r.modelId,
     tier: r.tier,
     demo: !1,
+    system,
+    messages,
+    ms: Date.now() - t0,
   };
 }
 async function completeOnce(settings, system, user, maxTokens, extra = {}) {

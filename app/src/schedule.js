@@ -52,6 +52,44 @@ export function availability(schedule, now = new Date()) {
   return { ...cur, until: null }
 }
 
+// ---------- time zones ----------
+// A character abroad keeps their own clock: their routine is written in their
+// time and moved onto this device's clock here.
+export function zoneOffset(tz, now = new Date()) {
+  if (!tz) return 0
+  try {
+    const wall = new Date(now.toLocaleString('en-US', { timeZone: tz }))
+    const here = new Date(now.toLocaleString('en-US'))
+    return Math.round((wall.getTime() - here.getTime()) / 60000)
+  } catch {
+    return 0
+  }
+}
+function shiftBlock(b, diff) {
+  if (!b) return b
+  const st = toMin(b.start)
+  const en = toMin(b.end)
+  if (st == null || en == null) return b
+  const ns = st - diff
+  const dayShift = Math.floor(ns / 1440)
+  return { ...b, start: fmtMin(ns), end: fmtMin(en - diff), ...(b.days ? { days: b.days.map((d) => (((d + dayShift) % 7) + 7) % 7) } : {}) }
+}
+export function shiftSchedule(schedule, diff) {
+  if (!schedule || !diff) return schedule
+  return { ...schedule, sleep: shiftBlock(schedule.sleep, diff), work: shiftBlock(schedule.work, diff), busy: (schedule.busy ?? []).map((b) => shiftBlock(b, diff)) }
+}
+// "6:12 AM Saturday" in their time zone.
+export function timeIn(tz, now = new Date(), withDay = false) {
+  try {
+    return now.toLocaleString([], { timeZone: tz, hour: 'numeric', minute: '2-digit', ...(withDay ? { weekday: 'long' } : {}) })
+  } catch {
+    return ''
+  }
+}
+export function zoneOf(c) {
+  return c?.timeZone || c?.place?.tz || ''
+}
+
 // ---------- defaults ----------
 function hash(s) {
   let h = 7

@@ -59,5 +59,59 @@
         }
       ]
     }
-  }
+  },
+  "shortcuts": [
+    {
+      "name": "Last chat",
+      "short_name": "Last chat",
+      "description": "Open the chat you were in last",
+      "url": "/character-messages/#/shortcut/last",
+      "icons": [
+        {
+          "src": "/character-messages/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Top pinned chat",
+      "short_name": "Pinned",
+      "description": "Open your first pinned chat",
+      "url": "/character-messages/#/shortcut/pinned",
+      "icons": [
+        {
+          "src": "/character-messages/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Search",
+      "short_name": "Search",
+      "description": "Search every chat",
+      "url": "/character-messages/#/search",
+      "icons": [
+        {
+          "src": "/character-messages/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Start a chat",
+      "short_name": "New chat",
+      "description": "Pick someone to text",
+      "url": "/character-messages/#/contacts",
+      "icons": [
+        {
+          "src": "/character-messages/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    }
+  ]
 }

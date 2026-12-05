@@ -18,6 +18,9 @@ import { LivingPhoto } from './LivingPhoto.jsx'
 import { takeOff, useLanding } from '../flyin.js'
 import { WallpaperLayer } from './ArtWindows.jsx'
 import { AMBIENCES, sceneOfChat, startAmbience, stopAmbience, setAmbienceVolume } from '../ambience.js'
+import { CountdownPill, CountdownWindow } from './WorldWindows.jsx'
+import { timeIn, zoneOf, zoneOffset } from '../schedule.js'
+import { cachedWeather, usesFahrenheit } from '../weather.js'
 
 function IconPhone() {
   return (
@@ -59,6 +62,16 @@ export function ChatScreen({ id, tab }) {
   const lastCount = useRef(messages.length)
   const [away, setAway] = useState(false)
   const [newCount, setNewCount] = useState(0)
+  const [countdowns, setCountdowns] = useState(false)
+  const [, setWeatherIn] = useState(0)
+  // Real weather for you and them, fetched ahead of the next reply; the header redraws when it lands.
+  useEffect(() => {
+    let alive = true
+    if (conv) app.warmWeather(conv.id).then(() => alive && setWeatherIn((n) => n + 1))
+    return () => {
+      alive = false
+    }
+  }, [id, app.settings.weather, app.settings.tempUnit])
 
   // Ambient sound for where the story is: the newest scene card, or what was said lately.
   const ambientMode = app.settings.ambience ?? 'menu'
@@ -260,6 +273,7 @@ export function ChatScreen({ id, tab }) {
         <>
           <div className="sheet-wrap">
             <WallpaperLayer conv={conv} />
+            <CountdownPill conversation={conv} onOpen={() => setCountdowns(true)} />
             {sceneKey && !app.call && (
               <div className={`ambience-pill ${ambientFresh ? 'fresh' : ''}`} data-testid="ambience-pill" data-scene={sceneKey}>
                 <span className="bars" aria-hidden="true">
@@ -371,6 +385,7 @@ export function ChatScreen({ id, tab }) {
           )}
         </>
       )}
+      {countdowns && <CountdownWindow conversation={conv} onClose={() => setCountdowns(false)} />}
       {(() => {
         const gm = app.activeGame && messages.find((m) => m.id === app.activeGame.messageId)
         if (!gm?.game) return null
@@ -448,9 +463,16 @@ function StatusLine({ conv, members }) {
   const until = a?.until ? ` until ${a.until.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : ''
   const p = where === 'texting' && app.settings.showPresence !== false ? app.presenceOf(single.id) : null
   const seen = p && !p.online && p.lastSeen ? `last seen ${lastSeenLabel(p.lastSeen)}` : ''
+  const status = single.status?.text && Date.now() - (single.status.at ?? 0) < 8 * 3600_000 ? single.status.text : ''
+  const tz = zoneOf(single)
+  const theirTime = tz && Math.abs(zoneOffset(tz)) >= 60 ? `🕐 ${timeIn(tz)} there` : ''
+  const wx = app.settings.weather && single.place ? cachedWeather(single.place, usesFahrenheit(app.settings)) : null
   const doing = [
+    status ? `💭 ${status}` : '',
     p?.online ? '🟢 Online' : seen,
     a ? (a.state === 'asleep' ? `😴 asleep${until}` : a.state === 'free' ? (p?.online ? '' : '🟢 free') : `🕒 ${a.label}${until}`) : '',
+    theirTime,
+    wx ? `${wx.emoji} ${wx.temp}${wx.unit}` : '',
   ]
     .filter(Boolean)
     .join(' · ')

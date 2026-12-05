@@ -10,6 +10,8 @@ import { BackupReminder } from './Backup.jsx'
 import { buzz } from '../haptics.js'
 import { readDraft } from './drafts.js'
 import { StoriesRow, IconFeed } from './Social.jsx'
+import { WrappedWindow } from './Wrapped.jsx'
+import { SeasonalLayer, HolidayChip } from './WorldWindows.jsx'
 
 const COLORS = ['#4285f4', '#ea4335', '#fbbc05', '#4285f4', '#34a853', '#ea4335', '#fbbc05', '#4285f4']
 
@@ -18,6 +20,7 @@ export function ConversationList() {
   useLandingAny()
   const { conversations, characters, settings } = app
   const [menuOpen, setMenuOpen] = useState(false)
+  const [wrapped, setWrapped] = useState(false)
   const [showArchived, setShowArchived] = useState(false)
   const [folder, setFolder] = useState(() => {
     try {
@@ -61,6 +64,8 @@ export function ConversationList() {
 
   return (
     <div className="screen list-screen" data-testid="conversation-list">
+      <SeasonalLayer />
+      {wrapped && <WrappedWindow onClose={() => setWrapped(false)} />}
       <header className="topbar list-top">
         <h1 className="wordmark" aria-label="Messages">
           {'Messages'.split('').map((ch, i) => (
@@ -93,6 +98,7 @@ export function ConversationList() {
               ['📰 Feed', () => app.go({ name: 'feed' }), 'menu-feed'],
               ['🖼 Photos', () => app.go({ name: 'gallery' }), 'menu-gallery'],
               ['🏆 Achievements', () => app.go({ name: 'achievements' }), 'open-achievements'],
+              ['🎁 Your year', () => setWrapped(true), 'menu-your-year'],
               ['Settings', () => app.go({ name: 'settings' }), 'open-settings'],
             ].map(([label, run, testId]) => (
               <button
@@ -113,6 +119,7 @@ export function ConversationList() {
       </header>
       <div className="list" data-testid="conv-list">
         <BackupReminder />
+        {!showArchived && <HolidayChip />}
         {!showArchived && <StoriesRow />}
         {!showArchived && (folders.length > 0 || unreadCount > 0) && (
           <div className="folder-chips" data-testid="folder-chips">

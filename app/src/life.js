@@ -6,7 +6,7 @@ import { useRef } from 'react'
 import { completeOnce, stripHiddenTags, messageText, clip, makeId, hasUsableModel, getDb, isRealPerson, keepsNonSexual } from './main.js'
 import { makeImage, imageRecordSrc, genWith } from './images.js'
 import { useSocial } from './social.js'
-import { CHAT_GAMES, gameTitle, gamePrompt, tttResult, tttMove, loadChess, chessMove, triviaPrompt, parseTrivia } from './chatgames.js'
+import { CHAT_GAMES, gameTitle, gamePrompt, tttResult, tttMove, loadChess, chessMove, triviaPrompt, parseTrivia, quizPrompt, truthsPrompt, parseTruths } from './chatgames.js'
 
 // ---------- relationship meter ----------
 export const DEFAULT_BOND = { closeness: 30, trust: 35, tension: 10 }
@@ -348,7 +348,7 @@ export function useLife(core) {
     const game = conv?.chatGame
     if (game && game.status !== 'over' && c) {
       if (game.characterId === c.id) {
-        const g = gamePrompt(game, user)
+        const g = gamePrompt(game, user, c.name, platonic)
         if (g) out.push(g)
       } else out.push(`${user} is playing ${gameTitle(game.kind).toLowerCase()} with ${core.findCharacter(game.characterId)?.name ?? 'someone'} right now.`)
     }
@@ -684,6 +684,8 @@ export function useLife(core) {
     trivia: (u) => `You're about to play trivia against ${u}. One short text of playful trash talk.`,
     ttt: (u) => `You're about to play tic-tac-toe with ${u} (they're X and go first). One short playful text.`,
     chess: (u) => `You're about to play chess with ${u} (they have white, you have black). One short confident text.`,
+    quiz: (u, g) => (g.about === 'you' ? `${u} is about to quiz you on how well you know them. One short text: confident or nervous, in character.` : `${u} is about to take a quiz on how well they know you. One short teasing text.`),
+    never: (u) => `You and ${u} just started never have I ever, five fingers each. Say one short line to kick it off, then your first "Never have I ever…". If you've done it yourself, say so and add [[FINGER]].`,
   }
   async function startChatGame(convId, kind, characterId, opts = {}) {
     const conv = core.findConversation(convId)
@@ -694,6 +696,9 @@ export function useLife(core) {
     if (kind === 'ttt') game = { ...game, board: Array(9).fill(null), turn: 'X', round: 1, you: 0, them: 0 }
     if (kind === 'chess') game = { ...game, fen: new (await loadChess())().fen(), moves: [] }
     if (kind === 'trivia') game = { ...game, status: 'loading', topic: opts.topic ?? '', questions: [], i: 0, you: 0, them: 0 }
+    if (kind === 'quiz') game = { ...game, status: 'loading', about: opts.about === 'you' ? 'you' : 'them', questions: [], i: 0, score: 0 }
+    if (kind === 'never') game = { ...game, fingers: 5, theirs: 5 }
+    if (kind === 'truths') game = { ...game, status: 'loading', turn: 'them', round: 1, you: 0, them: 0 }
     if (kind === 'twenty') {
       game = { ...game, thinker: opts.thinker === 'you' ? 'you' : 'them', asked: 0 }
       if (game.thinker === 'them') {
@@ -708,9 +713,12 @@ export function useLife(core) {
     }
     await core.patchConversation(convId, { chatGame: game })
     const g = CHAT_GAMES.find((x) => x.id === kind)
-    await systemLine(convId, `${g?.icon ?? '🎲'} You started ${gameTitle(kind).toLowerCase()} with ${c.name.split(' ')[0]}`, { gameLine: true })
+    const startLine = kind === 'quiz' ? (game.about === 'you' ? `💯 Quiz time: how well does ${c.name.split(' ')[0]} know you?` : `💯 Quiz time: how well do you know ${c.name.split(' ')[0]}?`) : `${g?.icon ?? '🎲'} You started ${gameTitle(kind).toLowerCase()} with ${c.name.split(' ')[0]}`
+    await systemLine(convId, startLine, { gameLine: true })
     core.noteEvent?.('chat-game')
     if (kind === 'trivia') loadTrivia(convId)
+    if (kind === 'quiz') loadQuiz(convId)
+    if (kind === 'truths') loadTruths(convId)
     const open = kind === 'twenty' ? OPENERS[game.thinker === 'them' ? 'twentyThem' : 'twentyYou'] : OPENERS[kind]
     if (open) gameTalk(convId, characterId, open(user, game))
   }
@@ -762,6 +770,178 @@ export function useLife(core) {
     if (g.i + 1 < g.questions.length) return setGame(convId, { i: g.i + 1, picked: null })
     await finishGame(convId, g.you > g.them ? 'you' : g.them > g.you ? 'them' : 'draw', `${g.you}–${g.them}`)
   }
+  // ----- how well do you know me -----
+  function notesFor(convId, c, aboutThem) {
+    const mem = core.memoryText?.(convId, c.id) ?? {}
+    if (!aboutThem) return [...(mem.userAll ?? []), ...(mem.userChat ?? []), ...(mem.global ?? [])].slice(-40)
+    return [...(mem.selfAll ?? []), ...(mem.selfChat ?? []), ...(mem.selfLooks ?? []), ...(keepsNonSexual(c) ? [] : mem.selfBody ?? [])].slice(-40)
+  }
+  async function loadQuiz(convId) {
+    const g = core.findConversation(convId)?.chatGame
+    const c = g && core.findCharacter(g.characterId)
+    if (!g || g.kind !== 'quiz' || !c) return
+    await setGame(convId, { status: 'loading', why: '' })
+    const aboutThem = g.about !== 'you'
+    const user = core.userNameFor(convId)
+    const notes = notesFor(convId, c, aboutThem)
+    const prompt = quizPrompt({
+      aboutThem,
+      name: c.name,
+      user,
+      description: aboutThem ? clip(c.description ?? '', 900) : '',
+      notes,
+      chat: clip(chatContext(convId, 40), 6000),
+      invent: aboutThem && !isRealPerson(c),
+      platonic: keepsNonSexual(c),
+    })
+    try {
+      const out = await completeOnce(s(), 'You write quiz questions. Reply with JSON only.', prompt, 900, {
+        temperature: 0.7,
+        maxAttempts: 4,
+        validate: (v) => {
+          try {
+            return parseTrivia(v).length >= 2
+          } catch {
+            return false
+          }
+        },
+      })
+      await setGame(convId, { status: 'playing', questions: parseTrivia(out).slice(0, 5), i: 0, picked: null, score: 0 })
+    } catch (err) {
+      await setGame(convId, { status: 'failed', why: notes.length < 2 ? (aboutThem ? `There isn't much known about ${c.name.split(' ')[0]} yet. Chat a little more first.` : `${c.name.split(' ')[0]} doesn't know much about you yet. Chat a little more first.`) : '' })
+      if (notes.length >= 2) core.fail(err)
+    }
+  }
+  // You answer (quiz about them), or reveal what they answered (quiz about you).
+  async function quizAnswer(convId, pick) {
+    const g = core.findConversation(convId)?.chatGame
+    const q = g?.questions?.[g.i]
+    if (!q || g.picked || g.status !== 'playing' || g.kind !== 'quiz') return
+    let chosen = pick
+    if (g.about === 'you') {
+      const bond = bondOf(convId, g.characterId)
+      const p = Math.min(0.92, 0.45 + (bond?.closeness ?? 30) / 200)
+      const wrong = q.options.map((_, i) => i).filter((i) => i !== q.answer)
+      chosen = Math.random() < p ? q.answer : wrong[Math.floor(Math.random() * wrong.length)]
+    }
+    const right = chosen === q.answer
+    await setGame(convId, { picked: { at: chosen }, score: (g.score ?? 0) + Number(right) })
+    const user = core.userNameFor(convId)
+    const last = g.i >= g.questions.length - 1
+    if (!last && Math.random() < 0.5)
+      gameTalk(
+        convId,
+        g.characterId,
+        g.about === 'you'
+          ? right
+            ? `Quiz about ${user}: you knew "${q.q}" (${q.options[q.answer]}). One short smug text.`
+            : `Quiz about ${user}: you got "${q.q}" wrong; you said ${q.options[chosen]}, it's ${q.options[q.answer]}. One short text: embarrassed, defensive or curious.`
+          : right
+            ? `${user} knew "${q.q}" about you (${q.options[q.answer]}). One short text.`
+            : `${user} got "${q.q}" about you wrong (they said ${q.options[chosen]}, it's ${q.options[q.answer]}). One short teasing or mock-offended text.`,
+      )
+  }
+  async function quizNext(convId) {
+    const g = core.findConversation(convId)?.chatGame
+    if (!g || g.kind !== 'quiz') return
+    if (g.i + 1 < g.questions.length) return setGame(convId, { i: g.i + 1, picked: null })
+    const c = core.findCharacter(g.characterId)
+    const first = c?.name.split(' ')[0] ?? 'They'
+    const user = core.userNameFor(convId)
+    const of = g.questions.length
+    const score = g.score ?? 0
+    await setGame(convId, { status: 'over', result: score / of >= 0.6 ? 'you' : 'them', detail: `${score}/${of}` })
+    const conv = core.findConversation(convId)
+    const entry = { about: g.about, score, of, at: Date.now(), characterId: g.characterId }
+    await core.patchConversation(convId, { quizScores: [...(conv?.quizScores ?? []), entry].slice(-20) })
+    await systemLine(convId, g.about === 'you' ? `💯 ${first} got ${score}/${of} about you` : `💯 You got ${score}/${of} about ${first}`, { gameLine: true })
+    if (conv?.characterIds.length === 1) bumpBond(convId, g.characterId, { closeness: score / of >= 0.6 ? 3 : 1 }, 'Took a quiz about each other')
+    gameTalk(
+      convId,
+      g.characterId,
+      g.about === 'you'
+        ? `You scored ${score} out of ${of} on ${user}'s "how well do you know me" quiz. React in character${score / of >= 0.8 ? ', proud' : score / of < 0.5 ? ', a little embarrassed, and ask them to tell you more about themselves' : ''}.`
+        : `${user} scored ${score} out of ${of} on your "how well do you know me" quiz. React in character${score / of >= 0.8 ? ': touched they know you so well' : score / of < 0.5 ? ': tease them for it, then tell them one thing they missed' : ''}.`,
+    )
+  }
+
+  // ----- never have I ever -----
+  async function neverAnswer(convId, have) {
+    const g = core.findConversation(convId)?.chatGame
+    if (!g || g.kind !== 'never' || g.status !== 'playing') return
+    const fingers = Math.max(0, (g.fingers ?? 5) - Number(have))
+    await setGame(convId, { fingers })
+    await core.send(convId, have ? `🙋 I have${fingers ? '' : '… and that was my last finger'}` : '😇 Never!')
+    if (!fingers) await finishGame(convId, 'them', 'you ran out of fingers', { quiet: true })
+  }
+  async function neverFinger(convId, characterId) {
+    const g = core.findConversation(convId)?.chatGame
+    if (!g || g.kind !== 'never' || g.status !== 'playing' || g.characterId !== characterId) return
+    const theirs = Math.max(0, (g.theirs ?? 5) - 1)
+    await setGame(convId, { theirs })
+    if (!theirs) await finishGame(convId, 'you', `${core.findCharacter(characterId)?.name.split(' ')[0] ?? 'they'} ran out of fingers`, { quiet: true })
+  }
+
+  // ----- two truths and a lie -----
+  async function loadTruths(convId) {
+    const g = core.findConversation(convId)?.chatGame
+    const c = g && core.findCharacter(g.characterId)
+    if (!g || g.kind !== 'truths' || !c) return
+    await setGame(convId, { status: 'loading', turn: 'them', statements: null, guess: null })
+    const notes = notesFor(convId, c, true)
+    const real = isRealPerson(c)
+    try {
+      const out = await completeOnce(s(), 'You write rounds of two truths and a lie. Reply with JSON only.', truthsPrompt({ name: c.name, description: clip(c.description ?? '', 900), notes, invent: !real, platonic: keepsNonSexual(c), used: (g.used ?? []).slice(-12) }), 400, {
+        temperature: 0.9,
+        maxAttempts: 4,
+        validate: (v) => {
+          try {
+            return !!parseTruths(v)
+          } catch {
+            return false
+          }
+        },
+      })
+      const round = parseTruths(out)
+      await setGame(convId, { status: 'playing', ...round, used: [...(g.used ?? []), ...round.statements].slice(-24) })
+      const user = core.userNameFor(convId)
+      gameTalk(
+        convId,
+        g.characterId,
+        `Two truths and a lie with ${user}, your turn. Send your three statements in one text, numbered, exactly these and in this order: 1) ${round.statements[0]} 2) ${round.statements[1]} 3) ${round.statements[2]}. Add a short playful line, and ask which one is the lie. Don't hint.`,
+      )
+    } catch (err) {
+      await setGame(convId, { status: 'failed', why: real && notes.length < 2 ? `There isn't much known about ${c.name.split(' ')[0]} yet. Chat a little more first.` : '' })
+      if (!(real && notes.length < 2)) core.fail(err)
+    }
+  }
+  async function truthsGuess(convId, i) {
+    const g = core.findConversation(convId)?.chatGame
+    if (!g || g.kind !== 'truths' || g.turn !== 'them' || g.guess != null || g.status !== 'playing') return
+    const right = i === g.lie
+    await setGame(convId, { guess: i, you: (g.you ?? 0) + Number(right), them: (g.them ?? 0) + Number(!right) })
+    // Their answer comes with the reply; the game prompt tells them how the guess went.
+    await core.send(convId, `I think number ${i + 1} is the lie`)
+  }
+  async function truthsYourTurn(convId) {
+    const g = core.findConversation(convId)?.chatGame
+    if (!g || g.kind !== 'truths') return
+    await setGame(convId, { turn: 'you', statements: null, guess: null, scored: false })
+    window.dispatchEvent(new CustomEvent('composer-fill', { detail: { convId, text: 'My turn! Two truths and a lie:\n1) \n2) \n3) ' } }))
+  }
+  async function truthsScore(convId, fooled) {
+    const g = core.findConversation(convId)?.chatGame
+    if (!g || g.kind !== 'truths' || g.turn !== 'you' || g.scored) return
+    await setGame(convId, { scored: true, fooled, you: (g.you ?? 0) + Number(fooled), them: (g.them ?? 0) + Number(!fooled) })
+    await core.send(convId, fooled ? 'Nope! Fooled you 😏' : 'Ugh, you got it 😤')
+  }
+  async function truthsNext(convId) {
+    const g = core.findConversation(convId)?.chatGame
+    if (!g || g.kind !== 'truths') return
+    await setGame(convId, { round: (g.round ?? 1) + 1 })
+    await loadTruths(convId)
+  }
+
   async function tttPlay(convId, cell) {
     const g = core.findConversation(convId)?.chatGame
     if (!g || g.kind !== 'ttt' || g.turn !== 'X' || g.board[cell] || g.roundOver || g.status !== 'playing') return
@@ -853,7 +1033,7 @@ export function useLife(core) {
     const result = chess.isCheckmate() ? (chess.turn() === 'b' ? 'you' : 'them') : 'draw'
     await finishGame(convId, result, chess.isCheckmate() ? 'checkmate' : chess.isStalemate() ? 'stalemate' : 'draw')
   }
-  async function finishGame(convId, result, detail = '') {
+  async function finishGame(convId, result, detail = '', { quiet = false } = {}) {
     const g = core.findConversation(convId)?.chatGame
     if (!g || g.status === 'over') return
     const c = core.findCharacter(g.characterId)
@@ -864,6 +1044,7 @@ export function useLife(core) {
     await systemLine(convId, result === 'you' ? `🏆 You won ${title}${detail ? ` (${detail})` : ''}` : result === 'them' ? `🏁 ${first} won ${title}${detail ? ` (${detail})` : ''}` : `🤝 ${gameTitle(g.kind)} ended in a draw${detail && detail !== 'draw' ? ` (${detail})` : ''}`, { gameLine: true })
     if (result === 'you') core.noteEvent?.('game-win')
     if (core.findConversation(convId)?.characterIds.length === 1) bumpBond(convId, g.characterId, { closeness: 2, tension: -1 }, `Played ${title} together`)
+    if (quiet) return
     gameTalk(
       convId,
       g.characterId,
@@ -879,6 +1060,11 @@ export function useLife(core) {
     const g = core.findConversation(convId)?.chatGame
     if (!g) return
     if (g.status === 'playing' && resign && (g.kind === 'chess' || g.kind === 'ttt' || g.kind === 'trivia')) return finishGame(convId, 'them', g.kind === 'chess' ? 'you resigned' : 'you quit')
+    if (resign && g.status !== 'over' && g.kind === 'truths' && (g.you || g.them)) return finishGame(convId, g.you > g.them ? 'you' : g.them > g.you ? 'them' : 'draw', `${g.you ?? 0}–${g.them ?? 0}`)
+    if (resign && g.status === 'playing' && g.kind === 'never') {
+      const d = (g.fingers ?? 5) - (g.theirs ?? 5)
+      return finishGame(convId, d > 0 ? 'you' : d < 0 ? 'them' : 'draw', `fingers: you ${g.fingers ?? 5}, ${core.findCharacter(g.characterId)?.name.split(' ')[0] ?? 'them'} ${g.theirs ?? 5}`)
+    }
     if (g.status === 'playing' && g.kind === 'twenty' && g.thinker === 'them') {
       await setGame(convId, { status: 'over', result: 'them', detail: 'gave up' })
       await systemLine(convId, `❓ It was ${g.secret}`, { gameLine: true })
@@ -934,6 +1120,16 @@ export function useLife(core) {
     loadTrivia,
     triviaAnswer,
     triviaNext,
+    loadQuiz,
+    quizAnswer,
+    quizNext,
+    neverAnswer,
+    neverFinger,
+    loadTruths,
+    truthsGuess,
+    truthsYourTurn,
+    truthsScore,
+    truthsNext,
     tttPlay,
     tttNextRound,
     chessPlay,

@@ -10,6 +10,8 @@ import { MemoryWindow } from './Memory.jsx'
 import { PersonaWindow } from './Personas.jsx'
 import { ScenarioWindow, DateWindow, StoryMapWindow } from './StoryWindows.jsx'
 import { GamesWindow } from './ChatGames.jsx'
+import { TimeSkipWindow, PlotTwistWindow, CountdownWindow } from './WorldWindows.jsx'
+import { WrappedWindow } from './Wrapped.jsx'
 
 function snippet(text, term, size = 120) {
   const t = stripHiddenTags(text).replace(/\s+/g, ' ')
@@ -122,6 +124,10 @@ export function ChatMenu({ conversation, members, messages }) {
             {item('🎲', 'Play a game', () => setWin('games'), { testId: 'menu-games' })}
             {item('📜', 'Narrator', () => app.toggleNarrator(convId), { state: !!conversation.narrator, testId: 'menu-narrator' })}
             {item('🗺️', 'Story map', () => setWin('map'), { testId: 'menu-map' })}
+            {item('⏩', 'Time skip', () => setWin('skip'), { testId: 'menu-time-skip' })}
+            {item('🌀', 'Plot twist', () => setWin('twist'), { testId: 'menu-plot-twist' })}
+            {item('⏳', 'Countdowns', () => setWin('countdowns'), { testId: 'menu-countdowns' })}
+            {single && item('🎁', 'Wrapped', () => setWin('wrapped'), { testId: 'menu-wrapped' })}
           </div>
         </PointMenu>
       )}
@@ -132,6 +138,10 @@ export function ChatMenu({ conversation, members, messages }) {
       {win === 'date' && <DateWindow conversation={conversation} members={members} onClose={close} />}
       {win === 'games' && <GamesWindow conversation={conversation} members={members} onClose={close} />}
       {win === 'map' && <StoryMapWindow conversation={conversation} onClose={close} />}
+      {win === 'skip' && <TimeSkipWindow conversation={conversation} onClose={close} />}
+      {win === 'twist' && <PlotTwistWindow conversation={conversation} onClose={close} />}
+      {win === 'countdowns' && <CountdownWindow conversation={conversation} onClose={close} />}
+      {win === 'wrapped' && single && <WrappedWindow characterId={single.id} onClose={close} />}
       {win === 'export' && <ExportWindow conversation={conversation} title={title} members={members} messages={messages} onClose={close} />}
       {win === 'people' && <PeopleWindow conversation={conversation} members={members} onClose={close} />}
       {win === 'pinned' && <MessageListWindow kind="pinned" messages={messages} onJump={jump} onClose={close} />}

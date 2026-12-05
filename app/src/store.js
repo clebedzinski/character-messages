@@ -48,13 +48,15 @@ import { closeTopmost } from './backstack.js'
 import { applyAppearance, applyDiscreet, watchSystemTheme } from './appearance.js'
 import { setHapticsLevel } from './haptics.js'
 import { GAMES } from './games/engine.js'
-import { availability, replyPlan, spontaneousChance, defaultSchedule, generateSchedule, niceTime } from './schedule.js'
+import { availability, replyPlan, spontaneousChance, defaultSchedule, generateSchedule, niceTime, zoneOf, zoneOffset, shiftSchedule } from './schedule.js'
 import { messageTone, systemNotification, askPermission, setBadge, inQuietHours, VIBES } from './notify.js'
 import { buzz } from './haptics.js'
 import { extractTextingTags, splitBurst, burstGap, typoRate, makeTypo, textingInstructions } from './texting.js'
 import { findGif } from './gifs.js'
 import { newlyUnlocked } from './achievements.js'
 import { useLife, extractStoryTags } from './life.js'
+import { useWorld } from './world.js'
+import { effectFor, effectName, playEffect } from './effects.js'
 import { useMedia } from './media.js'
 import { useArt } from './art.js'
 import { loadAudio } from './voicenotes.js'
@@ -133,7 +135,7 @@ export function extractPhoto(text) {
 }
 
 // Character fields that only change in the background or on the contact card.
-const LIVE_FIELDS = ['stories', 'storyAt', 'growth', 'growthAt', 'growthHistory', 'grows', 'label', 'memory', 'blink', 'look']
+const LIVE_FIELDS = ['stories', 'storyAt', 'growth', 'growthAt', 'growthHistory', 'grows', 'label', 'memory', 'blink', 'look', 'status']
 const PHOTO_STYLE =
   'Photorealistic, real photograph taken on a smartphone camera, natural lighting, true-to-life skin and materials, slight phone-camera grain, candid and believable. Not an illustration, painting, anime or 3D render. No text, captions or watermarks. Any person shown is an adult.'
 
@@ -168,6 +170,7 @@ export function AppProvider({ children }) {
   const toastRef = useRef(null)
   toastRef.current = toast
   const lifeRef = useRef(null)
+  const worldRef = useRef(null)
   const mediaRef = useRef(null)
   const recallRef = useRef(new Map()) // convId → { at, characterId, moments }
   const [busy, setBusyState] = useState({})
@@ -404,6 +407,8 @@ export function AppProvider({ children }) {
     const text = stripHiddenTags(messageText(m))
     if (m.gift) return `${m.gift.emoji ?? '🎁'} ${m.gift.name}${m.gift.note ? `: ${m.gift.note}` : ''}`
     if (m.voicemail) return '📞 Voicemail'
+    if (m.hidden || v.hidden) return '🫧 Sent with invisible ink'
+    if (m.viewOnce || v.photo?.viewOnce) return '1️⃣ Photo'
     if (m.voiceNote || v.voice?.status === 'ready') return `🎤 Voice message${(m.voiceNote ?? v.voice)?.duration ? ` (${Math.round((m.voiceNote ?? v.voice).duration)}s)` : ''}`
     if (m.call) return text.split('.')[0]
     if (text) return text
@@ -497,6 +502,7 @@ export function AppProvider({ children }) {
           gifs: st.gifsFromCharacters !== false,
           voiceNotes: st.voiceNotes ?? 'sometimes',
           calls: st.incomingCalls !== false && ids.length === 1,
+          effects: st.screenEffects !== false,
         }),
       )
     const c = characterId ? findCharacter(characterId) : null
@@ -504,6 +510,7 @@ export function AppProvider({ children }) {
     if (c?.birthday && c.birthday.slice(-5) === today) extras.push('Today is your birthday.')
     if (st.userBirthday && st.userBirthday.slice(-5) === today) extras.push(`Today is ${userName}'s birthday.`)
     extras.push(...(lifeRef.current?.promptExtras(convId, characterId) ?? []))
+    extras.push(...(worldRef.current?.promptExtras(convId, characterId, { call: !!opts.call }) ?? []))
     const edit = !opts.call && characterId ? mediaRef.current?.editPromptLine(convId, characterId) : null
     if (edit) extras.push(edit)
     if (characterId && opts.recall !== false) {
@@ -511,7 +518,9 @@ export function AppProvider({ children }) {
       if (moments.length) extras.push(recallPrompt(moments, { userName }))
     }
     const lastSaid = conversationMessages(convId).filter((m) => m.sender !== 'system').at(-1)
-    if (!opts.call && lastSaid?.sender === 'user' && lastSaid.image)
+    if (!opts.call && lastSaid?.sender === 'user' && lastSaid.viewOnce && lastSaid.image)
+      extras.push(`${userName} just sent you a view-once photo: you get one look before it disappears, so react to it now. You may tease them about why it had to be view-once.`)
+    else if (!opts.call && lastSaid?.sender === 'user' && lastSaid.image)
       extras.push(`${userName} just sent you a photo. Look at it closely and react to specific details you notice (what they're wearing, the food, the view, the mess, the expression), the way a real person texting back would. Never describe it like a caption.`)
     return {
       autoRemove: st.autoRemoveCharacters !== false,
@@ -575,6 +584,13 @@ export function AppProvider({ children }) {
       voice: tags.voice && !!text,
       call: tags.call,
       scene: story.scene,
+      effect: effectName(tags.effect) || (settingsRef.current.autoEffects !== false ? effectFor(text) : null),
+      hidden: !!tags.hidden,
+      viewOnce: !!tags.viewOnce && !!photo,
+      hesitate: !!tags.hesitate,
+      status: tags.status,
+      countdown: tags.countdown,
+      finger: !!tags.finger,
     }
   }
   // Song, place and GIF cards that ride along with a version of a message.
@@ -743,6 +759,7 @@ export function AppProvider({ children }) {
         dataUrl: result.blob ? undefined : result.url,
         createdAt: Date.now(),
         provider: `📷 ${c.name.split(' ')[0]} · ${result.provider}`,
+        ...(v.photo.viewOnce ? { viewOnce: true } : {}),
         gen: genWith(result, {
           brief: `${kind === 'selfie' ? 'A selfie' : 'A photo'} ${c.name} chose to send: ${v.photo.brief}`,
           writer: { system: dirSystem, input: dirInput, output: out },
@@ -820,7 +837,9 @@ export function AppProvider({ children }) {
     return !!conv && conv.characterIds.some((id) => situationOf(convId, id) === 'texting')
   }
   function scheduleOf(c) {
-    return c.schedule ?? defaultSchedule(c)
+    const base = c.schedule ?? defaultSchedule(c)
+    const tz = zoneOf(c)
+    return tz ? shiftSchedule(base, zoneOffset(tz)) : base
   }
   const scheduling = useRef(new Set())
   async function ensureSchedule(id) {
@@ -864,7 +883,8 @@ export function AppProvider({ children }) {
     if (!c || !msg) return
     const s = settingsRef.current
     const conv = findConversation(convId)
-    const text = stripHiddenTags(messageText(msg)) || (msg.versions?.[msg.versionIndex]?.photo ? '📷 Photo' : '')
+    const mv = msg.versions?.[msg.versionIndex]
+    const text = mv?.hidden ? '🫧 Sent with invisible ink' : stripHiddenTags(messageText(msg)) || (mv?.photo ? (mv.photo.viewOnce ? '1️⃣ Photo' : '📷 Photo') : '')
     const visible = document.visibilityState === 'visible'
     if (visible && currentChatId() === convId) return
     // Muted chats stay quiet: no banner, no sound, no notification. The unread count still shows.
@@ -1362,6 +1382,36 @@ ${
     await speak(text, findCharacter(characterId), settingsRef.current, (why) => showToast(`AI voice failed, used device voice. ${why}`, 4000), mood)
   }
 
+  async function hesitate(convId, name, live) {
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms))
+    setTyping({ convId, name, attempt: 1, label: '' })
+    await wait(1200 + Math.random() * 900)
+    if (!live()) return
+    setTyping((t) => (t?.convId === convId ? null : t))
+    await wait(1600 + Math.random() * 1400)
+    if (!live()) return
+    setTyping({ convId, name, attempt: 1, label: '' })
+    await wait(900 + Math.random() * 800)
+  }
+  // A view-once photo you sent is gone once they've answered it.
+  async function closeViewOnce(convId, before) {
+    for (const m of conversationMessages(convId).filter((x) => x.sender === 'user' && x.viewOnce && !x.viewOnceOpened && x.createdAt <= before))
+      await updateMessage(m.id, (x) => ({ ...x, image: undefined, viewOnceOpened: Date.now() }))
+  }
+  // You open a view-once photo they sent: one look, then it's gone for good.
+  async function openedViewOnce(messageId) {
+    const m = findMessage(messageId)
+    const v = m?.versions[m.versionIndex]
+    if (!v?.photo?.viewOnce || m.viewedOnce) return
+    await updateMessage(messageId, (x) => ({ ...x, viewedOnce: Date.now() }))
+    const id = v.photo.imageId
+    if (id) {
+      await (await getDb()).delete('images', id)
+      noteDeleted('images', [id])
+      setImages(imagesRef.current.filter((i) => i.id !== id))
+    }
+  }
+
   async function generateFor(convId, characterId, opts) {
     const token = opts.token ?? tokenRef.current
     // Simulated deliveries keep going even when you type or send meanwhile.
@@ -1406,11 +1456,19 @@ ${
       }
       if (final.react && opts.mode !== 'spontaneous') await reactToUser(convId, characterId, final.react)
       if (final.later) await addPromise(convId, characterId, final.later.at, final.later.about)
+      if (final.status) await patchCharacter(characterId, { status: { text: final.status, at: Date.now() } })
+      if (final.countdown) await worldRef.current?.addCountdown(convId, { ...final.countdown, by: characterId }, { quiet: false })
+      if (final.finger) lifeRef.current?.neverFinger(convId, characterId)
       if (!final.text && !final.photo && !final.gif && !final.song && !final.location) return null
       // Simulated texting: they take a moment to type it out.
       if (opts.humanTyping && currentChatId() === convId && document.visibilityState === 'visible')
         await new Promise((r) => setTimeout(r, Math.max(1200, Math.min(9000, (final.text?.length ?? 20) * 45))))
       const backdated = opts.at && opts.at < Date.now() - 30000 ? opts.at : null
+      // Unsure what to say: typing, stopping, typing again.
+      if (final.hesitate && texting && !backdated && live() && currentChatId() === convId && document.visibilityState === 'visible') {
+        await hesitate(convId, character.name, live)
+        if (!live()) return null
+      }
       // The story moved somewhere new: a scene card comes first.
       if (final.scene && live()) await lifeRef.current?.addScene(convId, final.scene, (backdated ?? Date.now()) - 1)
       const asVoice = final.voice && settingsRef.current.voiceNotes !== 'off'
@@ -1449,9 +1507,11 @@ ${
               modelId: result.modelId,
               mood: final.mood,
               events: final.events,
-              ...(last && final.photo ? { photo: { ...final.photo, status: 'developing' } } : {}),
+              ...(last && final.photo ? { photo: { ...final.photo, status: 'developing', ...(final.viewOnce ? { viewOnce: true } : {}) } } : {}),
               ...(last ? cardsOf(final) : {}),
               ...(voice ? { voice } : {}),
+              ...(last && final.effect ? { effect: final.effect } : {}),
+              ...(final.hidden ? { hidden: true } : {}),
             },
           ],
           versionIndex: 0,
@@ -1459,12 +1519,14 @@ ${
           ...(parts.length > 1 ? { burst: i } : {}),
         }
         await putMessage(created)
+        if (last && final.effect && !backdated && currentChatId() === convId && document.visibilityState === 'visible') playEffect(final.effect)
         if (last && final.photo) developPhoto(created.id, 0)
         if (last && final.gif) resolveGif(created.id, 0)
         if (typo) fixTypoLater(created, typo, !!backdated)
         if (last && final.unsend && !backdated) unsendLater(created.id)
       }
       if (!created) return null
+      await closeViewOnce(convId, created.createdAt)
       if (final.game) created = await offerGame(created, final.game)
       maybeRemember(convId, characterId)
       maybeAutoTitle(convId)
@@ -1564,6 +1626,7 @@ ${
     const token = tokenRef.current
     const now = extra.at && extra.at < Date.now() ? extra.at : Date.now()
     const sentId = makeId('m')
+    const effect = effectName(extra.effect) || (settingsRef.current.autoEffects !== false && !extra.background ? effectFor(body) : null)
     await putMessage({
       id: sentId,
       conversationId: convId,
@@ -1579,8 +1642,12 @@ ${
       ...(extra.storyReply ? { storyReply: extra.storyReply } : {}),
       ...(extra.voiceNote ? { voiceNote: extra.voiceNote } : {}),
       ...(extra.voicemail ? { voicemail: true } : {}),
+      ...(effect ? { effect } : {}),
+      ...(extra.hidden ? { hidden: true } : {}),
+      ...(extra.viewOnce && image ? { viewOnce: true } : {}),
       ...(quote ? { replyTo: { id: quote.id, from: quote.from, text: clip(quote.text, 300) } } : {}),
     })
+    if (effect && currentChatId() === convId) playEffect(effect)
     if (quote && !extra.background) setReplyDraft(null)
     if (image) captionPhoto(sentId)
     const conv = findConversation(convId)
@@ -1755,6 +1822,7 @@ ${
       }
       await celebrations()
       await lifeRef.current?.tick()
+      await worldRef.current?.worldTick()
     } finally {
       lifeBusy.current = false
     }
@@ -3151,8 +3219,27 @@ ${
     profilePicture,
     interrupt,
     tokenRef,
+    memoryText,
   })
   lifeRef.current = life
+
+  // Batch 6: the real world around the story, countdowns, time skips (world.js).
+  const world = useWorld({
+    settingsRef,
+    conversationsRef,
+    findCharacter,
+    findConversation,
+    conversationMessages,
+    patchConversation,
+    putMessage,
+    generateFor,
+    showToast,
+    userNameFor,
+    interrupt,
+    setSituation,
+    noteEvent,
+  })
+  worldRef.current = world
 
   const media = useMedia({
     settingsRef,
@@ -3214,6 +3301,8 @@ ${
 
   const value = {
     ...life,
+    ...world,
+    openedViewOnce,
     ...media,
     ...art,
     ...sync,

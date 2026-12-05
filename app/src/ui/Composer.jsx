@@ -9,6 +9,7 @@ import { MediaSheet } from './MediaSheet.jsx'
 import { Floating } from './Floating.jsx'
 import { useBackHandler } from '../backstack.js'
 import { canRecord, startRecording, formatSeconds } from '../voicenotes.js'
+import { EFFECTS } from '../effects.js'
 
 export function Composer({ conversationId }) {
   const app = useApp()
@@ -117,7 +118,7 @@ export function Composer({ conversationId }) {
   function sendDown() {
     press.current.long = false
     window.clearTimeout(press.current.timer)
-    if (!textRef.current.trim()) return
+    if (!textRef.current.trim() && !image) return
     press.current.timer = window.setTimeout(() => {
       press.current.long = true
       buzz('menu')
@@ -128,7 +129,7 @@ export function Composer({ conversationId }) {
     window.clearTimeout(press.current.timer)
   }
 
-  async function submit() {
+  async function submit(options = {}) {
     const body = text
     const pic = image
     setText('')
@@ -141,7 +142,7 @@ export function Composer({ conversationId }) {
       return
     }
     const reply = app.replyDraft?.convId === conversationId ? app.replyDraft : undefined
-    await app.send(conversationId, body, pic || undefined, reply)
+    await app.send(conversationId, body, pic || undefined, reply, options)
   }
 
   return (
@@ -184,7 +185,13 @@ export function Composer({ conversationId }) {
       )}
       {schedule && (
         <ScheduleDialog
+          hasText={!!text.trim()}
+          hasImage={!!image}
           onClose={() => setSchedule(false)}
+          onSend={(options) => {
+            setSchedule(false)
+            submit(options)
+          }}
           onPick={async (at) => {
             setSchedule(false)
             const reply = app.replyDraft?.convId === conversationId ? app.replyDraft : undefined
@@ -274,14 +281,14 @@ export function Composer({ conversationId }) {
         className={`mic send ${!text.trim() && !image ? 'idle' : ''}`}
         type="submit"
         aria-label={text.trim() || image ? 'Send' : 'Get another message'}
-        title={text.trim() || image ? 'Send (hold to schedule)' : 'Empty send: they text again'}
+        title={text.trim() || image ? 'Send (hold for effects, invisible ink or to schedule)' : 'Empty send: they text again'}
         data-testid="send"
         onPointerDown={sendDown}
         onPointerUp={sendUp}
         onPointerLeave={sendUp}
         onPointerCancel={sendUp}
         onContextMenu={(e) => {
-          if (!text.trim()) return
+          if (!text.trim() && !image) return
           e.preventDefault()
           window.clearTimeout(press.current.timer)
           press.current.long = true
@@ -306,8 +313,11 @@ function toLocalInput(t) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
 }
 
-// Hold the send button: pick when this text goes out.
-function ScheduleDialog({ onPick, onClose }) {
+// Hold the send button: send with an effect or invisible ink, or pick when this text goes out.
+function ScheduleDialog({ onPick, onSend, onClose, hasText = true, hasImage = false }) {
+  const [effect, setEffect] = useState('')
+  const [ink, setInk] = useState(false)
+  const [once, setOnce] = useState(false)
   const now = new Date()
   const at = (h, addDays = 0) => {
     const d = new Date(now)
@@ -324,15 +334,43 @@ function ScheduleDialog({ onPick, onClose }) {
   ]
   const [custom, setCustom] = useState(toLocalInput(now.getTime() + 2 * 3600_000))
   return (
-    <Floating title="Schedule message" onClose={onClose} testId="schedule-dialog">
-      <div className="schedule-options">
+    <Floating title="Send with…" onClose={onClose} testId="schedule-dialog">
+      <div className="send-fx" role="radiogroup" aria-label="Screen effect">
+        {Object.entries(EFFECTS).map(([id, fx]) => (
+          <button key={id} type="button" role="radio" aria-checked={effect === id} className={effect === id ? 'on' : ''} onClick={() => setEffect(effect === id ? '' : id)} data-testid={`send-fx-${id}`}>
+            <span>{fx.icon}</span>
+            <small>{fx.label}</small>
+          </button>
+        ))}
+      </div>
+      <label className="toggle-row compact">
+        <span className="toggle-copy">
+          <span>🫧 Invisible ink</span>
+          <small>Hidden under a shimmer until tapped.</small>
+        </span>
+        <input type="checkbox" className="switch" checked={ink} onChange={(e) => setInk(e.target.checked)} data-testid="send-ink" />
+      </label>
+      {hasImage && (
+        <label className="toggle-row compact">
+          <span className="toggle-copy">
+            <span>1️⃣ View once</span>
+            <small>They get one look at the photo, then it's gone.</small>
+          </span>
+          <input type="checkbox" className="switch" checked={once} onChange={(e) => setOnce(e.target.checked)} data-testid="send-view-once" />
+        </label>
+      )}
+      <button type="button" className="btn primary" onClick={() => onSend({ ...(effect ? { effect } : {}), ...(ink ? { hidden: true } : {}), ...(once ? { viewOnce: true } : {}) })} data-testid="send-with">
+        Send now
+      </button>
+      {hasText && !hasImage && <p className="send-or">Or schedule it</p>}
+      {hasText && !hasImage && <div className="schedule-options">
         {options.map(([label, t]) => (
           <button key={label} type="button" className="schedule-option" onClick={() => onPick(t)}>
             <span>🕒</span> {label}
           </button>
         ))}
-      </div>
-      <label className="schedule-custom">
+      </div>}
+      {hasText && !hasImage && <><label className="schedule-custom">
         <span>Pick a date and time</span>
         <input type="datetime-local" value={custom} min={toLocalInput(now.getTime())} onChange={(e) => setCustom(e.target.value)} data-testid="schedule-at" />
       </label>
@@ -346,7 +384,7 @@ function ScheduleDialog({ onPick, onClose }) {
         }}
       >
         Schedule
-      </button>
+      </button></>}
     </Floating>
   )
 }

@@ -40,7 +40,7 @@ export function GamesWindow({ conversation, members, onClose }) {
             <button
               key={g.id}
               type="button"
-              onClick={() => (g.id === 'twenty' || g.id === 'trivia' ? setKind(g.id) : start(g.id))}
+              onClick={() => (g.id === 'twenty' || g.id === 'trivia' || g.id === 'quiz' ? setKind(g.id) : start(g.id))}
               data-testid={`game-${g.id}`}
             >
               <span className="game-icon">{g.icon}</span>
@@ -65,6 +65,23 @@ export function GamesWindow({ conversation, members, onClose }) {
             <span className="persona-copy">
               <b>You think of something</b>
               <small>{first} asks the questions.</small>
+            </span>
+          </button>
+        </div>
+      ) : kind === 'quiz' ? (
+        <div className="game-pick">
+          <button type="button" onClick={() => start('quiz', { about: 'them' })} data-testid="quiz-them">
+            <span className="game-icon">🧠</span>
+            <span className="persona-copy">
+              <b>How well do you know {first}?</b>
+              <small>Five questions about them. You answer.</small>
+            </span>
+          </button>
+          <button type="button" onClick={() => start('quiz', { about: 'you' })} data-testid="quiz-you">
+            <span className="game-icon">🪞</span>
+            <span className="persona-copy">
+              <b>How well does {first} know you?</b>
+              <small>Five questions about you, from what you've told them. They answer.</small>
             </span>
           </button>
         </div>
@@ -244,6 +261,167 @@ function Trivia({ conv, game, first }) {
   )
 }
 
+function Quiz({ conv, game, first }) {
+  const app = useApp()
+  if (game.status === 'loading') return <p className="hint game-status">Writing questions from everything you've said…</p>
+  if (game.status === 'failed')
+    return (
+      <p className="hint game-status" data-testid="quiz-failed">
+        {game.why || "Couldn't write the questions."}{' '}
+        {!game.why && (
+          <button type="button" className="link" onClick={() => app.loadQuiz(conv.id)}>
+            Try again
+          </button>
+        )}
+      </p>
+    )
+  const q = game.questions?.[game.i]
+  if (!q) return null
+  const p = game.picked
+  const aboutYou = game.about === 'you'
+  return (
+    <div className="trivia quiz" data-testid="quiz">
+      <div className="trivia-head">
+        <small>
+          {aboutYou ? `About you · ${first} answers` : `About ${first}`} · {game.i + 1} of {game.questions.length}
+        </small>
+        <span className="game-score" data-testid="quiz-score">
+          {game.score ?? 0} right
+        </span>
+      </div>
+      <p className="trivia-q">{q.q}</p>
+      <div className="trivia-options">
+        {q.options.map((o, i) => (
+          <button
+            key={i}
+            type="button"
+            disabled={!!p || aboutYou}
+            className={p ? (i === q.answer ? 'right' : i === p.at ? 'wrong' : '') : aboutYou && i === q.answer ? 'yours' : ''}
+            onClick={() => app.quizAnswer(conv.id, i)}
+            data-testid="quiz-option"
+          >
+            {o}
+            {p && i === p.at && <small className="trivia-who">{aboutYou ? first : 'you'}</small>}
+          </button>
+        ))}
+      </div>
+      {aboutYou && !p && (
+        <button type="button" className="chip" onClick={() => app.quizAnswer(conv.id)} data-testid="quiz-reveal">
+          See what {first} says
+        </button>
+      )}
+      {p && (
+        <button type="button" className="chip" onClick={() => app.quizNext(conv.id)} data-testid="quiz-next">
+          {game.i + 1 < game.questions.length ? 'Next question' : 'See the score'}
+        </button>
+      )}
+    </div>
+  )
+}
+
+function Fingers({ n, label }) {
+  return (
+    <span className="fingers" aria-label={`${label}: ${n} fingers up`}>
+      <small>{label}</small>
+      {Array.from({ length: 5 }, (_, i) => (
+        <i key={i} className={i < n ? 'up' : 'down'} />
+      ))}
+    </span>
+  )
+}
+
+function Never({ conv, game, first }) {
+  const app = useApp()
+  return (
+    <div className="never" data-testid="never">
+      <div className="never-hands">
+        <Fingers n={game.fingers ?? 5} label="You" />
+        <Fingers n={game.theirs ?? 5} label={first} />
+      </div>
+      <div className="game-talk">
+        <button type="button" className="chip" onClick={() => app.neverAnswer(conv.id, true)} data-testid="never-have">
+          🙋 I have
+        </button>
+        <button type="button" className="chip" onClick={() => app.neverAnswer(conv.id, false)} data-testid="never-never">
+          😇 Never
+        </button>
+        <button type="button" className="chip" onClick={() => window.dispatchEvent(new CustomEvent('composer-fill', { detail: { convId: conv.id, text: 'Never have I ever ' } }))} data-testid="never-mine">
+          🎯 My turn
+        </button>
+      </div>
+    </div>
+  )
+}
+
+function Truths({ conv, game, first }) {
+  const app = useApp()
+  const head = (
+    <div className="trivia-head">
+      <small>Round {game.round ?? 1}</small>
+      <Score game={game} first={first} />
+    </div>
+  )
+  if (game.status === 'loading')
+    return (
+      <div className="truths">
+        {head}
+        <p className="hint game-status">{first} is thinking up two truths and a lie…</p>
+      </div>
+    )
+  if (game.status === 'failed')
+    return (
+      <p className="hint game-status" data-testid="truths-failed">
+        {game.why || "Couldn't make a round."}{' '}
+        {!game.why && (
+          <button type="button" className="link" onClick={() => app.loadTruths(conv.id)}>
+            Try again
+          </button>
+        )}
+      </p>
+    )
+  if (game.turn === 'you')
+    return (
+      <div className="truths" data-testid="truths">
+        {head}
+        <p className="game-status">Your turn: send three things about you, one of them a lie. Then tell {first} if they got it.</p>
+        {game.scored ? (
+          <button type="button" className="chip" onClick={() => app.truthsNext(conv.id)} data-testid="truths-next">
+            Next round
+          </button>
+        ) : (
+          <div className="game-talk">
+            <button type="button" className="chip" onClick={() => app.truthsScore(conv.id, false)} data-testid="truths-caught">
+              😤 They got it
+            </button>
+            <button type="button" className="chip" onClick={() => app.truthsScore(conv.id, true)} data-testid="truths-fooled">
+              😏 Fooled them!
+            </button>
+          </div>
+        )}
+      </div>
+    )
+  const g = game.guess
+  return (
+    <div className="truths" data-testid="truths">
+      {head}
+      <p className="game-status">{g == null ? `Which one is ${first}'s lie?` : g === game.lie ? 'You caught the lie!' : `Fooled! The lie was number ${game.lie + 1}.`}</p>
+      <div className="trivia-options">
+        {(game.statements ?? []).map((st, i) => (
+          <button key={i} type="button" disabled={g != null} className={g != null ? (i === game.lie ? 'wrong lie' : i === g ? 'picked' : 'right') : ''} onClick={() => app.truthsGuess(conv.id, i)} data-testid="truths-option">
+            <b>{i + 1}.</b> {st}
+            {g != null && i === game.lie && <small className="trivia-who">the lie</small>}
+          </button>
+        ))}
+      </div>
+      {g != null && (
+        <button type="button" className="chip" onClick={() => app.truthsYourTurn(conv.id)} data-testid="truths-your-turn">
+          Your turn
+        </button>
+      )}
+    </div>
+  )
+}
+
 function TalkButtons({ conv, items }) {
   const app = useApp()
   return (
@@ -280,13 +458,13 @@ export function ChatGamePanel({ conversation }) {
         <button type="button" className="game-name" onClick={() => setSmall(!small)} aria-expanded={!small}>
           {meta?.icon} {meta?.title} <span className="chev">{small ? '▴' : '▾'}</span>
         </button>
-        {!over && ['chess', 'ttt', 'trivia'].includes(game.kind) && (
+        {!over && ['chess', 'ttt', 'trivia', 'never', 'truths'].includes(game.kind) && (
           <button type="button" className="link" onClick={() => app.endChatGame(conversation.id, { resign: true })} data-testid="game-resign">
-            {game.kind === 'chess' ? 'Resign' : 'Quit'}
+            {game.kind === 'chess' ? 'Resign' : game.kind === 'never' || game.kind === 'truths' ? 'End game' : 'Quit'}
           </button>
         )}
         {over && (
-          <button type="button" className="link" onClick={() => app.endChatGame(conversation.id).then(() => app.startChatGame(conversation.id, game.kind, game.characterId, { thinker: game.thinker, topic: game.topic }))}>
+          <button type="button" className="link" onClick={() => app.endChatGame(conversation.id).then(() => app.startChatGame(conversation.id, game.kind, game.characterId, { thinker: game.thinker, topic: game.topic, about: game.about }))}>
             Play again
           </button>
         )}
@@ -298,13 +476,16 @@ export function ChatGamePanel({ conversation }) {
         <div className="game-body">
           {over && game.kind !== 'chess' && (
             <p className="game-status" data-testid="game-result">
-              {game.result === 'you' ? '🏆 You won!' : game.result === 'them' ? `🏁 ${first} won` : '🤝 A draw'}
-              {game.detail ? ` · ${game.detail}` : ''}
+              {game.kind === 'quiz' ? `💯 ${game.about === 'you' ? `${first} got` : 'You got'} ${game.detail}` : game.result === 'you' ? '🏆 You won!' : game.result === 'them' ? `🏁 ${first} won` : '🤝 A draw'}
+              {game.kind !== 'quiz' && game.detail ? ` · ${game.detail}` : ''}
             </p>
           )}
           {game.kind === 'ttt' && !over && <TicTacToe conv={conversation} game={game} first={first} />}
           {game.kind === 'chess' && <Chess conv={conversation} game={game} first={first} />}
           {game.kind === 'trivia' && !over && <Trivia conv={conversation} game={game} first={first} />}
+          {game.kind === 'quiz' && !over && <Quiz conv={conversation} game={game} first={first} />}
+          {game.kind === 'never' && !over && <Never conv={conversation} game={game} first={first} />}
+          {game.kind === 'truths' && !over && <Truths conv={conversation} game={game} first={first} />}
           {game.kind === 'truth' && !over && (
             <TalkButtons
               conv={conversation}

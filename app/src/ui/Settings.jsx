@@ -14,6 +14,27 @@ import { PersonaManager } from './Personas.jsx'
 import { PrivateMode } from './PrivateMode.jsx'
 import { DriveSync } from './DriveSync.jsx'
 import { infoHoldMs } from './ImageInfo.jsx'
+import { PlacePicker } from './WorldWindows.jsx'
+import { StorageManager } from './Storage.jsx'
+import { SHORTCUTS } from './Keys.jsx'
+import { regionOf } from '../seasons.js'
+import { usesFahrenheit } from '../weather.js'
+
+const REGIONS = [
+  ['US', 'United States'],
+  ['CA', 'Canada'],
+  ['GB', 'United Kingdom'],
+  ['IE', 'Ireland'],
+  ['AU', 'Australia'],
+  ['NZ', 'New Zealand'],
+  ['MX', 'Mexico'],
+  ['FR', 'France'],
+  ['DE', 'Germany'],
+  ['IN', 'India'],
+  ['BR', 'Brazil'],
+  ['ZA', 'South Africa'],
+  ['XX', 'Somewhere else'],
+]
 
 function Section({ title, children, id }) {
   return (
@@ -140,7 +161,9 @@ export function SettingsScreen() {
             ['set-chat', 'Chat'],
             ['set-texting', 'Texting'],
             ['set-story', 'Story'],
+            ['set-world', 'Real world'],
             ['set-games', 'Games'],
+            ['set-storage', 'Storage'],
             ['set-keys', 'API keys'],
             ['models', 'Models'],
             ['set-voice', 'Voices'],
@@ -235,6 +258,10 @@ export function SettingsScreen() {
         <Section title="Backup & restore" id="set-backup">
           <BackupSection />
           <DriveSync Toggle={Toggle} />
+        </Section>
+
+        <Section title="Storage" id="set-storage">
+          <StorageManager />
         </Section>
 
         <Section title="Chat & gestures" id="set-chat">
@@ -347,7 +374,23 @@ export function SettingsScreen() {
             <input type="date" value={s.userBirthday ?? ''} onChange={(e) => set({ userBirthday: e.target.value })} data-testid="user-birthday" />
             <small className="hint">Up to three of your favorite characters text you on the day. Chat anniversaries (one month, 100 days, every year) are celebrated too.</small>
           </label>
-          <p className="hint">Hold the send button to schedule a text. Type a few words and tap 🪄 to have it written in your voice.</p>
+          <Toggle label="Screen effects" hint="Confetti, hearts, fireworks and more fill the screen when a text is sent with one." checked={s.screenEffects !== false} onChange={(v) => set({ screenEffects: v })} testId="toggle-screen-effects" />
+          <Toggle
+            label="Effects from words"
+            hint="“Happy birthday” brings balloons, “congrats” confetti, “I love you” hearts. Works both ways."
+            checked={s.autoEffects !== false}
+            onChange={(v) => set({ autoEffects: v })}
+            testId="toggle-auto-effects"
+          />
+          <Toggle label="Double-tap to ❤️" hint="Double-tap one of their texts to heart it." checked={s.doubleTapHeart !== false} onChange={(v) => set({ doubleTapHeart: v })} testId="toggle-double-tap" />
+          <Toggle
+            label="Late-night texting"
+            hint="After midnight they get sleepier, softer and more honest, and may ask why you're still up."
+            checked={s.lateNight !== false}
+            onChange={(v) => set({ lateNight: v })}
+            testId="toggle-late-night"
+          />
+          <p className="hint">Hold the send button for effects, invisible ink, view-once photos and scheduling. Type a few words and tap 🪄 to have it written in your voice.</p>
         </Section>
 
         <Section title="Story & relationships" id="set-story">
@@ -385,7 +428,66 @@ export function SettingsScreen() {
           </label>
           <Toggle label="Stories" hint="Characters post 24-hour stories, photos from their day, at the top of your chats." checked={s.stories !== false} onChange={(v) => set({ stories: v })} testId="toggle-stories" />
           <Toggle label="Social feed" hint="Characters post, comment on each other's posts and like yours." checked={s.feed !== false} onChange={(v) => set({ feed: v })} testId="toggle-feed" />
-          <p className="hint">The narrator, scenarios, dates, games and the story map are in each chat's ⋮ menu.</p>
+          <p className="hint">The narrator, scenarios, dates, games, time skips, plot twists, countdowns and the story map are in each chat's ⋮ menu.</p>
+        </Section>
+
+        <Section title="Real world" id="set-world">
+          <Toggle
+            label="Holidays and seasons"
+            hint="They know what season it is and which holidays are coming, and greet you on the big ones."
+            checked={s.holidays !== false}
+            onChange={(v) => set({ holidays: v })}
+            testId="toggle-holidays"
+          />
+          <Toggle label="Seasonal touches" hint="Snow on your chat list in December, a little magic at Halloween and Valentine's." checked={s.seasonal !== false} onChange={(v) => set({ seasonal: v })} testId="toggle-seasonal" />
+          <label className="field" data-keywords="country region holidays thanksgiving">
+            Holidays from
+            <select value={s.region ?? ''} onChange={(e) => set({ region: e.target.value })} data-testid="region-select">
+              <option value="">Automatic ({REGIONS.find(([id]) => id === regionOf({}))?.[1] ?? regionOf({})})</option>
+              {REGIONS.map(([id, label]) => (
+                <option key={id} value={id}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <Toggle
+            label="Real weather"
+            hint="They know the weather where you are (and where they live, if you set it on their contact). From Open-Meteo, free, no key."
+            checked={!!s.weather}
+            onChange={(v) => {
+              set({ weather: v })
+              if (v) window.setTimeout(() => app.warmWeather?.(), 50)
+            }}
+            testId="toggle-weather"
+          />
+          {s.weather && (
+            <PlacePicker
+              label="Where you are"
+              value={s.weatherPlace}
+              onChange={(p) => {
+                set({ weatherPlace: p ?? undefined })
+                if (p) window.setTimeout(() => app.warmWeather?.(), 50)
+              }}
+              testId="weather-place"
+            />
+          )}
+          {s.weather && (
+            <div className="field" data-keywords="celsius fahrenheit temperature unit">
+              Temperature
+              <div className="seg" role="radiogroup" data-testid="temp-unit">
+                {[
+                  ['C', '°C'],
+                  ['F', '°F'],
+                ].map(([id, label]) => (
+                  <button key={id} type="button" role="radio" aria-checked={(usesFahrenheit(s) ? 'F' : 'C') === id} className={(usesFahrenheit(s) ? 'F' : 'C') === id ? 'on' : ''} onClick={() => set({ tempUnit: id })}>
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+          <p className="hint">Where a character lives and their time zone are set on their contact (Edit → Where they live).</p>
         </Section>
 
         <Section title="Voice & calls" id="set-voice-calls">
@@ -829,6 +931,20 @@ export function SettingsScreen() {
             }}
           />
         )}
+
+        <Section title="Keyboard shortcuts" id="set-keys-help">
+          <dl className="keys-list" data-keywords="keyboard shortcut hotkey ctrl">
+            {SHORTCUTS.map(([k, what]) => (
+              <div key={k}>
+                <dt>
+                  {k.split(' ').map((p, i) => (p === '/' ? <span key={i}> / </span> : <kbd key={i}>{p}</kbd>))}
+                </dt>
+                <dd>{what}</dd>
+              </div>
+            ))}
+          </dl>
+          <p className="hint">On a phone, long-press the app icon for shortcuts to your last chat, your top pinned chat, search, and a new chat.</p>
+        </Section>
 
         <Section title="Advanced">
           <label className="field">

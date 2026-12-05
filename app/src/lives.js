@@ -370,7 +370,17 @@ Return {"emoji":"one emoji","outfit":"one line: the pieces, colours, fabrics"${c
   }
 
   // ----- the clock -----
-  const lastTick = useRef(0)
+  // The first background job waits until the app has been open a little while,
+  // so your own replies always come first. A job that fails backs off for hours.
+  const lastTick = useRef(Date.now() + 30_000)
+  const tried = useRef({})
+  const fresh = (key) => Date.now() - (tried.current[key] ?? 0) > 6 * 3600_000
+  const attempt = async (key, fn) => {
+    tried.current[key] = Date.now()
+    const out = await fn()
+    if (out) delete tried.current[key]
+    return out
+  }
   async function livesTick() {
     const now = Date.now()
     if (now - lastTick.current < 60_000 || !hasUsableModel(s()) || document.visibilityState !== 'visible') return
@@ -384,8 +394,8 @@ Return {"emoji":"one emoji","outfit":"one line: the pieces, colours, fabrics"${c
         for (let back = 1; back <= 3; back++) {
           const day = dayKey(now - back * DAY)
           if ((c.diary ?? []).some((e) => e.day === day)) break
-          if (talkWith(c.id).filter((m) => dayKey(m.createdAt) === day).length >= DIARY_MIN) {
-            const e = await writeDiary(c.id, day)
+          if (fresh(`diary:${c.id}:${day}`) && talkWith(c.id).filter((m) => dayKey(m.createdAt) === day).length >= DIARY_MIN) {
+            const e = await attempt(`diary:${c.id}:${day}`, () => writeDiary(c.id, day))
             if (e && core.currentChatId?.() == null) core.showToast(`📔 ${first(c)} wrote in their diary`)
             return
           }
@@ -394,11 +404,13 @@ Return {"emoji":"one emoji","outfit":"one line: the pieces, colours, fabrics"${c
     }
     if (st.secrets !== false) {
       for (const c of chars) {
-        if (isRealPerson(c) || c.secrets?.length) continue
+        if (isRealPerson(c) || c.secrets?.length || !fresh(`secrets:${c.id}`)) continue
         const conv = core.mainConvOf?.(c.id)
-        const close = conv ? core.bondOf?.(conv.id, c.id)?.closeness ?? 0 : 0
+        // Only for chats you're in now; anyone else gets theirs when you open their card.
+        if (!conv || now - (conv.updatedAt ?? 0) > 3 * DAY) continue
+        const close = core.bondOf?.(conv.id, c.id)?.closeness ?? 0
         if (close >= 28 || talkWith(c.id).length >= 30) {
-          await makeSecrets(c.id)
+          await attempt(`secrets:${c.id}`, () => makeSecrets(c.id))
           return
         }
       }
@@ -414,8 +426,8 @@ Return {"emoji":"one emoji","outfit":"one line: the pieces, colours, fabrics"${c
           continue
         }
         const every = (6 + (hashOf(c.id) % 4)) * DAY
-        if (now - c.lastLifeEventAt > every) {
-          await lifeEvent(c.id)
+        if (now - c.lastLifeEventAt > every && fresh(`life:${c.id}`)) {
+          await attempt(`life:${c.id}`, () => lifeEvent(c.id))
           return
         }
       }

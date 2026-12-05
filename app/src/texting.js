@@ -11,6 +11,16 @@ function take(text, name) {
   })
   return [out, value]
 }
+// Every value of a tag that can appear more than once.
+function takeAll(text, name) {
+  const values = []
+  const out = text.replace(TAG(name), (_, v) => {
+    if ((v ?? '').trim()) values.push(v.trim())
+    return ''
+  })
+  return [out, values]
+}
+const pipe = (v) => String(v).split('|').map((x) => x.trim().replace(/^["“']|["”']$/g, '').trim())
 
 export function extractTextingTags(raw) {
   let text = String(raw ?? '')
@@ -31,7 +41,29 @@ export function extractTextingTags(raw) {
   ;[text, status] = take(text, 'STATUS')
   ;[text, countdown] = take(text, 'COUNTDOWN')
   ;[text, finger] = take(text, '(?:FINGER|FINGER_DOWN)')
+  let choices, link, clue, listAdd, listDone
+  ;[text, choices] = take(text, '(?:CHOICES?|OPTIONS)')
+  ;[text, link] = take(text, '(?:LINK|SHARE_LINK)')
+  ;[text, clue] = take(text, 'CLUE')
+  ;[text, listAdd] = takeAll(text, '(?:LIST_ADD|LIST)')
+  ;[text, listDone] = takeAll(text, '(?:LIST_DONE|LIST_CHECK)')
   const out = { text }
+  if (typeof choices === 'string') {
+    const items = pipe(choices).filter(Boolean).map((x) => x.slice(0, 80)).slice(0, 4)
+    if (items.length >= 2) out.choices = items
+  }
+  if (typeof link === 'string') {
+    const [title, site, desc] = pipe(link)
+    if (title) out.link = { title: title.slice(0, 90), site: (site ?? '').slice(0, 40), desc: (desc ?? '').slice(0, 140) }
+  }
+  if (typeof clue === 'string') out.clue = clue.slice(0, 160)
+  const listOps = (arr, op) =>
+    arr
+      .map(pipe)
+      .filter(([list, item]) => list && item)
+      .map(([list, item]) => ({ op, list: list.slice(0, 40), item: item.slice(0, 80) }))
+  const lists = [...listOps(listAdd, 'add'), ...listOps(listDone, 'done')].slice(0, 8)
+  if (lists.length) out.lists = lists
   if (effect) out.effect = typeof effect === 'string' ? effect : 'confetti'
   if (hidden) out.hidden = true
   if (viewOnce) out.viewOnce = true
@@ -234,7 +266,7 @@ export function makeTypo(text, seed = Date.now()) {
 }
 
 // ---------- instructions for the model ----------
-export function textingInstructions({ userName, bursts = true, gifs = true, voiceNotes = 'sometimes', calls = true, effects = true, status = true }) {
+export function textingInstructions({ userName, bursts = true, gifs = true, voiceNotes = 'sometimes', calls = true, effects = true, status = true, choices = true }) {
   return [
     `Texting extras (all optional, use them like a real person would, not every message):`,
     bursts ? `- You may send a few short texts in a row instead of one long one: separate them with a blank line.` : '',
@@ -250,6 +282,9 @@ export function textingInstructions({ userName, bursts = true, gifs = true, voic
     `- A photo you only want seen once (a teasing reveal): add [[VIEW ONCE]] next to the photo tag. It disappears after one look.`,
     `- When you're unsure how to say something (nervous, guilty, holding back), add [[HESITATE]]: ${userName} sees you typing, stopping and starting again. Then send the shorter, safer version.`,
     status ? `- The short status under your name: when what you're doing changes, set it with [[STATUS: a few words, maybe an emoji]] like "at the gym 🏋️", "do not disturb" or "in Lisbon ✈️". Under 30 characters.` : '',
+    `- Share a link like a real person (a video, an article, a meme, a recipe, a listing): [[LINK: its title | the site | a few words on what it is]]. A link card appears. Only things that plausibly exist; now and then, not every day.`,
+    `- You and ${userName} can keep shared lists (groceries, movies to watch, packing, bucket list…). Add to one with [[LIST_ADD: list name | item]] (one tag per item) and tick something off with [[LIST_DONE: list name | item]]. Use it when it comes up naturally.`,
+    choices ? `- At a real turning point in the story (not small talk), you may offer ${userName} two or three ways forward: [[CHOICES: option | option | option]], each a few words in ${userName}'s own voice, like "Follow him" or "Call the police". Rarely.` : '',
     `- When you and ${userName} fix a date for something to look forward to (a trip, a concert, seeing each other), add [[COUNTDOWN: what | the date, like Dec 24 or next Friday]] and a countdown appears in the chat.`,
     voiceNotes !== 'off'
       ? `- ${voiceNotes === 'often' ? 'Often' : 'Now and then'}, send a voice note instead of typing (telling a story, big feelings, laughing too hard to type, hands busy): start with [[VOICE]] and write exactly the words you say out loud, no *actions*.`

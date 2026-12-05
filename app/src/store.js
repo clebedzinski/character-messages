@@ -56,6 +56,7 @@ import { findGif } from './gifs.js'
 import { newlyUnlocked } from './achievements.js'
 import { useLife, extractStoryTags } from './life.js'
 import { useWorld } from './world.js'
+import { useStory } from './story.js'
 import { effectFor, effectName, playEffect } from './effects.js'
 import { useMedia } from './media.js'
 import { useArt } from './art.js'
@@ -172,6 +173,7 @@ export function AppProvider({ children }) {
   toastRef.current = toast
   const lifeRef = useRef(null)
   const worldRef = useRef(null)
+  const storyRef = useRef(null)
   const mediaRef = useRef(null)
   const recallRef = useRef(new Map()) // convId → { at, characterId, moments }
   const [busy, setBusyState] = useState({})
@@ -504,6 +506,7 @@ export function AppProvider({ children }) {
           voiceNotes: st.voiceNotes ?? 'sometimes',
           calls: st.incomingCalls !== false && ids.length === 1,
           effects: st.screenEffects !== false,
+          choices: st.storyChoices !== false,
         }),
       )
     const c = characterId ? findCharacter(characterId) : null
@@ -514,6 +517,7 @@ export function AppProvider({ children }) {
     if (st.userBirthday && st.userBirthday.slice(-5) === today) extras.push(`Today is ${userName}'s birthday.`)
     extras.push(...(lifeRef.current?.promptExtras(convId, characterId) ?? []))
     extras.push(...(worldRef.current?.promptExtras(convId, characterId, { call: !!opts.call }) ?? []))
+    extras.push(...(storyRef.current?.storyExtras(convId, characterId) ?? []))
     const edit = !opts.call && characterId ? mediaRef.current?.editPromptLine(convId, characterId) : null
     if (edit) extras.push(edit)
     if (characterId && opts.recall !== false) {
@@ -594,6 +598,10 @@ export function AppProvider({ children }) {
       status: tags.status,
       countdown: tags.countdown,
       finger: !!tags.finger,
+      choices: tags.choices,
+      link: tags.link,
+      clue: tags.clue,
+      lists: tags.lists,
     }
   }
   // Before a reply goes out: a quick check against what's known (names,
@@ -656,6 +664,9 @@ export function AppProvider({ children }) {
       ...(final.song ? { song: final.song } : {}),
       ...(final.location ? { location: final.location } : {}),
       ...(final.gif ? { gif: { ...final.gif, status: 'loading' } } : {}),
+      ...(final.link ? { link: final.link } : {}),
+      ...(final.clue ? { clue: final.clue } : {}),
+      ...(final.lists?.length ? { lists: final.lists } : {}),
     }
   }
   async function resolveGif(messageId, vi) {
@@ -1523,7 +1534,7 @@ ${
       if (final.status) await patchCharacter(characterId, { status: { text: final.status, at: Date.now() } })
       if (final.countdown) await worldRef.current?.addCountdown(convId, { ...final.countdown, by: characterId }, { quiet: false })
       if (final.finger) lifeRef.current?.neverFinger(convId, characterId)
-      if (!final.text && !final.photo && !final.gif && !final.song && !final.location) return null
+      if (!final.text && !final.photo && !final.gif && !final.song && !final.location && !final.link) return null
       // Simulated texting: they take a moment to type it out.
       if (opts.humanTyping && currentChatId() === convId && document.visibilityState === 'visible')
         await new Promise((r) => setTimeout(r, Math.max(1200, Math.min(9000, (final.text?.length ?? 20) * 45))))
@@ -1591,11 +1602,15 @@ ${
         if (last && final.unsend && !backdated) unsendLater(created.id)
       }
       if (!created) return null
+      if (final.lists?.length) await storyRef.current?.applyListTags(convId, characterId, final.lists)
+      if (final.clue) await lifeRef.current?.mysteryClue(convId, characterId, final.clue)
+      if (final.choices?.length && texting) await storyRef.current?.offerChoices(convId, created.id, final.choices)
       await closeViewOnce(convId, created.createdAt)
       if (final.game) created = await offerGame(created, final.game)
       maybeRemember(convId, characterId)
       maybeAutoTitle(convId)
       lifeRef.current?.afterReply(convId, characterId)
+      storyRef.current?.storyAfterReply(convId, characterId)
       if (final.call && texting && opts.mode !== 'regen') window.setTimeout(() => mediaRef.current?.ringUser(convId, characterId, final.text), 2500 + Math.random() * 4000)
       if (!live()) return created
       preloadFor(created.id)
@@ -3385,6 +3400,23 @@ ${
   })
   worldRef.current = world
 
+  // Batch 7b: choice moments, story goals, shared lists (story.js).
+  const story = useStory({
+    settingsRef,
+    findCharacter,
+    findConversation,
+    conversationMessages,
+    patchConversation,
+    putMessage,
+    send,
+    showToast,
+    fail,
+    userNameFor,
+    noteEvent,
+    currentChatId,
+  })
+  storyRef.current = story
+
   const media = useMedia({
     settingsRef,
     charactersRef,
@@ -3446,6 +3478,7 @@ ${
   const value = {
     ...life,
     ...world,
+    ...story,
     openedViewOnce,
     ...media,
     ...art,

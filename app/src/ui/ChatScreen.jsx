@@ -19,6 +19,7 @@ import { takeOff, useLanding } from '../flyin.js'
 import { WallpaperLayer } from './ArtWindows.jsx'
 import { AMBIENCES, sceneOfChat, startAmbience, stopAmbience, setAmbienceVolume } from '../ambience.js'
 import { CountdownPill, CountdownWindow } from './WorldWindows.jsx'
+import { ChoiceCards, GoalPill, GoalWindow } from './StoryTools.jsx'
 import { timeIn, zoneOf, zoneOffset } from '../schedule.js'
 import { cachedWeather, usesFahrenheit } from '../weather.js'
 
@@ -63,6 +64,7 @@ export function ChatScreen({ id, tab }) {
   const [away, setAway] = useState(false)
   const [newCount, setNewCount] = useState(0)
   const [countdowns, setCountdowns] = useState(false)
+  const [goalOpen, setGoalOpen] = useState(false)
   const [, setWeatherIn] = useState(0)
   // Real weather for you and them, fetched ahead of the next reply; the header redraws when it lands.
   useEffect(() => {
@@ -273,7 +275,10 @@ export function ChatScreen({ id, tab }) {
         <>
           <div className="sheet-wrap">
             <WallpaperLayer conv={conv} />
-            <CountdownPill conversation={conv} onOpen={() => setCountdowns(true)} />
+            <div className="pill-row">
+              <CountdownPill conversation={conv} onOpen={() => setCountdowns(true)} />
+              <GoalPill conversation={conv} onOpen={() => setGoalOpen(true)} />
+            </div>
             {sceneKey && !app.call && (
               <div className={`ambience-pill ${ambientFresh ? 'fresh' : ''}`} data-testid="ambience-pill" data-scene={sceneKey}>
                 <span className="bars" aria-hidden="true">
@@ -379,6 +384,7 @@ export function ChatScreen({ id, tab }) {
             <>
               <DateBar conversation={conv} />
               <ChatGamePanel conversation={conv} />
+              <ChoiceCards conversation={conv} messages={messages} />
               {app.suggestions?.convId === id && <Suggestions convId={id} data={app.suggestions} />}
               <Composer conversationId={id} />
             </>
@@ -386,6 +392,7 @@ export function ChatScreen({ id, tab }) {
         </>
       )}
       {countdowns && <CountdownWindow conversation={conv} onClose={() => setCountdowns(false)} />}
+      {goalOpen && <GoalWindow conversation={conv} onClose={() => setGoalOpen(false)} />}
       {(() => {
         const gm = app.activeGame && messages.find((m) => m.id === app.activeGame.messageId)
         if (!gm?.game) return null

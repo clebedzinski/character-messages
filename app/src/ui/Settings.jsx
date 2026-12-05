@@ -384,6 +384,14 @@ export function SettingsScreen() {
           />
           <Toggle label="Double-tap to ❤️" hint="Double-tap one of their texts to heart it." checked={s.doubleTapHeart !== false} onChange={(v) => set({ doubleTapHeart: v })} testId="toggle-double-tap" />
           <Toggle
+            label="Choice moments"
+            hint="At a turning point, they may offer you two or three ways forward as cards above the message box. ⋮ → What now? asks for some any time."
+            checked={s.storyChoices !== false}
+            onChange={(v) => set({ storyChoices: v })}
+            testId="toggle-story-choices"
+          />
+          <Toggle label="Link previews" hint="Links they share show a picture made from the title. Off: just an icon." checked={s.linkThumbs !== false} onChange={(v) => set({ linkThumbs: v })} testId="toggle-link-thumbs" />
+          <Toggle
             label="Late-night texting"
             hint="After midnight they get sleepier, softer and more honest, and may ask why you're still up."
             checked={s.lateNight !== false}

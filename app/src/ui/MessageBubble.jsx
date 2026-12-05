@@ -13,6 +13,7 @@ import { SongCard, LocationCard, GifView, Sticker, GiftCard } from './Cards.jsx'
 import { EFFECTS, playEffect, jumboCount, jumboMotion } from '../effects.js'
 import { useBackHandler } from '../backstack.js'
 import { openReplyInfo, TeachDown } from './ReplyInfo.jsx'
+import { LinkCard, ClueChip, ListChips } from './StoryTools.jsx'
 
 // "Replied to their story": a small thumbnail of the story above your text.
 function StoryReplyThumb({ reply, mine }) {
@@ -336,6 +337,9 @@ export function MessageBubble({ message, mine, speaker, showSpeaker, highlight, 
         )}
         {version?.song && <SongCard song={version.song} mine={mine} />}
         {version?.location && <LocationCard location={version.location} />}
+        {version?.link && <LinkCard link={version.link} />}
+        {version?.clue && <ClueChip clue={version.clue} />}
+        {version?.lists?.length > 0 && <ListChips lists={version.lists} convId={message.conversationId} />}
         <div className="meta">
           {!mine && (
             <button

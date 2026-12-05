@@ -2419,7 +2419,7 @@ async function completeWithRetries(o) {
       let value = o.clean ? o.clean(raw) : String(raw ?? ``).trim();
       let visible = stripHiddenTags(value);
       if (
-        (!visible.trim() && !/\[\[\s*(PHOTO|GIF|SONG|LOCATION)\s*:|\[\[\s*(SEEN|LEAVE_ON_READ)\b/i.test(value)) ||
+        (!visible.trim() && !/\[\[\s*(PHOTO|GIF|SONG|LOCATION|STICKER|MEME|PHOTO_DUMP|DUMP|CLIP|DOODLE|EDIT_PHOTO)\s*:|\[\[\s*(SEEN|LEAVE_ON_READ)\b/i.test(value)) ||
         looksLikeRefusal(visible) ||
         (o.validate && !o.validate(value))
       ) {
@@ -2729,6 +2729,7 @@ function photoInstructions(userName, real) {
 If you do send one, write your text as usual and add one hidden line at the very end:
 ${real ? `[[PHOTO: photo | what the photo shows]]
 You never send photos of yourself, only of things and places around you.` : `[[PHOTO: selfie | what the photo shows]] for a photo of yourself (a selfie, a mirror shot, you modelling or trying something on)
+[[PHOTO: together | what the photo shows]] for a photo of you and ${userName} together (only when you are actually together, or one from a time you were)
 [[PHOTO: photo | what the photo shows]] for anything else`}
 Describe exactly what is in the shot, consistent with everything said so far: the place, time of day and lighting, what you are wearing, your hair, what you are holding, showing or modelling. The photo is created from that description and attached to your text automatically.`;
 }
@@ -2871,6 +2872,11 @@ function buildSystemPrompt(e) {
 
 `);
 }
+// "pack|id|happy|June" is one of June's own stickers.
+function stickerWords(s) {
+  let [kind, , mood, name] = String(s ?? ``).split(`|`);
+  return kind === `pack` ? `${name ?? `their`}'s own ${mood} sticker` : s;
+}
 // Songs, places and GIFs a character shared, written out for the model.
 function attachmentNote(n, who) {
   let v = n.versions?.[n.versionIndex] ?? {},
@@ -2878,7 +2884,11 @@ function attachmentNote(n, who) {
   v.song && (out += ` [${who} shared a song: ${v.song.artist ? `${v.song.artist} - ` : ``}${v.song.title}]`);
   v.location && (out += ` [${who} shared a location: ${v.location.name}${v.location.detail ? `, ${v.location.detail}` : ``}]`);
   v.gif && (out += ` [${who} sent a GIF: ${v.gif.title || v.gif.query}]`);
-  v.sticker && (out += ` [${who} sent a sticker: ${v.sticker}]`);
+  v.sticker && (out += ` [${who} sent a sticker: ${stickerWords(v.sticker)}]`);
+  v.meme && (out += ` [${who} sent a meme: "${[v.meme.top, v.meme.bottom].filter(Boolean).join(` / `)}" on a picture of ${v.meme.picture}]`);
+  v.dump && (out += ` [${who} sent a photo dump: ${v.dump.items.map((x) => x.brief).join(`; `)}]`);
+  v.clip && (out += ` [${who} sent a short looping clip: ${v.clip.action}]`);
+  v.doodle && (out += ` [${who} drew a doodle: ${v.doodle.subject}]`);
   return out;
 }
 function buildHistoryMessages(e) {
@@ -2903,10 +2913,12 @@ function buildHistoryMessages(e) {
       n.gift &&
         (o = `[sends you a gift: ${n.gift.emoji} ${n.gift.name}${n.gift.note ? `, with a note: "${n.gift.note}"` : ``}]`);
       n.gif && (o = `[sends a GIF: ${n.gif.title || n.gif.query || `a reaction GIF`}]${i ? ` ${i}` : ``}`);
-      n.sticker && (o = `[sends a sticker: ${n.sticker}]`);
+      n.sticker && (o = `[sends a sticker: ${stickerWords(n.sticker)}]`);
+      n.doodle && (o = `[sends you a doodle they drew${seeable.has(n.id) ? `` : n.imageCaption ? `: ${n.imageCaption}` : `, no longer in view`}]${o && o !== `Sent a doodle.` ? ` ${o}` : ``}`);
       n.storyReply && (o = `[replying to your story${n.storyReply.caption ? ` "${n.storyReply.caption}"` : ``}] ${o}`);
       n.voiceNote && (o = `[${n.voicemail ? `leaves you a voicemail` : `sends a voice note`}${n.voiceNote.transcript ? `` : `, too muffled to make out`}] ${n.voiceNote.transcript ?? ``}`.trim());
       n.image &&
+        !n.doodle &&
         !seeable.has(n.id) &&
         (o = `[sent a photo${n.imageCaption ? `: ${n.imageCaption}` : ``}]${o && o !== `Sent a photo.` ? ` ${o}` : ``}`);
       n.viewOnce && n.image && seeable.has(n.id) && (o = `[sends you a view-once photo: one look and it's gone]${o && o !== `Sent a photo.` ? ` ${o}` : ``}`);
@@ -3857,7 +3869,7 @@ function parseRoute(hash) {
       name: `edit`,
       id: id ? decodeURIComponent(id) : void 0,
     };
-  if ([`new`, `contacts`, `settings`, `import`, `search`, `achievements`, `feed`, `diagnostics`].includes(head))
+  if ([`new`, `contacts`, `settings`, `import`, `search`, `achievements`, `feed`, `diagnostics`, `calls`].includes(head))
     return {
       name: head,
     };
@@ -3883,6 +3895,7 @@ function routeHash(r) {
     case `achievements`:
     case `feed`:
     case `diagnostics`:
+    case `calls`:
       return `#/${r.name}`;
     default:
       return `#/list`;
@@ -4753,6 +4766,7 @@ function NewChat() {
   });
 }
 export {
+  stickerWords,
   modelTier,
   buildSystemPrompt,
   withProxy,

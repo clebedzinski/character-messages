@@ -4,6 +4,7 @@ import { useApp } from '../store.js'
 import { Floating } from './Floating.jsx'
 import { EmojiPanel } from './EmojiPicker.jsx'
 import { GIFTS, STICKERS, Sticker } from './Cards.jsx'
+import { DoodlePad, StickerPacks } from './Studio.jsx'
 import { hasGifSearch, searchGifs } from '../gifs.js'
 
 const TABS = [
@@ -11,9 +12,10 @@ const TABS = [
   ['gifs', 'GIFs'],
   ['stickers', 'Stickers'],
   ['gifts', 'Gifts'],
+  ['draw', 'Draw'],
 ]
 
-export function MediaSheet({ onEmoji, onSend, onClose }) {
+export function MediaSheet({ onEmoji, onSend, onClose, convId }) {
   const app = useApp()
   const [tab, setTab] = useState(() => sessionStorage.getItem('media-tab') || 'emoji')
   useEffect(() => {
@@ -39,6 +41,7 @@ export function MediaSheet({ onEmoji, onSend, onClose }) {
       {tab === 'gifs' && <GifTab onSend={onSend} onClose={onClose} />}
       {tab === 'stickers' && (
         <div className="ep-scroll sticker-scroll">
+          <StickerPacks convId={convId} onSend={onSend} />
           {Object.entries(STICKERS).map(([name, list]) => (
             <div key={name}>
               <h4>{name}</h4>
@@ -54,6 +57,11 @@ export function MediaSheet({ onEmoji, onSend, onClose }) {
         </div>
       )}
       {tab === 'gifts' && <GiftTab onSend={onSend} />}
+      {tab === 'draw' && (
+        <div className="ep-scroll">
+          <DoodlePad onSend={(url) => onSend({ doodleImage: url })} />
+        </div>
+      )}
     </Floating>
   )
 }

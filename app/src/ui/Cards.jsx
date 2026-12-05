@@ -1,6 +1,7 @@
 // Things that ride along in a text: a song, a place, a GIF, a sticker, a gift.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { findEmoji } from './EmojiPicker.jsx'
+import { PackSticker } from './Studio.jsx'
 
 const stop = (e) => e.stopPropagation()
 
@@ -206,6 +207,7 @@ export function isEmojiSticker(s) {
 }
 
 export function Sticker({ value, caption }) {
+  if (String(value ?? '').startsWith('pack|')) return <PackSticker value={value} />
   return isEmojiSticker(value) ? (
     <div className="sticker" data-testid="sticker">
       <span>{value}</span>

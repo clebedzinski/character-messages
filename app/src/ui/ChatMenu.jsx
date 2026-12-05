@@ -1,7 +1,7 @@
 // The ⋮ menu at the top right of a chat, and every window it opens.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useApp } from '../store.js'
-import { Avatar, IconMore, messageText, stripHiddenTags, conversationTitle } from '../main.js'
+import { Avatar, IconMore, messageText, stripHiddenTags, conversationTitle, isRealPerson } from '../main.js'
 import { Floating, Confirm, PromptDialog, PointMenu } from './Floating.jsx'
 import { THEMES, themeById } from '../themes.js'
 import { WallpaperWindow } from './ArtWindows.jsx'
@@ -15,6 +15,7 @@ import { WrappedWindow } from './Wrapped.jsx'
 import { GoalWindow, ListsWindow } from './StoryTools.jsx'
 import { DiaryWindow, MoodWindow } from './Lives.jsx'
 import { BringInWindow, PollWindow, JokesSection, WorldBookWindow } from './Cast.jsx'
+import { WakeCallsWindow } from './Calls.jsx'
 
 function snippet(text, term, size = 120) {
   const t = stripHiddenTags(text).replace(/\s+/g, ' ')
@@ -140,7 +141,9 @@ export function ChatMenu({ conversation, members, messages }) {
               ? item('👋', 'Send them off', () => app.sendOff(convId), { testId: 'menu-send-off' })
               : item('🚪', 'Bring someone in', () => setWin('bring-in'), { testId: 'menu-bring-in' })}
             {item('📊', 'Poll', () => setWin('poll'), { testId: 'menu-poll' })}
+            {single && !isRealPerson(single) && app.settings.photos !== false && item('📸', 'Photo of us', () => app.askTogether(convId), { testId: 'menu-together' })}
             {item('📚', 'World book', () => setWin('world-book'), { testId: 'menu-world-book' })}
+            {single && !single.blocked && item('⏰', 'Wake-up call', () => setWin('wake'), { testId: 'menu-wake-call' })}
             {single && item('🎁', 'Wrapped', () => setWin('wrapped'), { testId: 'menu-wrapped' })}
             {single && item('📔', 'Their diary', () => setWin('diary'), { testId: 'menu-diary' })}
             {single && item('📅', 'Mood calendar', () => setWin('moods'), { testId: 'menu-moods' })}
@@ -162,6 +165,7 @@ export function ChatMenu({ conversation, members, messages }) {
       {win === 'bring-in' && <BringInWindow conversation={conversation} onClose={close} />}
       {win === 'poll' && <PollWindow conversation={conversation} onClose={close} />}
       {win === 'world-book' && <WorldBookWindow onClose={close} />}
+      {win === 'wake' && single && <WakeCallsWindow characterId={single.id} onClose={close} />}
       {win === 'wrapped' && single && <WrappedWindow characterId={single.id} onClose={close} />}
       {win === 'diary' && single && <DiaryWindow character={single} onClose={close} />}
       {win === 'moods' && single && <MoodWindow character={single} onClose={close} />}

@@ -97,6 +97,7 @@ export function ConversationList() {
               [`Archived${archivedCount ? ` (${archivedCount})` : ''}`, () => setShowArchived(true)],
               ['📰 Feed', () => app.go({ name: 'feed' }), 'menu-feed'],
               ['🖼 Photos', () => app.go({ name: 'gallery' }), 'menu-gallery'],
+              ['📞 Calls', () => app.go({ name: 'calls' }), 'menu-calls'],
               ['🏆 Achievements', () => app.go({ name: 'achievements' }), 'open-achievements'],
               ['🎁 Your year', () => setWrapped(true), 'menu-your-year'],
               ['Settings', () => app.go({ name: 'settings' }), 'open-settings'],

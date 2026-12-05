@@ -310,6 +310,15 @@ export function SettingsScreen() {
             checked={s.photos !== false}
             onChange={(v) => set({ photos: v })}
           />
+          <label className="field" data-keywords="photo together look appearance me my">
+            How you look (for photos of the two of you)
+            <textarea rows={2} value={s.userLooks ?? ''} onChange={(e) => set({ userLooks: e.target.value })} placeholder="Late 20s, curly red hair, freckles, usually in a denim jacket" data-testid="set-user-looks" />
+            <small className="hint">A persona's own look wins when you use one. Without either, you're shown from behind or out of frame.</small>
+          </label>
+          <Toggle label="Their own stickers" hint="Make a sticker pack of a character on their contact card; they send them in texts and you can send them back. Not for real people." checked={s.stickerPacks !== false} onChange={(v) => set({ stickerPacks: v })} testId="toggle-sticker-packs" />
+          <Toggle label="Memes" hint="Now and then they send a meme about something you said." checked={s.memes !== false} onChange={(v) => set({ memes: v })} testId="toggle-memes" />
+          <Toggle label="Short clips" hint="Tiny looping clips of them waving, laughing or winking, made from a selfie. Three pictures each. Not for real people." checked={s.clips !== false} onChange={(v) => set({ clips: v })} testId="toggle-clips" />
+          <Toggle label="Doodles" hint="Draw something for them from the sticker sheet; they react, and sometimes doodle back." checked={s.doodles !== false} onChange={(v) => set({ doodles: v })} testId="toggle-doodles" />
           <Toggle
             label="Remember things automatically"
             hint="Every few messages, characters note facts about themselves and you (3-dots menu → Memory)."

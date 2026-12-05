@@ -67,7 +67,7 @@ function Incoming({ call, c }) {
     <div className="call-screen incoming" data-testid="call-incoming">
       <Backdrop c={c} />
       <div className="call-top">
-        <small>Incoming call</small>
+        <small>{call.purpose === 'wake' ? '⏰ Wake-up call' : call.purpose === 'night' ? '🌙 Goodnight call' : 'Incoming call'}</small>
         <h2>{c.name}</h2>
         <span className="call-sub">Mobile</span>
       </div>
@@ -223,14 +223,29 @@ function ActiveCall({ call, c }) {
   const endedRef = useRef(false)
   const captionsEl = useRef(null)
 
-  function hangUp() {
+  function hangUp(slept) {
     if (endedRef.current) return
     endedRef.current = true
     engine.current?.end()
     camStream.current?.getTracks().forEach((t) => t.stop())
-    blip('end')
-    app.finishCall({ lines: linesRef.current, seconds: (Date.now() - started.current) / 1000, engine: kindRef.current })
+    if (slept !== true) blip('end')
+    app.finishCall({ lines: linesRef.current, seconds: (Date.now() - started.current) / 1000, engine: kindRef.current, slept: slept === true })
   }
+  // Sleepy calls hang up by themselves once you've been quiet for a while.
+  const sleepySince = useRef(0)
+  useEffect(() => {
+    sleepySince.current = call.sleepy ? Date.now() : 0
+  }, [call.sleepy])
+  useEffect(() => {
+    if (!call.sleepy) return
+    const quiet = (app.settings.sleepQuiet ?? 90) * 1000
+    const id = window.setInterval(() => {
+      const mine = [...linesRef.current].reverse().find((l) => l.who === 'me')?.at ?? 0
+      const busy = engine.current?.talking?.() || engine.current?.state === 'thinking'
+      if (!busy && Date.now() - Math.max(mine, sleepySince.current) > quiet) hangUp(true)
+    }, 2000)
+    return () => window.clearInterval(id)
+  }, [call.sleepy, app.settings.sleepQuiet])
   useBackHandler(true, hangUp)
 
   useEffect(() => {
@@ -333,7 +348,7 @@ function ActiveCall({ call, c }) {
               : formatSeconds(secs)
   const level = () => engine.current?.level?.() ?? 0
   return (
-    <div className={`call-screen active ${call.video ? 'is-video' : ''}`} data-testid="call-active">
+    <div className={`call-screen active ${call.video ? 'is-video' : ''} ${call.sleepy ? 'sleepy' : ''}`} data-testid="call-active">
       {call.video ? (
         <div className="video-stage" onClick={() => engine.current?.interrupt?.()}>
           <LivingPhoto character={c} size={Math.min(window.innerWidth, 560)} big level={level} />
@@ -342,7 +357,7 @@ function ActiveCall({ call, c }) {
         <Backdrop c={c} />
       )}
       <div className="call-top">
-        {!call.video && <small>{engineKind && engineKind !== 'turns' ? 'Live call' : 'Call'}</small>}
+        {!call.video && <small>{call.purpose === 'wake' ? '⏰ Wake-up call' : call.purpose === 'night' ? '🌙 Goodnight call' : engineKind && engineKind !== 'turns' ? 'Live call' : 'Call'}</small>}
         <h2>{c.name}</h2>
         <span className="call-sub" data-testid="call-status">
           {formatSeconds(secs)} · {label}
@@ -354,6 +369,11 @@ function ActiveCall({ call, c }) {
             <LivingPhoto character={c} size={128} />
           </span>
         </div>
+      )}
+      {call.sleepy && (
+        <p className="sleepy-note" data-testid="sleepy-note">
+          🌙 Drift off whenever you like. The call hangs up by itself once you&apos;ve been quiet for a while.
+        </p>
       )}
       {camera && <video ref={selfVideo} className="self-view" autoPlay playsInline muted data-testid="self-view" />}
       {cc && (
@@ -422,6 +442,12 @@ function ActiveCall({ call, c }) {
           <Svg i="keys" />
           <small>Type</small>
         </button>
+        {!call.video && (
+          <button type="button" className={`call-ctl ${call.sleepy ? 'on' : ''}`} aria-label="Sleepy" aria-pressed={!!call.sleepy} onClick={() => app.setSleepy(!call.sleepy)} data-testid="call-sleepy">
+            <span className="ctl-emoji">🌙</span>
+            <small>Sleepy</small>
+          </button>
+        )}
       </div>
       <div className="call-answer one">
         <button type="button" className="call-round decline" aria-label="End call" onClick={hangUp} data-testid="call-end">

@@ -16,6 +16,7 @@ import { HeadsUp } from './HeadsUp.jsx'
 import { DiagnosticsScreen } from './Diagnostics.jsx'
 import { CallLayer } from './CallScreen.jsx'
 import { GalleryScreen } from './Gallery.jsx'
+import { CallsScreen } from './Calls.jsx'
 import { ImageInfoLayer } from './ImageInfo.jsx'
 import { ReplyInfoLayer } from './ReplyInfo.jsx'
 import { ScreenEffectLayer } from './Effects.jsx'
@@ -47,6 +48,7 @@ function Router() {
       {route.name === 'feed' && <FeedScreen />}
       {route.name === 'diagnostics' && <DiagnosticsScreen />}
       {route.name === 'contact' && <ContactCard key={route.id} id={route.id} />}
+      {route.name === 'calls' && <CallsScreen />}
       {route.name === 'gallery' && <GalleryScreen key={route.id ?? 'all'} personId={route.id} />}
       {route.name === 'edit' && <EditCharacter key={route.id ?? 'new'} id={route.id} />}
       <ImageInfoLayer />

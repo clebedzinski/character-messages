@@ -52,9 +52,9 @@ function CallCard({ m }) {
   return (
     <div className="call-card" data-testid="call-card" data-mid={m.id}>
       <button type="button" className="call-card-head" onClick={() => setOpen(!open)} disabled={!call.lines?.length}>
-        <span className="call-card-icon">{call.video ? '🎥' : '📞'}</span>
+        <span className="call-card-icon">{call.slept || call.purpose === 'night' ? '🌙' : call.purpose === 'wake' ? '⏰' : call.video ? '🎥' : '📞'}</span>
         <span>
-          <b>{call.video ? 'Video call' : 'Voice call'}</b>
+          <b>{call.slept ? 'Fell asleep on a call' : call.purpose === 'wake' ? 'Wake-up call' : call.purpose === 'night' ? 'Goodnight call' : call.video ? 'Video call' : 'Voice call'}</b>
           <small>
             {Math.floor(mins / 60)}:{String(mins % 60).padStart(2, '0')} · {call.direction === 'in' ? 'Incoming' : 'Outgoing'}
             {call.engine && call.engine !== 'turns' ? ' · live' : ''}

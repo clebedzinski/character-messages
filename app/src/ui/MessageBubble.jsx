@@ -16,6 +16,7 @@ import { openReplyInfo, TeachDown } from './ReplyInfo.jsx'
 import { LinkCard, ClueChip, ListChips } from './StoryTools.jsx'
 import { OutfitPick } from './Lives.jsx'
 import { PollCard } from './Cast.jsx'
+import { MemeCard, DumpGrid, ClipView, DoodleView } from './Studio.jsx'
 
 // "Replied to their story": a small thumbnail of the story above your text.
 function StoryReplyThumb({ reply, mine }) {
@@ -104,7 +105,7 @@ export function MessageBubble({ message, mine, speaker, showSpeaker, highlight, 
   // A text of only one to three emoji shows big, without a bubble.
   const jumbo = !voice && !message.image && !message.forward && !message.replyTo && !version?.photo && !gif && !message.sticker && !message.gift ? jumboCount(text) : 0
   // Stickers, GIFs and gifts stand on their own, without a bubble behind them.
-  const bare = jumbo > 0 || (!text && !message.image && !message.forward && !message.replyTo && !version?.photo && (message.sticker || gif || message.gift))
+  const bare = jumbo > 0 || (!text && !message.image && !message.forward && !message.replyTo && !version?.photo && (message.sticker || version?.sticker || gif || message.gift) && !version?.meme && !version?.dump && !version?.clip && !version?.doodle)
   const effect = message.effect ?? version?.effect
   const fresh = Date.now() - message.createdAt < 5000
   // Invisible ink: a shimmer until tapped, back again after a while.
@@ -317,7 +318,7 @@ export function MessageBubble({ message, mine, speaker, showSpeaker, highlight, 
             <span className="vo-badge">1</span> {message.viewOnceOpened ? 'Opened' : 'Photo'}
           </div>
         ) : (
-          message.image && <ViewableImage className="shot" src={message.image} name="photo" alt="" />
+          message.image && <ViewableImage className={`shot ${message.doodle ? 'doodle-shot' : ''}`} src={message.image} name={message.doodle ? 'doodle' : 'photo'} alt="" />
         )}
         {version?.photo && <PhotoAttachment photo={version.photo} message={message} vi={message.versionIndex} speaker={speaker} />}
         {message.gift && <GiftCard gift={message.gift} from={mine ? 'You' : speaker ?? 'They'} />}
@@ -343,6 +344,11 @@ export function MessageBubble({ message, mine, speaker, showSpeaker, highlight, 
         {version?.link && <LinkCard link={version.link} />}
         {message.outfitPick && <OutfitPick message={message} />}
         {message.poll && <PollCard message={message} />}
+        {version?.sticker && !message.sticker && <Sticker value={version.sticker} />}
+        {version?.meme && <MemeCard meme={version.meme} message={message} vi={message.versionIndex} />}
+        {version?.dump && <DumpGrid dump={version.dump} message={message} vi={message.versionIndex} />}
+        {version?.clip && <ClipView clip={version.clip} message={message} vi={message.versionIndex} />}
+        {version?.doodle && <DoodleView doodle={version.doodle} message={message} vi={message.versionIndex} />}
         {version?.clue && <ClueChip clue={version.clue} />}
         {version?.lists?.length > 0 && <ListChips lists={version.lists} convId={message.conversationId} />}
         <div className="meta">
@@ -495,6 +501,11 @@ export function MessageBubble({ message, mine, speaker, showSpeaker, highlight, 
                 <span>📸</span> Ask for a different shot
               </button>
             )}
+            {mine && message.image && !message.viewOnce && !message.doodle && (
+              <button type="button" onClick={act(() => setDialog({ kind: 'edit-photo' }))} data-testid="menu-edit-photo">
+                <span>✨</span> Ask them to edit it
+              </button>
+            )}
             <button type="button" onClick={act(() => setDialog({ kind: 'rewind' }))}>
               <span>⏪</span> Rewind to here
             </button>
@@ -608,6 +619,19 @@ export function MessageBubble({ message, mine, speaker, showSpeaker, highlight, 
       )}
       {dialog?.kind === 'branch-name' && <BranchName message={message} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'shot' && <DifferentShot message={message} onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'edit-photo' && (
+        <PromptDialog
+          title="Edit my photo"
+          label="What should they change?"
+          placeholder="Put me in Paris · add a party hat · make it an oil painting"
+          confirmLabel="Ask"
+          onCancel={() => setDialog(null)}
+          onSubmit={(ask) => {
+            setDialog(null)
+            if (ask.trim()) app.askEdit(message.conversationId, message.id, ask)
+          }}
+        />
+      )}
       {dialog?.kind === 'teach' && <TeachDown messageId={message.id} name={speaker?.split(' ')[0] ?? 'them'} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'comic' && <ComicMaker convId={message.conversationId} fromId={message.id} onClose={() => setDialog(null)} />}
     </div>

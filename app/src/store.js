@@ -59,6 +59,7 @@ import { useWorld } from './world.js'
 import { useStory } from './story.js'
 import { useLives } from './lives.js'
 import { useCast } from './cast.js'
+import { useStudio } from './studio.js'
 import { effectFor, effectName, playEffect } from './effects.js'
 import { useMedia } from './media.js'
 import { useArt } from './art.js'
@@ -133,7 +134,7 @@ export function extractPhoto(text) {
   const m = /\[\[\s*PHOTO\s*:([^\]]*)\]\]/i.exec(text ?? '')
   if (!m) return null
   const [rawKind = '', ...rest] = m[1].split('|')
-  const kind = /self|mirror|me\b/i.test(rawKind) ? 'selfie' : 'photo'
+  const kind = /together|both|\bus\b|couple|with you/i.test(rawKind) ? 'together' : /self|mirror|me\b/i.test(rawKind) ? 'selfie' : 'photo'
   const brief = rest.join('|').trim() || rawKind.trim()
   return { kind, brief: brief.slice(0, 600) }
 }
@@ -178,6 +179,7 @@ export function AppProvider({ children }) {
   const storyRef = useRef(null)
   const livesRef = useRef(null)
   const castRef = useRef(null)
+  const studioRef = useRef(null)
   const mediaRef = useRef(null)
   const recallRef = useRef(new Map()) // convId → { at, characterId, moments }
   const [busy, setBusyState] = useState({})
@@ -524,6 +526,7 @@ export function AppProvider({ children }) {
     extras.push(...(storyRef.current?.storyExtras(convId, characterId) ?? []))
     extras.push(...(livesRef.current?.livesExtras(convId, characterId) ?? []))
     extras.push(...(castRef.current?.castExtras(convId, characterId) ?? []))
+    extras.push(...(studioRef.current?.studioExtras(convId, characterId) ?? []))
     const edit = !opts.call && characterId ? mediaRef.current?.editPromptLine(convId, characterId) : null
     if (edit) extras.push(edit)
     if (characterId && opts.recall !== false) {
@@ -577,7 +580,12 @@ export function AppProvider({ children }) {
       for (const g of gone) await removeMember(convId, g.id, removalLine(g.name, g.reason))
     }
     const game = extractGame(raw)
-    const photo = settingsRef.current.photos !== false ? extractPhoto(raw) : null
+    let photo = settingsRef.current.photos !== false ? extractPhoto(raw) : null
+    // "Put me in Paris": your latest photo, changed the way you asked.
+    if (!photo && tags.editPhoto && settingsRef.current.photos !== false) {
+      const yours = conversationMessages(convId).slice(-8).reverse().find((m) => m.sender === 'user' && m.image && !m.viewOnce)
+      if (yours) photo = { kind: 'photo', brief: tags.editPhoto, ask: tags.editPhoto, editUser: yours.id }
+    }
     const mood = extractMood(removal.text)
     const text = stripHiddenTags(mood.text)
     const guessed = mood.mood ? null : guessMood(text)
@@ -610,6 +618,12 @@ export function AppProvider({ children }) {
       lists: tags.lists,
       people: tags.people,
       poll: tags.poll,
+      sticker: tags.sticker,
+      meme: tags.meme,
+      dump: tags.dump,
+      clip: tags.clip,
+      doodle: tags.doodle,
+      editPhoto: tags.editPhoto,
       secret: !!tags.secret,
       outfit: tags.outfit,
     }
@@ -677,6 +691,13 @@ export function AppProvider({ children }) {
       ...(final.link ? { link: final.link } : {}),
       ...(final.clue ? { clue: final.clue } : {}),
       ...(final.lists?.length ? { lists: final.lists } : {}),
+      ...(final.stickerValue ? { sticker: final.stickerValue } : {}),
+      ...(final.meme && settingsRef.current.memes !== false ? { meme: { ...final.meme, status: 'loading' } } : {}),
+      ...(final.dump && settingsRef.current.photos !== false
+        ? { dump: { items: final.dump.map((b) => ({ brief: b.replace(/^selfie\s*:\s*/i, ''), kind: /^selfie\s*:/i.test(b) ? 'selfie' : 'photo', status: 'developing' })) } }
+        : {}),
+      ...(final.clip && settingsRef.current.clips !== false ? { clip: { action: final.clip, status: 'developing' } } : {}),
+      ...(final.doodle && settingsRef.current.doodles !== false ? { doodle: { subject: final.doodle, status: 'drawing' } } : {}),
     }
   }
   async function resolveGif(messageId, vi) {
@@ -739,116 +760,180 @@ export function AppProvider({ children }) {
     const v = m?.versions[vi]
     const c = findCharacter(m?.characterId)
     if (!v?.photo || !c) return
-    const real = isRealPerson(c)
-    const kind = real ? 'photo' : v.photo.kind
-    const userName = userNameFor(m?.conversationId)
     await setPhoto(messageId, vi, { status: 'developing', error: undefined })
-    if (v.photo.editOf) return developEdit(messageId, vi, m, v, c)
+    if (v.photo.editOf || v.photo.editUser) return developEdit(messageId, vi, m, v, c)
     try {
-      let reference = null
-      let appearance = c.appearance ?? ''
-      // A locked look: every selfie starts from the same reference pictures.
-      const look = !real && c.look?.refs?.length ? c.look : null
-      if (kind === 'selfie' && look) {
-        reference = look.refs
-        appearance = look.description || appearance
-      } else if (kind === 'selfie') {
-        // Pictures found on the internet usually show real people, so they
-        // guide the look through a description instead of copying the face.
-        const pic = await profilePicture(c)
-        reference = c.avatarSource === 'web' ? null : pic
-        if (!appearance && pic && c.avatarSource === 'web') {
-          try {
-            appearance = await completeOnce(
-              settingsRef.current,
-              'Describe the general look of the person in this picture for a fictional character: apparent age range (adult), hair colour and style, build, skin tone, clothing style, vibe. Do not describe identifying facial details. One short paragraph, no names.',
-              'Describe them.',
-              250,
-              { image: pic, maxAttempts: 3 },
-            )
-            await patchCharacter(c.id, { appearance: stripHiddenTags(appearance) })
-          } catch {
-            appearance = ''
-          }
-        }
-        if (!appearance && reference) {
-          try {
-            appearance = await completeOnce(
-              settingsRef.current,
-              'Describe the person in this picture so they can be recreated as a real person in a photo: apparent age (adult), face, eye colour, hair colour and style, skin tone, build, notable features. One paragraph, no names.',
-              'Describe them.',
-              300,
-              { image: reference, maxAttempts: 3 },
-            )
-            await patchCharacter(c.id, { appearance: stripHiddenTags(appearance) })
-          } catch {
-            appearance = ''
-          }
-        }
-      }
-      const mem = memoryText(m.conversationId, c.id)
-      const notes = [...mem.selfAll, ...mem.selfChat].map((n) => `- ${n}`).join('\n')
-      const dirSystem =
-        'You turn a moment from a texting roleplay into a prompt for a photorealistic image generator. The picture must look exactly like a real photo the sender just took on their phone and texted. Return only JSON: {"prompt":"...","shape":"portrait|square|landscape"}.'
-      const dirInput = [
-          `Sender: ${c.name}. ${c.description}`,
-          kind === 'selfie' && appearance ? `How ${c.name} looks: ${appearance}` : '',
-          kind === 'selfie' && livesRef.current?.outfitLine(c.id) ? `What ${c.name} is wearing today (keep it, unless the conversation says otherwise): ${livesRef.current.outfitLine(c.id)}` : '',
-          kind === 'selfie' && mem.selfLooks.length ? `Lasting features of ${c.name}, keep every one:\n${mem.selfLooks.map((n) => `- ${n}`).join('\n')}` : '',
-          notes ? `What we know about ${c.name}:\n${notes}` : '',
-          `Recent conversation (between ${c.name} and ${userName}):\n${storyContext(m.conversationId, m.createdAt)}`,
-          `${c.name} is sending ${kind === 'selfie' ? 'a photo of themself' : 'a photo'}: ${v.photo.brief}`,
-          `Write the prompt (80 to 160 words, starting with "Photorealistic smartphone photo"):
-- Match every relevant detail from the conversation: the place, time of day and matching light, weather, objects, what is being shown, clothing, hair, anything being worn, modelled or tried on.
-- ${
-            kind === 'selfie'
-              ? `It is a selfie taken by ${c.name}: front camera held at arm's length, slightly above eye level, or a mirror selfie with the phone visible when showing an outfit. Describe ${c.name}'s appearance precisely.`
-              : `Taken from ${c.name}'s own eye level, phone pointed at what they are showing, casual framing. ${c.name} is not in the picture${real ? ' at all (no face, no body)' : ', apart from maybe a hand'}.`
-          }
-- Any person shown is an adult. No text, captions or watermarks. Never illustration or render.`,
-        ]
-          .filter(Boolean)
-          .join('\n\n')
-      const out = await completeOnce(settingsRef.current, dirSystem, dirInput, 700, {
-        temperature: 0.6,
-        validate: (x) => x.includes('{') && x.includes('prompt'),
-        maxAttempts: 5,
-      })
-      const j = JSON.parse(out.slice(out.indexOf('{'), out.lastIndexOf('}') + 1))
-      const prompt = `${String(j.prompt ?? '').trim()} ${PHOTO_STYLE}`
-      const shapeName = ['portrait', 'square', 'landscape'].includes(j.shape) ? j.shape : 'portrait'
-      const result = await makePhoto(settingsRef.current, prompt, {
-        reference,
-        referencePrompt: reference
-          ? `Create a new photo of the person in the reference ${Array.isArray(reference) && reference.length > 1 ? 'pictures (all the same person)' : 'picture'}: keep the same face, features, hair colour and skin tone, but render them as a real person in a real photograph, not a drawing. ${prompt}`
-          : undefined,
-        shape: shapeName,
-      })
-      if (result.demo) throw new Error(`No image service answered. ${(result.errors ?? []).slice(-2).join(' · ')}`)
-      const record = {
-        id: makeId('img'),
-        conversationId: m.conversationId,
-        messageId,
-        from: c.id,
-        kind: 'photo',
-        prompt,
-        shape: shapeName,
-        blob: result.blob,
-        dataUrl: result.blob ? undefined : result.url,
-        createdAt: Date.now(),
-        provider: `📷 ${c.name.split(' ')[0]} · ${result.provider}`,
-        ...(v.photo.viewOnce ? { viewOnce: true } : {}),
-        gen: genWith(result, {
-          brief: `${kind === 'selfie' ? 'A selfie' : 'A photo'} ${c.name} chose to send: ${v.photo.brief}`,
-          writer: { system: dirSystem, input: dirInput, output: out },
-        }),
-      }
-      await (await getDb()).put('images', record)
-      setImages([...imagesRef.current, { ...record, src: imageRecordSrc(record) }])
-      await setPhoto(messageId, vi, { status: 'sent', imageId: record.id, kind })
+      const record = await shootPhoto({ c, convId: m.conversationId, at: m.createdAt, messageId, brief: v.photo.brief, kind: v.photo.kind, viewOnce: v.photo.viewOnce })
+      await setPhoto(messageId, vi, { status: 'sent', imageId: record.id, kind: record.shotKind })
     } catch (err) {
       await setPhoto(messageId, vi, { status: 'failed', error: err instanceof Error ? err.message.slice(0, 200) : 'failed' })
     }
+  }
+  // How the user looks, for photos of the two of you.
+  function userLooksFor(convId) {
+    const persona = personaFor(convId)
+    return (persona?.looks || settingsRef.current.userLooks || persona?.about || '').trim()
+  }
+  // A character's reference pictures and a description of how they look.
+  async function lookOf(c) {
+    if (isRealPerson(c)) return { reference: null, appearance: c.appearance ?? '' }
+    let appearance = c.appearance ?? ''
+    const look = c.look?.refs?.length ? c.look : null
+    if (look) return { reference: look.refs, appearance: look.description || appearance }
+    // Pictures found on the internet usually show real people, so they
+    // guide the look through a description instead of copying the face.
+    const pic = await profilePicture(c)
+    const reference = c.avatarSource === 'web' ? null : pic
+    if (!appearance && pic && c.avatarSource === 'web') {
+      try {
+        appearance = await completeOnce(
+          settingsRef.current,
+          'Describe the general look of the person in this picture for a fictional character: apparent age range (adult), hair colour and style, build, skin tone, clothing style, vibe. Do not describe identifying facial details. One short paragraph, no names.',
+          'Describe them.',
+          250,
+          { image: pic, maxAttempts: 3 },
+        )
+        await patchCharacter(c.id, { appearance: stripHiddenTags(appearance) })
+      } catch {
+        appearance = ''
+      }
+    }
+    if (!appearance && reference) {
+      try {
+        appearance = await completeOnce(
+          settingsRef.current,
+          'Describe the person in this picture so they can be recreated as a real person in a photo: apparent age (adult), face, eye colour, hair colour and style, skin tone, build, notable features. One paragraph, no names.',
+          'Describe them.',
+          300,
+          { image: reference, maxAttempts: 3 },
+        )
+        await patchCharacter(c.id, { appearance: stripHiddenTags(appearance) })
+      } catch {
+        appearance = ''
+      }
+    }
+    return { reference, appearance }
+  }
+  async function saveImage(record) {
+    await (await getDb()).put('images', record)
+    setImages([...imagesRef.current, { ...record, src: imageRecordSrc(record) }])
+    return record
+  }
+  // A photo a character takes: the moment is written into an image prompt
+  // first, then made with their look. kind: photo | selfie | together.
+  async function shootPhoto({ c, convId, at = Date.now(), messageId, brief, kind: asked = 'photo', viewOnce }) {
+    const real = isRealPerson(c)
+    const kind = real ? 'photo' : ['selfie', 'together'].includes(asked) ? asked : 'photo'
+    const withThem = kind === 'selfie' || kind === 'together'
+    const userName = userNameFor(convId)
+    let reference = null
+    let appearance = c.appearance ?? ''
+    if (withThem) ({ reference, appearance } = await lookOf(c))
+    const userLooks = kind === 'together' ? userLooksFor(convId) : ''
+    const mem = memoryText(convId, c.id)
+    const notes = [...mem.selfAll, ...mem.selfChat].map((n) => `- ${n}`).join('\n')
+    const dirSystem =
+      'You turn a moment from a texting roleplay into a prompt for a photorealistic image generator. The picture must look exactly like a real photo the sender just took on their phone and texted. Return only JSON: {"prompt":"...","shape":"portrait|square|landscape"}.'
+    const dirInput = [
+      `Sender: ${c.name}. ${c.description}`,
+      withThem && appearance ? `How ${c.name} looks: ${appearance}` : '',
+      withThem && livesRef.current?.outfitLine(c.id) ? `What ${c.name} is wearing today (keep it, unless the conversation says otherwise): ${livesRef.current.outfitLine(c.id)}` : '',
+      withThem && mem.selfLooks.length ? `Lasting features of ${c.name}, keep every one:\n${mem.selfLooks.map((n) => `- ${n}`).join('\n')}` : '',
+      kind === 'together' ? (userLooks ? `How ${userName} looks: ${clip(userLooks, 600)}` : `How ${userName} looks isn't known: show them from behind, in profile or partly out of frame.`) : '',
+      notes ? `What we know about ${c.name}:\n${notes}` : '',
+      `Recent conversation (between ${c.name} and ${userName}):\n${storyContext(convId, at)}`,
+      `${c.name} is sending ${kind === 'selfie' ? 'a photo of themself' : kind === 'together' ? `a photo of the two of them, ${c.name} and ${userName}, together` : 'a photo'}: ${brief}`,
+      `Write the prompt (80 to 160 words, starting with "Photorealistic smartphone photo"):
+- Match every relevant detail from the conversation: the place, time of day and matching light, weather, objects, what is being shown, clothing, hair, anything being worn, modelled or tried on.
+- ${
+        kind === 'selfie'
+          ? `It is a selfie taken by ${c.name}: front camera held at arm's length, slightly above eye level, or a mirror selfie with the phone visible when showing an outfit. Describe ${c.name}'s appearance precisely.`
+          : kind === 'together'
+            ? `It is a photo of ${c.name} and ${userName} together: a selfie one of them holds at arm's length with both of them in frame, or a candid shot a friend took. Describe both of them precisely and how they are with each other (close, laughing, posing).`
+            : `Taken from ${c.name}'s own eye level, phone pointed at what they are showing, casual framing. ${c.name} is not in the picture${real ? ' at all (no face, no body)' : ', apart from maybe a hand'}.`
+      }
+- Any person shown is an adult. No text, captions or watermarks. Never illustration or render.`,
+    ]
+      .filter(Boolean)
+      .join('\n\n')
+    const out = await completeOnce(settingsRef.current, dirSystem, dirInput, 700, {
+      temperature: 0.6,
+      validate: (x) => x.includes('{') && x.includes('prompt'),
+      maxAttempts: 5,
+    })
+    const j = JSON.parse(out.slice(out.indexOf('{'), out.lastIndexOf('}') + 1))
+    const prompt = `${String(j.prompt ?? '').trim()} ${PHOTO_STYLE}`
+    const shapeName = ['portrait', 'square', 'landscape'].includes(j.shape) ? j.shape : 'portrait'
+    const result = await makePhoto(settingsRef.current, prompt, {
+      reference,
+      referencePrompt: reference
+        ? `Create a new photo of the person in the reference ${Array.isArray(reference) && reference.length > 1 ? 'pictures (all the same person)' : 'picture'}: keep the same face, features, hair colour and skin tone, but render them as a real person in a real photograph, not a drawing.${kind === 'together' ? ` They are with ${userName}, a second person described in the prompt.` : ''} ${prompt}`
+        : undefined,
+      shape: shapeName,
+    })
+    if (result.demo) throw new Error(`No image service answered. ${(result.errors ?? []).slice(-2).join(' · ')}`)
+    return saveImage({
+      id: makeId('img'),
+      conversationId: convId,
+      messageId,
+      from: c.id,
+      kind: 'photo',
+      shotKind: kind,
+      prompt,
+      shape: shapeName,
+      blob: result.blob,
+      dataUrl: result.blob ? undefined : result.url,
+      createdAt: Date.now(),
+      provider: `📷 ${c.name.split(' ')[0]} · ${result.provider}`,
+      ...(viewOnce ? { viewOnce: true } : {}),
+      gen: genWith(result, {
+        brief: `${kind === 'selfie' ? 'A selfie' : kind === 'together' ? 'A photo of the two of you' : 'A photo'} ${c.name} chose to send: ${brief}`,
+        writer: { system: dirSystem, input: dirInput, output: out },
+      }),
+    })
+  }
+  // Any other picture (a meme, a sticker): straight from a prompt.
+  async function makePicture({ prompt, reference = null, referencePrompt, shape = 'square', convId, messageId, from, kind, label, brief }) {
+    const result = await makePhoto(settingsRef.current, prompt, { reference, referencePrompt: reference ? referencePrompt ?? prompt : undefined, shape, raw: true })
+    if (result.demo) throw new Error(`No image service answered. ${(result.errors ?? []).slice(-2).join(' · ')}`)
+    return saveImage({
+      id: makeId('img'),
+      conversationId: convId,
+      messageId,
+      from,
+      kind,
+      prompt,
+      shape,
+      blob: result.blob,
+      dataUrl: result.blob ? undefined : result.url,
+      createdAt: Date.now(),
+      provider: `${label ?? '🖼️'} · ${result.provider}`,
+      gen: genWith(result, { brief: brief ?? prompt }),
+    })
+  }
+  // A new version of a picture: same scene, one thing changed.
+  async function editPicture({ ref, base = '', ask, shape = 'portrait', convId, messageId, from, editOf, label, brief, kind = 'photo' }) {
+    const result = await makePhoto(settingsRef.current, `${base} Changed: ${ask}.`.trim(), {
+      reference: ref,
+      referencePrompt: `Edit this photo: ${ask}. Keep the same people, place, camera angle and style and change only what that asks for. It must still look like a real photo taken on a smartphone. Any person shown is an adult.`,
+      shape,
+    })
+    if (result.demo) throw new Error(`No image service answered. ${(result.errors ?? []).slice(-2).join(' · ')}`)
+    return saveImage({
+      id: makeId('img'),
+      conversationId: convId,
+      messageId,
+      from,
+      kind,
+      prompt: `${base} Changed: ${ask}.`.trim(),
+      ...(editOf ? { editOf } : {}),
+      shape,
+      blob: result.blob,
+      dataUrl: result.blob ? undefined : result.url,
+      createdAt: Date.now(),
+      provider: `${label ?? '📷'} · ${result.provider}`,
+      gen: genWith(result, { brief: brief ?? `A changed version of an earlier photo: ${ask}`, from: 'The earlier photo was sent as the reference picture.' }),
+    })
   }
 
   // "Same photo, but at night": a new version made from the original.
@@ -865,32 +950,18 @@ export function AppProvider({ children }) {
   }
   async function developEdit(messageId, vi, m, v, c) {
     try {
-      const orig = imagesRef.current.find((i) => i.id === v.photo.editOf)
-      const ref = await imageDataUrl(v.photo.editOf)
       const ask = v.photo.ask ?? v.photo.brief
-      const base = orig?.prompt ?? v.photo.brief
-      const result = await makePhoto(settingsRef.current, `${base} Changed: ${ask}.`, {
-        reference: ref,
-        referencePrompt: `Edit this photo: ${ask}. Keep the same people, place, camera angle and style and change only what that asks for. It must still look like a real photo taken on a smartphone. Any person shown is an adult.`,
-        shape: orig?.shape ?? 'portrait',
-      })
-      if (result.demo) throw new Error(`No image service answered. ${(result.errors ?? []).slice(-2).join(' · ')}`)
-      const record = {
-        id: makeId('img'),
-        conversationId: m.conversationId,
-        messageId,
-        from: c.id,
-        kind: 'photo',
-        prompt: `${base} Changed: ${ask}.`,
-        editOf: v.photo.editOf,
-        blob: result.blob,
-        dataUrl: result.blob ? undefined : result.url,
-        createdAt: Date.now(),
-        provider: `📷 ${c.name.split(' ')[0]} · ${result.provider}`,
-        gen: genWith(result, { brief: `A changed version of an earlier photo: ${ask}`, from: 'The earlier photo was sent as the reference picture.' }),
+      let record
+      if (v.photo.editUser) {
+        // Your photo, changed the way you asked.
+        const yours = findMessage(v.photo.editUser)
+        if (!yours?.image) throw new Error('That photo is gone.')
+        record = await editPicture({ ref: yours.image, ask, shape: 'portrait', convId: m.conversationId, messageId, from: c.id, label: `✨ ${c.name.split(' ')[0]} edited your photo`, brief: `Your photo, edited by ${c.name}: ${ask}` })
+      } else {
+        const orig = imagesRef.current.find((i) => i.id === v.photo.editOf)
+        const ref = await imageDataUrl(v.photo.editOf)
+        record = await editPicture({ ref, base: orig?.prompt ?? v.photo.brief, ask, shape: orig?.shape ?? 'portrait', convId: m.conversationId, messageId, from: c.id, editOf: v.photo.editOf, label: `📷 ${c.name.split(' ')[0]}` })
       }
-      await (await getDb()).put('images', record)
-      setImages([...imagesRef.current, { ...record, src: imageRecordSrc(record) }])
       await setPhoto(messageId, vi, { status: 'sent', imageId: record.id })
     } catch (err) {
       await setPhoto(messageId, vi, { status: 'failed', error: err instanceof Error ? err.message.slice(0, 200) : 'failed' })
@@ -1545,7 +1616,7 @@ ${
       if (final.status) await patchCharacter(characterId, { status: { text: final.status, at: Date.now() } })
       if (final.countdown) await worldRef.current?.addCountdown(convId, { ...final.countdown, by: characterId }, { quiet: false })
       if (final.finger) lifeRef.current?.neverFinger(convId, characterId)
-      if (!final.text && !final.photo && !final.gif && !final.song && !final.location && !final.link) return null
+      if (!final.text && !final.photo && !final.gif && !final.song && !final.location && !final.link && !final.sticker && !final.meme && !final.dump && !final.clip && !final.doodle) return null
       // Simulated texting: they take a moment to type it out.
       if (opts.humanTyping && currentChatId() === convId && document.visibilityState === 'visible')
         await new Promise((r) => setTimeout(r, Math.max(1200, Math.min(9000, (final.text?.length ?? 20) * 45))))
@@ -1564,6 +1635,9 @@ ${
         voice = await mediaRef.current.makeVoiceNote(final.text, character, final.mood)
         if (!live()) return null
       }
+      // Their own stickers, and nothing of themselves from real people.
+      if (final.sticker) final.stickerValue = studioRef.current?.stickerFor(characterId, final.sticker) ?? null
+      if (isRealPerson(character)) final.clip = null
       const parts = texting && settingsRef.current.bursts !== false && !asVoice ? splitBurst(final.text) : [final.text]
       const rate = texting && !asVoice ? typoRate(character) : 0
       for (let i = 0; i < parts.length; i++) {
@@ -1609,6 +1683,7 @@ ${
         if (last && final.effect && !backdated && currentChatId() === convId && document.visibilityState === 'visible') playEffect(final.effect)
         if (last && final.photo) developPhoto(created.id, 0)
         if (last && final.gif) resolveGif(created.id, 0)
+        if (last) studioRef.current?.developMedia(created.id, 0)
         if (typo) fixTypoLater(created, typo, !!backdated)
         if (last && final.unsend && !backdated) unsendLater(created.id)
       }
@@ -1716,6 +1791,7 @@ ${
   async function send(convId, text, image, quote, extra = {}) {
     const body = (text ?? '').trim()
     if (!body && !image && !extra.gift && !extra.gif && !extra.sticker && !extra.voiceNote) return
+    const doodle = !!(extra.doodle && image)
     // Scheduled texts go out in the background without cutting off a reply
     // that is being written somewhere else.
     if (!extra.background) interrupt()
@@ -1728,10 +1804,11 @@ ${
       id: sentId,
       conversationId: convId,
       sender: 'user',
-      versions: [{ text: body || (image ? 'Sent a photo.' : ''), createdAt: now }],
+      versions: [{ text: body || (image ? (doodle ? 'Sent a doodle.' : 'Sent a photo.') : ''), createdAt: now }],
       versionIndex: 0,
       createdAt: now,
       image,
+      ...(doodle ? { doodle: true } : {}),
       ...(extra.gift ? { gift: extra.gift } : {}),
       ...(extra.gif ? { gif: extra.gif } : {}),
       ...(extra.sticker ? { sticker: extra.sticker } : {}),
@@ -1749,7 +1826,7 @@ ${
     if (image) captionPhoto(sentId)
     const conv = findConversation(convId)
     if (!conv) return
-    lifeRef.current?.onUserSend(convId, extra, body)
+    await lifeRef.current?.onUserSend(convId, extra, body)
     // Texting again ends being left on read; they answer this instead.
     if (conv.seen || conv.promises?.some((p) => p.kind === 'after-read'))
       await putConversation({ ...findConversation(convId), seen: undefined, promises: (conv.promises ?? []).filter((p) => p.kind !== 'after-read') })
@@ -1890,6 +1967,7 @@ ${
   // ---------- promises, scheduled texts, birthdays, daily moments ----------
   const lifeBusy = useRef(false)
   async function lifeTick() {
+    mediaRef.current?.wakeTick()
     if (lifeBusy.current) return
     lifeBusy.current = true
     try {
@@ -3398,6 +3476,7 @@ ${
     interrupt,
     tokenRef,
     memoryText,
+    drawDoodle: (...a) => studioRef.current?.drawDoodle(...a),
   })
   lifeRef.current = life
 
@@ -3485,6 +3564,32 @@ ${
   })
   castRef.current = cast
 
+  // Batch 9: photos together, stickers, memes, photo dumps, clips, doodles (studio.js).
+  const studio = useStudio({
+    settingsRef,
+    findCharacter,
+    findConversation,
+    findMessage,
+    conversationMessages,
+    patchCharacter,
+    patchConversation,
+    putMessage,
+    updateMessage,
+    generateFor,
+    send,
+    showToast,
+    fail,
+    userNameFor,
+    noteEvent,
+    shootPhoto,
+    makePicture,
+    editPicture,
+    imageDataUrl,
+    lookOf,
+    imagesRef,
+  })
+  studioRef.current = studio
+
   const media = useMedia({
     settingsRef,
     charactersRef,
@@ -3505,6 +3610,8 @@ ${
     recentHistory,
     profilePicture,
     patchCharacter,
+    updateSettings: (patch) => commitSettings({ ...settingsRef.current, ...patch }),
+    mainConvOf: (id) => lifeRef.current?.mainConvOf(id),
     afterCall: (convId, characterId) => {
       maybeRemember(convId, characterId)
       lifeRef.current?.afterReply(convId, characterId)
@@ -3549,6 +3656,7 @@ ${
     ...story,
     ...lives,
     ...cast,
+    ...studio,
     openedViewOnce,
     ...media,
     ...art,

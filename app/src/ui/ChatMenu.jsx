@@ -13,6 +13,7 @@ import { GamesWindow } from './ChatGames.jsx'
 import { TimeSkipWindow, PlotTwistWindow, CountdownWindow } from './WorldWindows.jsx'
 import { WrappedWindow } from './Wrapped.jsx'
 import { GoalWindow, ListsWindow } from './StoryTools.jsx'
+import { DiaryWindow, MoodWindow } from './Lives.jsx'
 
 function snippet(text, term, size = 120) {
   const t = stripHiddenTags(text).replace(/\s+/g, ' ')
@@ -135,6 +136,8 @@ export function ChatMenu({ conversation, members, messages }) {
             {item('🎯', conversation.goal ? `Goal · ${conversation.goal.done ? 'done' : `${conversation.goal.progress}%`}` : 'Story goal', () => setWin('goal'), { testId: 'menu-goal' })}
             {item('📝', 'Shared lists', () => setWin('lists'), { testId: 'menu-lists' })}
             {single && item('🎁', 'Wrapped', () => setWin('wrapped'), { testId: 'menu-wrapped' })}
+            {single && item('📔', 'Their diary', () => setWin('diary'), { testId: 'menu-diary' })}
+            {single && item('📅', 'Mood calendar', () => setWin('moods'), { testId: 'menu-moods' })}
           </div>
         </PointMenu>
       )}
@@ -151,6 +154,8 @@ export function ChatMenu({ conversation, members, messages }) {
       {win === 'goal' && <GoalWindow conversation={conversation} onClose={close} />}
       {win === 'lists' && <ListsWindow conversation={conversation} members={members} onClose={close} />}
       {win === 'wrapped' && single && <WrappedWindow characterId={single.id} onClose={close} />}
+      {win === 'diary' && single && <DiaryWindow character={single} onClose={close} />}
+      {win === 'moods' && single && <MoodWindow character={single} onClose={close} />}
       {win === 'export' && <ExportWindow conversation={conversation} title={title} members={members} messages={messages} onClose={close} />}
       {win === 'people' && <PeopleWindow conversation={conversation} members={members} onClose={close} />}
       {win === 'pinned' && <MessageListWindow kind="pinned" messages={messages} onJump={jump} onClose={close} />}

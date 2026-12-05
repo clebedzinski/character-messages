@@ -10,6 +10,7 @@ import { LookSection } from './MediaWindows.jsx'
 import { timeIn, zoneOf } from '../schedule.js'
 import { cachedWeather, usesFahrenheit, weatherAt } from '../weather.js'
 import { WrappedWindow } from './Wrapped.jsx'
+import { DiaryWindow, MoodWindow, NotesWindow, LivesButtons, TodaySection, SecretsSection, LifeSection } from './Lives.jsx'
 
 // Three thin arcs around a photo: closeness, trust and tension.
 export function BondRing({ bond, size = 48, children, onClick, testId, hidden }) {
@@ -70,6 +71,7 @@ export function ContactCard({ id }) {
   const [confirm, setConfirm] = useState(null)
   const [growing, setGrowing] = useState(false)
   const [wrapped, setWrapped] = useState(false)
+  const [lifeWin, setLifeWin] = useState(null)
   const [, setWeatherIn] = useState(0)
   useEffect(() => {
     if (!app.settings.weather || c?.place?.lat == null) return
@@ -159,6 +161,10 @@ export function ContactCard({ id }) {
           </button>
         </div>
         {wrapped && <WrappedWindow characterId={c.id} onClose={() => setWrapped(false)} />}
+        <LivesButtons c={c} onOpen={setLifeWin} />
+        {lifeWin === 'diary' && <DiaryWindow character={c} onClose={() => setLifeWin(null)} />}
+        {lifeWin === 'moods' && <MoodWindow character={c} onClose={() => setLifeWin(null)} />}
+        {lifeWin === 'notes' && <NotesWindow character={c} onClose={() => setLifeWin(null)} />}
 
         <section className="cc-section cc-info">
           <div>
@@ -297,6 +303,9 @@ export function ContactCard({ id }) {
           )}
         </section>
 
+        <TodaySection c={c} first={first} />
+        <SecretsSection c={c} first={first} />
+        <LifeSection c={c} first={first} />
         <StyleSection c={c} first={first} />
 
         <LookSection c={c} first={first} sharedPhotos={shared.photos} />

@@ -57,6 +57,7 @@ import { newlyUnlocked } from './achievements.js'
 import { useLife, extractStoryTags } from './life.js'
 import { useWorld } from './world.js'
 import { useStory } from './story.js'
+import { useLives } from './lives.js'
 import { effectFor, effectName, playEffect } from './effects.js'
 import { useMedia } from './media.js'
 import { useArt } from './art.js'
@@ -174,6 +175,7 @@ export function AppProvider({ children }) {
   const lifeRef = useRef(null)
   const worldRef = useRef(null)
   const storyRef = useRef(null)
+  const livesRef = useRef(null)
   const mediaRef = useRef(null)
   const recallRef = useRef(new Map()) // convId → { at, characterId, moments }
   const [busy, setBusyState] = useState({})
@@ -518,6 +520,7 @@ export function AppProvider({ children }) {
     extras.push(...(lifeRef.current?.promptExtras(convId, characterId) ?? []))
     extras.push(...(worldRef.current?.promptExtras(convId, characterId, { call: !!opts.call }) ?? []))
     extras.push(...(storyRef.current?.storyExtras(convId, characterId) ?? []))
+    extras.push(...(livesRef.current?.livesExtras(convId, characterId) ?? []))
     const edit = !opts.call && characterId ? mediaRef.current?.editPromptLine(convId, characterId) : null
     if (edit) extras.push(edit)
     if (characterId && opts.recall !== false) {
@@ -602,6 +605,8 @@ export function AppProvider({ children }) {
       link: tags.link,
       clue: tags.clue,
       lists: tags.lists,
+      secret: !!tags.secret,
+      outfit: tags.outfit,
     }
   }
   // Before a reply goes out: a quick check against what's known (names,
@@ -783,6 +788,7 @@ export function AppProvider({ children }) {
       const dirInput = [
           `Sender: ${c.name}. ${c.description}`,
           kind === 'selfie' && appearance ? `How ${c.name} looks: ${appearance}` : '',
+          kind === 'selfie' && livesRef.current?.outfitLine(c.id) ? `What ${c.name} is wearing today (keep it, unless the conversation says otherwise): ${livesRef.current.outfitLine(c.id)}` : '',
           kind === 'selfie' && mem.selfLooks.length ? `Lasting features of ${c.name}, keep every one:\n${mem.selfLooks.map((n) => `- ${n}`).join('\n')}` : '',
           notes ? `What we know about ${c.name}:\n${notes}` : '',
           `Recent conversation (between ${c.name} and ${userName}):\n${storyContext(m.conversationId, m.createdAt)}`,
@@ -1604,6 +1610,9 @@ ${
       if (!created) return null
       if (final.lists?.length) await storyRef.current?.applyListTags(convId, characterId, final.lists)
       if (final.clue) await lifeRef.current?.mysteryClue(convId, characterId, final.clue)
+      if (final.secret && texting) await livesRef.current?.unlockSecret(convId, characterId)
+      if (final.song) livesRef.current?.noteSong(characterId, final.song, final.mood)
+      if (final.outfit) livesRef.current?.setOutfit(characterId, final.outfit)
       if (final.choices?.length && texting) await storyRef.current?.offerChoices(convId, created.id, final.choices)
       await closeViewOnce(convId, created.createdAt)
       if (final.game) created = await offerGame(created, final.game)
@@ -1903,6 +1912,7 @@ ${
       await celebrations()
       await lifeRef.current?.tick()
       await worldRef.current?.worldTick()
+      await livesRef.current?.livesTick()
     } finally {
       lifeBusy.current = false
     }
@@ -3417,6 +3427,31 @@ ${
   })
   storyRef.current = story
 
+  // Batch 7a: their diary, life events, secrets, music, notes app, outfits (lives.js).
+  const lives = useLives({
+    settingsRef,
+    charactersRef,
+    conversationsRef,
+    messagesRef,
+    findCharacter,
+    findMessage,
+    patchCharacter,
+    putMessage,
+    updateMessage,
+    generateFor,
+    send,
+    showToast,
+    fail,
+    userNameFor,
+    noteEvent,
+    currentChatId,
+    announce,
+    memoryText,
+    mainConvOf: (id) => lifeRef.current?.mainConvOf(id),
+    bondOf: (convId, id) => lifeRef.current?.bondOf(convId, id),
+  })
+  livesRef.current = lives
+
   const media = useMedia({
     settingsRef,
     charactersRef,
@@ -3479,6 +3514,7 @@ ${
     ...life,
     ...world,
     ...story,
+    ...lives,
     openedViewOnce,
     ...media,
     ...art,

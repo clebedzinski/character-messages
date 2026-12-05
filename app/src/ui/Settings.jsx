@@ -409,6 +409,22 @@ export function SettingsScreen() {
             onChange={(v) => set({ relationships: v })}
             testId="toggle-relationships"
           />
+          <Toggle label="Diaries" hint="After a day of texting, each character writes a private diary entry you can read on their contact card." checked={s.diaries !== false} onChange={(v) => set({ diaries: v })} testId="toggle-diaries" />
+          <Toggle
+            label="Their lives move on"
+            hint="Every week or so something happens to a character (a new job, a move, a pet) and they tell you. Not for real people."
+            checked={s.lifeEvents !== false}
+            onChange={(v) => set({ lifeEvents: v })}
+            testId="toggle-life-events"
+          />
+          <Toggle label="Secrets" hint="Each character keeps three secrets that come out as you get closer. Not for real people." checked={s.secrets !== false} onChange={(v) => set({ secrets: v })} testId="toggle-secrets" />
+          <Toggle
+            label="Today's outfit"
+            hint="They decide what they wear each day, their selfies match it, and some mornings they ask you to pick. Not for real people."
+            checked={s.outfits !== false}
+            onChange={(v) => set({ outfits: v })}
+            testId="toggle-outfits"
+          />
           <label className="field" data-keywords="grow growth change evolve persona">
             Characters change every
             <select value={s.growthEvery ?? 50} onChange={(e) => set({ growthEvery: Number(e.target.value) })}>

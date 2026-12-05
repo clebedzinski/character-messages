@@ -41,7 +41,9 @@ export function extractTextingTags(raw) {
   ;[text, status] = take(text, 'STATUS')
   ;[text, countdown] = take(text, 'COUNTDOWN')
   ;[text, finger] = take(text, '(?:FINGER|FINGER_DOWN)')
-  let choices, link, clue, listAdd, listDone
+  let choices, link, clue, listAdd, listDone, secret, outfit
+  ;[text, secret] = take(text, 'SECRET')
+  ;[text, outfit] = take(text, 'OUTFIT')
   ;[text, choices] = take(text, '(?:CHOICES?|OPTIONS)')
   ;[text, link] = take(text, '(?:LINK|SHARE_LINK)')
   ;[text, clue] = take(text, 'CLUE')
@@ -57,6 +59,8 @@ export function extractTextingTags(raw) {
     if (title) out.link = { title: title.slice(0, 90), site: (site ?? '').slice(0, 40), desc: (desc ?? '').slice(0, 140) }
   }
   if (typeof clue === 'string') out.clue = clue.slice(0, 160)
+  if (secret) out.secret = true
+  if (typeof outfit === 'string') out.outfit = outfit.slice(0, 160)
   const listOps = (arr, op) =>
     arr
       .map(pipe)

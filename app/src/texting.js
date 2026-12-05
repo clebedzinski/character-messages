@@ -49,7 +49,21 @@ export function extractTextingTags(raw) {
   ;[text, clue] = take(text, 'CLUE')
   ;[text, listAdd] = takeAll(text, '(?:LIST_ADD|LIST)')
   ;[text, listDone] = takeAll(text, '(?:LIST_DONE|LIST_CHECK)')
+  let people, poll
+  ;[text, people] = takeAll(text, '(?:PERSON|NEW_PERSON)')
+  ;[text, poll] = take(text, 'POLL')
   const out = { text }
+  const folks = people
+    .map(pipe)
+    .filter(([name, role]) => name && role && name.length <= 40)
+    .map(([name, role]) => ({ name, role: role.slice(0, 40) }))
+    .slice(0, 3)
+  if (folks.length) out.people = folks
+  if (typeof poll === 'string') {
+    const [question, ...options] = pipe(poll)
+    const opts = options.filter(Boolean).map((x) => x.slice(0, 60)).slice(0, 4)
+    if (question && opts.length >= 2) out.poll = { question: question.slice(0, 140), options: opts }
+  }
   if (typeof choices === 'string') {
     const items = pipe(choices).filter(Boolean).map((x) => x.slice(0, 80)).slice(0, 4)
     if (items.length >= 2) out.choices = items

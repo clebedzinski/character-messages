@@ -15,6 +15,7 @@ import { useBackHandler } from '../backstack.js'
 import { openReplyInfo, TeachDown } from './ReplyInfo.jsx'
 import { LinkCard, ClueChip, ListChips } from './StoryTools.jsx'
 import { OutfitPick } from './Lives.jsx'
+import { PollCard } from './Cast.jsx'
 
 // "Replied to their story": a small thumbnail of the story above your text.
 function StoryReplyThumb({ reply, mine }) {
@@ -90,7 +91,7 @@ async function copyText(text) {
   }
 }
 
-export function MessageBubble({ message, mine, speaker, showSpeaker, highlight, flash, receipt }) {
+export function MessageBubble({ message, mine, speaker, showSpeaker, highlight, flash, receipt, who }) {
   const app = useApp()
   const { settings, busy } = app
   const version = message.versions[message.versionIndex]
@@ -260,7 +261,8 @@ export function MessageBubble({ message, mine, speaker, showSpeaker, highlight, 
   return (
     <div
       ref={wrapRef}
-      className={`bubble-wrap ${mine ? 'mine' : ''} ${flash ? 'flash' : ''}`}
+      className={`bubble-wrap ${mine ? 'mine' : ''} ${flash ? 'flash' : ''} ${who ? 'who' : ''}`}
+      style={who ? { '--who': who } : undefined}
       data-mid={message.id}
     >
       {showSpeaker && speaker && <div className="speaker">{speaker}</div>}
@@ -330,7 +332,7 @@ export function MessageBubble({ message, mine, speaker, showSpeaker, highlight, 
             onNeed={() => app.renderVoiceNote(message.id, message.versionIndex)}
           />
         )}
-        {text && !voice && !jumbo && <RichText text={text} highlight={highlight} />}
+        {text && !voice && !jumbo && !message.poll && <RichText text={text} highlight={highlight} />}
         {jumbo > 0 && (
           <p className={`jumbo-emoji n${jumbo} ${fresh && settings.animations !== false ? `move-${jumboMotion(text)}` : ''}`} data-testid="jumbo-emoji">
             {text.trim()}
@@ -340,6 +342,7 @@ export function MessageBubble({ message, mine, speaker, showSpeaker, highlight, 
         {version?.location && <LocationCard location={version.location} />}
         {version?.link && <LinkCard link={version.link} />}
         {message.outfitPick && <OutfitPick message={message} />}
+        {message.poll && <PollCard message={message} />}
         {version?.clue && <ClueChip clue={version.clue} />}
         {version?.lists?.length > 0 && <ListChips lists={version.lists} convId={message.conversationId} />}
         <div className="meta">

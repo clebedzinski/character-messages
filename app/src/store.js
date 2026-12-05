@@ -58,6 +58,7 @@ import { useLife, extractStoryTags } from './life.js'
 import { useWorld } from './world.js'
 import { useStory } from './story.js'
 import { useLives } from './lives.js'
+import { useCast } from './cast.js'
 import { effectFor, effectName, playEffect } from './effects.js'
 import { useMedia } from './media.js'
 import { useArt } from './art.js'
@@ -176,6 +177,7 @@ export function AppProvider({ children }) {
   const worldRef = useRef(null)
   const storyRef = useRef(null)
   const livesRef = useRef(null)
+  const castRef = useRef(null)
   const mediaRef = useRef(null)
   const recallRef = useRef(new Map()) // convId → { at, characterId, moments }
   const [busy, setBusyState] = useState({})
@@ -521,6 +523,7 @@ export function AppProvider({ children }) {
     extras.push(...(worldRef.current?.promptExtras(convId, characterId, { call: !!opts.call }) ?? []))
     extras.push(...(storyRef.current?.storyExtras(convId, characterId) ?? []))
     extras.push(...(livesRef.current?.livesExtras(convId, characterId) ?? []))
+    extras.push(...(castRef.current?.castExtras(convId, characterId) ?? []))
     const edit = !opts.call && characterId ? mediaRef.current?.editPromptLine(convId, characterId) : null
     if (edit) extras.push(edit)
     if (characterId && opts.recall !== false) {
@@ -605,6 +608,8 @@ export function AppProvider({ children }) {
       link: tags.link,
       clue: tags.clue,
       lists: tags.lists,
+      people: tags.people,
+      poll: tags.poll,
       secret: !!tags.secret,
       outfit: tags.outfit,
     }
@@ -1613,6 +1618,8 @@ ${
       if (final.secret && texting) await livesRef.current?.unlockSecret(convId, characterId)
       if (final.song) livesRef.current?.noteSong(characterId, final.song, final.mood)
       if (final.outfit) livesRef.current?.setOutfit(characterId, final.outfit)
+      if (final.people?.length) castRef.current?.notePeople(characterId, final.people)
+      if (final.poll && texting) await castRef.current?.createPoll(convId, final.poll.question, final.poll.options, { by: characterId })
       if (final.choices?.length && texting) await storyRef.current?.offerChoices(convId, created.id, final.choices)
       await closeViewOnce(convId, created.createdAt)
       if (final.game) created = await offerGame(created, final.game)
@@ -1620,6 +1627,7 @@ ${
       maybeAutoTitle(convId)
       lifeRef.current?.afterReply(convId, characterId)
       storyRef.current?.storyAfterReply(convId, characterId)
+      castRef.current?.castAfterReply(convId, characterId)
       if (final.call && texting && opts.mode !== 'regen') window.setTimeout(() => mediaRef.current?.ringUser(convId, characterId, final.text), 2500 + Math.random() * 4000)
       if (!live()) return created
       preloadFor(created.id)
@@ -1913,6 +1921,7 @@ ${
       await lifeRef.current?.tick()
       await worldRef.current?.worldTick()
       await livesRef.current?.livesTick()
+      await castRef.current?.castTick()
     } finally {
       lifeBusy.current = false
     }
@@ -3452,6 +3461,30 @@ ${
   })
   livesRef.current = lives
 
+  // Batch 8: the people in their lives, who knows who, cameos, polls, the world book (cast.js).
+  const cast = useCast({
+    settingsRef,
+    charactersRef,
+    findCharacter,
+    findConversation,
+    findMessage,
+    conversationMessages,
+    patchCharacter,
+    patchConversation,
+    putMessage,
+    updateMessage,
+    generateFor,
+    removeMember,
+    showToast,
+    fail,
+    userNameFor,
+    noteEvent,
+    memoryText,
+    updateSettings: (patch) => commitSettings({ ...settingsRef.current, ...patch }),
+    mainConvOf: (id) => lifeRef.current?.mainConvOf(id),
+  })
+  castRef.current = cast
+
   const media = useMedia({
     settingsRef,
     charactersRef,
@@ -3515,6 +3548,7 @@ ${
     ...world,
     ...story,
     ...lives,
+    ...cast,
     openedViewOnce,
     ...media,
     ...art,

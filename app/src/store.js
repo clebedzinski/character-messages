@@ -61,6 +61,7 @@ import { useMedia } from './media.js'
 import { useArt } from './art.js'
 import { loadAudio } from './voicenotes.js'
 import { useSync, noteDeleted } from './sync.js'
+import { replyRecord, saveReplyInfo, holdPending, takePending, loadReplyIndex } from './replyinfo.js'
 import { keepsNonSexual, isRealPerson, isSexualNote, BUNDLED_AVATARS, bundledAvatarUrl } from './main.js'
 
 export const AppContext = createContext(null)
@@ -506,6 +507,8 @@ export function AppProvider({ children }) {
         }),
       )
     const c = characterId ? findCharacter(characterId) : null
+    if (c?.styleNotes?.length && st.learnStyle !== false)
+      extras.push(`How ${userName} likes you to text (learned from their 👍 and 👎; follow it, without changing who you are):\n${c.styleNotes.map((n) => `- ${n}`).join('\n')}`)
     const today = localDay().slice(5)
     if (c?.birthday && c.birthday.slice(-5) === today) extras.push('Today is your birthday.')
     if (st.userBirthday && st.userBirthday.slice(-5) === today) extras.push(`Today is ${userName}'s birthday.`)
@@ -593,6 +596,59 @@ export function AppProvider({ children }) {
       finger: !!tags.finger,
     }
   }
+  // Before a reply goes out: a quick check against what's known (names,
+  // relationships, places, things said before). It fixes slips and leaves
+  // everything else alone. Returns { before, fixed, why } or null.
+  async function continuityCheck(convId, characterId, raw, ctx) {
+    const st = settingsRef.current
+    if (st.continuityCheck === false || !hasUsableModel(st)) return null
+    const text = String(raw ?? '')
+    const plain = stripHiddenTags(text)
+    const c = findCharacter(characterId)
+    if (!c || plain.length < 12) return null
+    // Only worth a check when the reply names someone or something, or has numbers.
+    const specific = /\d/.test(plain) || /(?:[^.!?\s]\s+)[A-Z][\p{L}'-]{2,}/u.test(plain)
+    const user = userNameFor(convId)
+    const mem = ctx?.memory ?? {}
+    const facts = [
+      ...[...(mem.selfAll ?? []), ...(mem.selfChat ?? []), ...(mem.selfLooks ?? [])].map((t) => `About ${c.name}: ${t}`),
+      ...[...(mem.userAll ?? []), ...(mem.userChat ?? []), ...(mem.global ?? [])].map((t) => `About ${user}: ${t}`),
+      ...(ctx?.pinned ?? []).map((p) => `Pinned: ${typeof p === 'string' ? p : p?.text ?? ''}`),
+      ...(c.cast ?? []).map((p) => `In ${c.name}'s life: ${p.name}, ${p.role}`),
+    ].filter((f) => f.length > 12)
+    if (!specific || !facts.length) return null
+    const recent = conversationMessages(convId)
+      .filter((m) => m.sender !== 'sensory')
+      .slice(-24)
+      .map((m) => `${m.sender === 'user' ? user : m.sender === 'system' ? 'Story' : findCharacter(m.characterId)?.name ?? 'Someone'}: ${clip(stripHiddenTags(messageText(m)), 300)}`)
+      .join('\n')
+    const prompt = `Known facts:\n${facts.slice(-60).map((f) => `- ${f}`).join('\n')}\n\nRecent chat:\n${recent}\n\n${c.name}'s next text, not sent yet:\n${text}\n\nDoes the next text contradict a known fact or something said earlier (a wrong name, relationship, place, age, date, job, or detail)? Style, mood and new information are fine; only real contradictions count.\nReturn JSON only: {"ok":true} or {"ok":false,"why":"the slip, in a few words","fixed":"the whole text with only the slip corrected, everything else word for word, including any [[...]] tags"}`
+    try {
+      const out = await Promise.race([
+        completeOnce(st, `You check a character's next text message for continuity slips against what's already known. Reply with JSON only.`, prompt, 700, {
+          temperature: 0,
+          maxAttempts: 1,
+          tier: 'fast',
+          validate: (v) => {
+            try {
+              return typeof JSON.parse(v.slice(v.indexOf('{'), v.lastIndexOf('}') + 1)).ok === 'boolean'
+            } catch {
+              return false
+            }
+          },
+        }),
+        new Promise((_, no) => window.setTimeout(() => no(new Error('slow')), 7000)),
+      ])
+      const j = JSON.parse(out.slice(out.indexOf('{'), out.lastIndexOf('}') + 1))
+      const fixed = String(j.fixed ?? '').trim()
+      if (j.ok !== false || !fixed || fixed === text.trim() || fixed.length < plain.length * 0.5) return null
+      diag('ok', `Continuity check fixed ${c.name}'s reply`, { why: clip(String(j.why ?? ''), 160) })
+      return { before: text, fixed, why: clip(String(j.why ?? ''), 200) }
+    } catch {
+      return null
+    }
+  }
+
   // Song, place and GIF cards that ride along with a version of a message.
   function cardsOf(final) {
     return {
@@ -1421,6 +1477,7 @@ ${
     if (!character || character.blocked || !conv?.characterIds.includes(characterId)) return null
     setTyping({ convId, name: character.name, attempt: 1, label: '' })
     let created = null
+    const ctx = promptContext(convId, characterId)
     try {
       let result
       try {
@@ -1432,7 +1489,7 @@ ${
           history: recentHistory(convId),
           mode: opts.mode,
           direction: opts.direction,
-          ...promptContext(convId, characterId),
+          ...ctx,
           ...(opts.forceRemove ? { autoRemove: true } : {}),
           onAttempt: typingFor(convId, character.name),
           onModels,
@@ -1446,6 +1503,13 @@ ${
         return null
       }
       diag('ok', `${character.name} replied`, { model: result.modelId, attempts: result.attempts, mode: opts.mode, chars: result.text?.length, ...(result.tier ? { picked: result.tier === 'best' ? 'best model (big moment)' : 'fast model (small talk)' } : {}) })
+      if (!live()) return null
+      const record = replyRecord(result, ctx, { mode: opts.mode ?? 'reply', direction: opts.direction ?? '' })
+      const checked = await continuityCheck(convId, characterId, result.text, ctx)
+      if (checked) {
+        record.continuity = checked
+        result = { ...result, text: checked.fixed }
+      }
       if (!live()) return null
       const final = mediaRef.current?.claimEdit(convId, characterId, await finalizeReply(convId, result.text)) ?? (await finalizeReply(convId, result.text))
       const texting = situationOf(convId, characterId) === 'texting'
@@ -1519,6 +1583,7 @@ ${
           ...(parts.length > 1 ? { burst: i } : {}),
         }
         await putMessage(created)
+        saveReplyInfo(created.id, 0, parts.length > 1 ? { ...record, part: i + 1, parts: parts.length } : record)
         if (last && final.effect && !backdated && currentChatId() === convId && document.visibilityState === 'visible') playEffect(final.effect)
         if (last && final.photo) developPhoto(created.id, 0)
         if (last && final.gif) resolveGif(created.id, 0)
@@ -1998,6 +2063,7 @@ ${
           onModels,
           priority: 'low',
         })
+        holdPending(messageId, replyRecord(result, promptContext(latest.conversationId, latest.characterId), { mode: 'swipe' }))
         await updateMessage(messageId, (cur) => ({
           ...cur,
           preload: { text: result.text, createdAt: Date.now(), attempt: result.attempts, modelId: result.modelId },
@@ -2030,6 +2096,8 @@ ${
       ...cardsOf(final),
     })
     await putMessage(next, isLastMessage(next))
+    const held = takePending(messageId)
+    if (held) saveReplyInfo(next.id, next.versionIndex, held)
     if (final.photo) developPhoto(next.id, next.versionIndex)
     if (final.gif) resolveGif(next.id, next.versionIndex)
     if (final.react) reactToUser(m.conversationId, m.characterId, final.react)
@@ -2094,6 +2162,7 @@ ${
         if (token === tokenRef.current) fail(err)
         return
       }
+      const record = replyRecord(result, promptContext(m.conversationId, m.characterId), { mode: 'swipe' })
       if (token !== tokenRef.current) return
       const final = await finalizeReply(m.conversationId, result.text)
       if (!final.text) return
@@ -2109,6 +2178,7 @@ ${
         ...cardsOf(final),
       })
       await putMessage(next, isLastMessage(next))
+      saveReplyInfo(next.id, next.versionIndex, record)
       if (final.photo) developPhoto(next.id, next.versionIndex)
       if (final.gif) resolveGif(next.id, next.versionIndex)
       if (final.react) reactToUser(m.conversationId, m.characterId, final.react)
@@ -2154,6 +2224,7 @@ ${
       if (!final.text) return
       const latest = findMessage(messageId) ?? m
       const { preload, ...rest } = latest
+      saveReplyInfo(latest.id, latest.versions.length, replyRecord(result, promptContext(m.conversationId, m.characterId), { mode: 'redirect', direction: note }))
       await putMessage(
         withNewVersion(rest, {
           text: final.text,
@@ -2237,6 +2308,76 @@ ${
     await updateMessage(messageId, (x) => ({ ...x, starred: !x.starred, starredAt: x.starred ? undefined : Date.now() }))
     showToast(m.starred ? 'Removed from starred' : 'Starred')
   }
+  // ----- teach by thumbs -----
+  // 👍 or 👎 on one of their texts; after a few, they're turned into style notes.
+  async function rateReply(messageId, value, why = '') {
+    const m = findMessage(messageId)
+    if (!m || m.sender !== 'character') return
+    const same = m.rating?.value === value && !why
+    await updateMessage(messageId, (x) => ({ ...x, rating: same ? undefined : { value, why: clip(String(why).trim(), 120), at: Date.now(), vi: x.versionIndex } }))
+    if (same) return
+    buzz('tap')
+    if (value === 'down') showToast(why ? `👎 Noted: ${why.toLowerCase()}` : '👎 Noted')
+    else showToast('👍 Noted')
+    maybeLearnStyle(m.characterId)
+  }
+  function ratedBy(characterId) {
+    return messagesRef.current.filter((m) => m.characterId === characterId && m.rating?.value && !m.unsent)
+  }
+  const learning = useRef(new Set())
+  async function maybeLearnStyle(characterId, { force = false } = {}) {
+    const c = findCharacter(characterId)
+    if (!c || learning.current.has(characterId) || settingsRef.current.learnStyle === false || !hasUsableModel(settingsRef.current)) return null
+    const rated = ratedBy(characterId).sort((a, b) => a.rating.at - b.rating.at)
+    const fresh = rated.filter((m) => m.rating.at > (c.styleLearnedAt ?? 0))
+    if (!force && fresh.length < 4) return null
+    if (!rated.length) return null
+    learning.current.add(characterId)
+    try {
+      const examples = rated
+        .slice(-16)
+        .map((m) => {
+          const v = m.versions[m.rating.vi ?? m.versionIndex] ?? m.versions[m.versionIndex]
+          return `${m.rating.value === 'up' ? '👍 LIKED' : '👎 DISLIKED'}${m.rating.why ? ` (${m.rating.why})` : ''}: ${clip(stripHiddenTags(v?.text ?? ''), 300)}`
+        })
+        .join('\n')
+      const user = settingsRef.current.displayName || 'the user'
+      const out = await completeOnce(
+        settingsRef.current,
+        'You turn feedback on a character\'s texts into short style notes. Reply with JSON only.',
+        `${c.name} is a character who texts ${user}. ${user} rated some of ${c.name}'s texts:\n${examples}\n\n${c.styleNotes?.length ? `Style notes so far (keep the ones that still hold):\n${c.styleNotes.map((n) => `- ${n}`).join('\n')}\n\n` : ''}Write 2 to 6 short, concrete notes on how ${c.name} should text ${user}: length, tone, what to do more of, what to avoid. About style only, never about changing who ${c.name} is.${keepsNonSexual(c) ? ' Nothing sexual.' : ''}\nReturn {"notes":["…"]}`,
+        400,
+        {
+          temperature: 0.3,
+          maxAttempts: 3,
+          validate: (v) => {
+            try {
+              return Array.isArray(JSON.parse(v.slice(v.indexOf('{'), v.lastIndexOf('}') + 1)).notes)
+            } catch {
+              return false
+            }
+          },
+        },
+      )
+      const notes = JSON.parse(out.slice(out.indexOf('{'), out.lastIndexOf('}') + 1))
+        .notes.map((n) => clip(String(n).trim(), 140))
+        .filter(Boolean)
+        .slice(0, 6)
+      if (!notes.length) return null
+      await patchCharacter(characterId, { styleNotes: notes, styleLearnedAt: Date.now() })
+      showToast(`📝 ${c.name.split(' ')[0]} learned from your feedback`)
+      return notes
+    } catch (err) {
+      if (force) fail(err)
+      return null
+    } finally {
+      learning.current.delete(characterId)
+    }
+  }
+  async function setStyleNotes(characterId, notes) {
+    await patchCharacter(characterId, { styleNotes: notes.map((n) => n.trim()).filter(Boolean), styleLearnedAt: Date.now() })
+  }
+
   async function rewindTo(messageId) {
     const m = findMessage(messageId)
     if (!m) return
@@ -2983,6 +3124,9 @@ ${
     }
   }
   useEffect(() => {
+    if (ready) loadReplyIndex()
+  }, [ready])
+  useEffect(() => {
     if (!ready) return
     const t = window.setTimeout(() => {
       const st = settingsRef.current
@@ -3400,6 +3544,9 @@ ${
     setReaction,
     togglePin,
     toggleStar,
+    rateReply,
+    maybeLearnStyle,
+    setStyleNotes,
     rewindTo,
     sense,
     swipeSense,

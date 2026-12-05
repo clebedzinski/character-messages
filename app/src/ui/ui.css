@@ -1494,3 +1494,19 @@ html[data-theme='dark'] .trivia-options button.yours, html[data-theme='black'] .
 html[data-theme='dark'] .twist-mild span, html[data-theme='black'] .twist-mild span { background: #0d2b4a; color: #a8c7fa; }
 html[data-theme='dark'] .twist-spicy span, html[data-theme='black'] .twist-spicy span { background: #4a2408; color: #ffb68a; }
 html[data-theme='dark'] .truths .trivia-options button.lie, html[data-theme='black'] .truths .trivia-options button.lie { background: #5c1a17; color: #ffb4ab; }
+
+/* ---------- Batch 7c: how a text was written, teach by thumbs ---------- */
+.point-menu.msg-menu .menu-pair { display: contents; }
+.point-menu.msg-menu button.on { background: var(--tonal); color: var(--tonal-ink); }
+.meta .rated { font-size: 11px; }
+.ri-quote { margin: 0; padding: 10px 12px; border-left: 3px solid var(--blue); background: var(--surface-2); border-radius: 0 12px 12px 0; font-size: 15px; line-height: 1.4; white-space: pre-wrap; max-height: 22vh; overflow: auto; }
+.ri-rate { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 13px; color: var(--ink-2); }
+.ri-facts { flex-direction: row; flex-wrap: wrap; gap: 4px 6px; }
+.ri-facts li, .ri-facts li:first-child { background: var(--surface-2); border-radius: 10px; padding: 3px 9px; font-size: 12.5px; font-weight: 400; color: var(--ink-2); }
+.ri-fold > summary { cursor: pointer; list-style: none; padding: 6px 0; }
+.ri-fold > summary::-webkit-details-marker { display: none; }
+.ri-fold > summary > span:first-child::before { content: '▸ '; }
+.ri-fold[open] > summary > span:first-child::before { content: '▾ '; }
+.ri-fixed .ri-before { text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--danger) 60%, transparent); opacity: 0.8; }
+.cc-style { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; font-size: 14px; line-height: 1.4; }
+.row-actions { display: flex; gap: 14px; flex-wrap: wrap; align-items: center; }

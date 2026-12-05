@@ -17,6 +17,7 @@ import { DiagnosticsScreen } from './Diagnostics.jsx'
 import { CallLayer } from './CallScreen.jsx'
 import { GalleryScreen } from './Gallery.jsx'
 import { ImageInfoLayer } from './ImageInfo.jsx'
+import { ReplyInfoLayer } from './ReplyInfo.jsx'
 import { ScreenEffectLayer } from './Effects.jsx'
 import { useShortcuts } from './Keys.jsx'
 
@@ -49,6 +50,7 @@ function Router() {
       {route.name === 'gallery' && <GalleryScreen key={route.id ?? 'all'} personId={route.id} />}
       {route.name === 'edit' && <EditCharacter key={route.id ?? 'new'} id={route.id} />}
       <ImageInfoLayer />
+      <ReplyInfoLayer />
       <ScreenEffectLayer />
       {keysHelp}
       {toast && (

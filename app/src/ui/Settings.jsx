@@ -658,6 +658,20 @@ export function SettingsScreen() {
             onChange={(v) => set({ modelPicker: v ? 'smart' : 'off' })}
             testId="toggle-model-picker"
           />
+          <Toggle
+            label="Continuity check"
+            hint="Before a text goes out, a quick second look compares any names, numbers and facts in it with what they remember, and fixes slips (like the wrong sister's name). Only runs when a text mentions something specific."
+            checked={s.continuityCheck !== false}
+            onChange={(v) => set({ continuityCheck: v })}
+            testId="toggle-continuity"
+          />
+          <Toggle
+            label="Learn from 👍 and 👎"
+            hint="Rate their texts from the message menu (or hold a text a little longer). After a few, each character turns your ratings into style notes you can see and edit on their profile."
+            checked={s.learnStyle !== false}
+            onChange={(v) => set({ learnStyle: v })}
+            testId="toggle-learn-style"
+          />
           <label className="field">
             Minimum delay between requests: {s.minDelayMs} ms
             <input type="range" min={0} max={10000} step={100} value={s.minDelayMs} onChange={(e) => set({ minDelayMs: Number(e.target.value) })} />

@@ -51,7 +51,7 @@ function AutoBackupCard() {
             <>
               <span>
                 📁 Also saved to <b data-testid="auto-backup-folder">{a.folder.name}</b> on this phone
-                <small>A copy that survives clearing the browser or uninstalling the app: {`messages-autobackup.zip`}, plus one per day for the last 3 days.</small>
+                <small>A copy that survives clearing the browser or uninstalling the app: {`messages-autobackup.msgbackup`}, plus one per day for the last 3 days. One file each, which only Messages opens, so none of your pictures show up in the phone&apos;s gallery.</small>
               </span>
               {a.needsAccess && (
                 <button type="button" className="chip" onClick={() => app.allowBackupFolder()} data-testid="auto-backup-allow">
@@ -276,7 +276,7 @@ export function BackupSection() {
   return (
     <>
       <p className="hint" data-keywords="backup export save restore transfer phone">
-        Everything lives only on this phone. A backup is one file with every chat, character, memory, photo and setting. Keep it in Drive or send it to your new phone.
+        Everything lives only on this phone. A backup is one file (.msgbackup) with every chat, character, memory, photo and setting. Only Messages can open it, so your pictures never turn up in the phone&apos;s gallery. Keep it in Drive or send it to your new phone.
       </p>
       <AutoBackupCard />
       <BackupLockCard />
@@ -326,7 +326,7 @@ export function BackupSection() {
       <button type="button" disabled={!!busy} onClick={() => fileRef.current?.click()} data-testid="restore-btn">
         Restore from a backup…
       </button>
-      <input ref={fileRef} type="file" accept=".zip,application/zip" hidden onChange={(e) => (pick(e.target.files?.[0]), (e.target.value = ''))} data-testid="restore-input" />
+      <input ref={fileRef} type="file" hidden onChange={(e) => (pick(e.target.files?.[0]), (e.target.value = ''))} data-testid="restore-input" />
       {busy && <p className="hint" data-testid="backup-busy">{busy}</p>}
       {error && <p className="bad-text">{error}</p>}
       {asking && <PasswordWindow error={asking.error} onClose={() => setAsking(null)} onSubmit={(pw) => pick(asking.file, pw)} />}
@@ -424,7 +424,7 @@ function RestoreWelcome() {
   async function open() {
     if (typeof window.showOpenFilePicker === 'function') {
       try {
-        const [h] = await window.showOpenFilePicker({ id: 'messages-backups', startIn: 'documents', types: [{ description: 'Messages backup', accept: { 'application/zip': ['.zip'] } }] })
+        const [h] = await window.showOpenFilePicker({ id: 'messages-backups', startIn: 'documents', types: [{ description: 'Messages backup', accept: { 'application/octet-stream': ['.msgbackup'], 'application/zip': ['.zip'] } }] })
         return pick(await h.getFile())
       } catch (err) {
         if (err?.name === 'AbortError') return
@@ -435,7 +435,7 @@ function RestoreWelcome() {
   return (
     <div className="restore-welcome" data-testid="restore-welcome">
       <b>Had chats here before?</b>
-      <span>Pick your backup (messages-autobackup.zip in the folder you chose, or any backup file) and everything comes back.</span>
+      <span>Pick your backup (messages-autobackup.msgbackup in the folder you chose, or any backup file, old .zip ones too) and everything comes back.</span>
       <div className="row-actions">
         <button type="button" className="text-action dim" onClick={() => app.dismissFreshStart()}>
           Start fresh
@@ -445,7 +445,7 @@ function RestoreWelcome() {
           className="text-action"
           onClick={() => {
             try {
-              sessionStorage.setItem('settings-jump', 'set-backup')
+              sessionStorage.setItem('settings-jump', 'set-drive-backup')
             } catch {}
             app.go({ name: 'settings' })
           }}
@@ -456,7 +456,7 @@ function RestoreWelcome() {
           {busy || 'Restore backup'}
         </button>
       </div>
-      <input ref={fileRef} type="file" accept=".zip,application/zip" hidden onChange={(e) => (pick(e.target.files?.[0]), (e.target.value = ''))} data-testid="restore-welcome-input" />
+      <input ref={fileRef} type="file" hidden onChange={(e) => (pick(e.target.files?.[0]), (e.target.value = ''))} data-testid="restore-welcome-input" />
       {asking && <PasswordWindow error={asking.error} busy={!!busy} onClose={() => setAsking(null)} onSubmit={(pw) => pick(asking.file, pw)} />}
     </div>
   )

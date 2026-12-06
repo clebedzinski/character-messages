@@ -217,14 +217,14 @@ async function upload(blob, props, id) {
   const meta = id ? { appProperties: props } : { name: FILE, parents: ['appDataFolder'], appProperties: props }
   const init = await api(`${UPLOAD}/files${id ? `/${id}` : ''}?uploadType=resumable&fields=id,modifiedTime,size`, {
     method: id ? 'PATCH' : 'POST',
-    headers: { 'Content-Type': 'application/json; charset=UTF-8', 'X-Upload-Content-Type': 'application/zip' },
+    headers: { 'Content-Type': 'application/json; charset=UTF-8', 'X-Upload-Content-Type': 'application/octet-stream' },
     body: JSON.stringify(meta),
   })
   const at = init.headers.get('Location')
   if (at) {
     let r
     try {
-      r = await fetch(at, { method: 'PUT', headers: { 'Content-Type': 'application/zip' }, body: blob })
+      r = await fetch(at, { method: 'PUT', headers: { 'Content-Type': 'application/octet-stream' }, body: blob })
     } catch {
       throw new SyncError('network', 'The upload to Google Drive was cut off. It will try again.')
     }
@@ -233,7 +233,7 @@ async function upload(blob, props, id) {
   }
   // The browser couldn't see where to send it: one request instead.
   const b = `cm${Math.random().toString(36).slice(2)}`
-  const body = new Blob([`--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(meta)}\r\n--${b}\r\nContent-Type: application/zip\r\n\r\n`, blob, `\r\n--${b}--`])
+  const body = new Blob([`--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(meta)}\r\n--${b}\r\nContent-Type: application/octet-stream\r\n\r\n`, blob, `\r\n--${b}--`])
   const r = await api(`${UPLOAD}/files${id ? `/${id}` : ''}?uploadType=multipart&fields=id,modifiedTime,size`, { method: id ? 'PATCH' : 'POST', headers: { 'Content-Type': `multipart/related; boundary=${b}` }, body })
   return r.json()
 }

@@ -15,8 +15,11 @@ import { lockBlob, backupLockInfo } from './vault.js'
 export const AUTO_EVERY = 10 * 60e3
 const SETTINGS_KEY = 'messages-settings-v1'
 const KEY_FIELDS = ['keys', 'imageKeys', 'voiceKeys']
-export const LATEST_FILE = 'messages-autobackup.zip'
-const DAILY = /^messages-auto-\d{4}-\d{2}-\d{2}\.zip$/
+export const LATEST_FILE = 'messages-autobackup.msgbackup'
+const DAILY = /^messages-auto-\d{4}-\d{2}-\d{2}\.msgbackup$/
+// What older versions wrote: .zip files a file manager could open, pictures and all.
+const OLD_LATEST = 'messages-autobackup.zip'
+const OLD_DAILY = /^messages-auto-\d{4}-\d{2}-\d{2}\.zip$/
 const KEEP_DAYS = 3
 const NOTE = 'auto-restored-v1'
 
@@ -41,14 +44,23 @@ async function toFolder(dir, blob, now) {
   await writeFile(dir, LATEST_FILE, blob)
   // The first backup of each day is kept as that day's copy, so a bad
   // afternoon can't wipe out the morning.
-  const today = `messages-auto-${localDay(now)}.zip`
+  const today = `messages-auto-${localDay(now)}.msgbackup`
   const days = []
-  for await (const [name] of dir.entries()) if (DAILY.test(name)) days.push(name)
+  const oldZips = []
+  for await (const [name] of dir.entries()) {
+    if (DAILY.test(name)) days.push(name)
+    else if (name === OLD_LATEST || OLD_DAILY.test(name)) oldZips.push(name)
+  }
   if (!days.includes(today)) {
     await writeFile(dir, today, blob)
     days.push(today)
   }
   for (const old of days.sort().slice(0, -KEEP_DAYS)) await dir.removeEntry(old).catch(() => {})
+  // The new copy is safely written, so the old .zip copies (which a file
+  // manager could unpack into the gallery) go.
+  for (const old of oldZips) await dir.removeEntry(old).catch(() => {})
+  // Android galleries skip any folder with a .nomedia file in it.
+  await writeFile(dir, '.nomedia', new Blob([''])).catch(() => {})
 }
 
 function savedKeys() {
@@ -104,10 +116,12 @@ export async function restoreIfEmpty() {
   if (!source) {
     const handle = await kvGet('folder')
     if (handle && (await folderAccess(handle)) === 'granted') {
-      const f = await handle
-        .getFileHandle(LATEST_FILE)
-        .then((h) => h.getFile())
-        .catch(() => null)
+      const read = (name) =>
+        handle
+          .getFileHandle(name)
+          .then((h) => h.getFile())
+          .catch(() => null)
+      const f = (await read(LATEST_FILE)) ?? (await read(OLD_LATEST))
       if (f) source = { blob: f, at: f.lastModified, from: 'folder', folder: handle.name }
     }
   }

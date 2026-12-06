@@ -42,7 +42,7 @@ import {
 import { diag } from './diagnostics.js'
 import { recall, recallPrompt } from './recall.js'
 import { speak, stopVoice, unlockAudio, playBlob } from './voice.js'
-import { makeImage, makePhoto, imageRecordSrc, genWith, noteGen } from './images.js'
+import { makeImage, makePhoto, imageRecordSrc, genWith, noteGen, editWithReference, shrinkImage } from './images.js'
 import { guessMood } from './mood.js'
 import { closeTopmost } from './backstack.js'
 import { applyAppearance, applyDiscreet, watchSystemTheme } from './appearance.js'
@@ -69,6 +69,7 @@ import { replyRecord, saveReplyInfo, holdPending, takePending, loadReplyIndex } 
 import { modelKey, localEntry } from './main.js'
 import { keepsNonSexual, isRealPerson, isSexualNote, BUNDLED_AVATARS, bundledAvatarUrl, buildSystemPrompt, buildHistoryMessages, getAvatarBlob, dbWasFresh, isPremadeId, isOwnMessage } from './main.js'
 import { useAutoBackup, restoreIfEmpty, takeRestoreNote } from './autobackup.js'
+import { useDriveBackup } from './drivebackup.js'
 import { useAppLock, hidesPreviews } from './applock.js'
 
 export const AppContext = createContext(null)
@@ -988,6 +989,218 @@ export function AppProvider({ children }) {
     } catch {
       return null
     }
+  }
+  // ---------- remaking any AI picture ----------
+  // Hold a picture: Regenerate (this one is replaced), Generate another (kept
+  // next to it), either from the same prompt or an edited one, or Image to
+  // prompt. info is what genAt(src) knows about the picture.
+  const BLINK_PROMPT =
+    'Edit this picture so the person has their eyes gently closed, mid-blink. Change nothing else at all: the same framing, pose, expression, lighting, colours, background and style.'
+  function remakeFrom(gen, edited) {
+    return `Remade ${edited ? 'with an edited prompt' : 'from the same prompt'}.${gen?.from ? `\n\nThe first one: ${gen.from}` : ''}`
+  }
+  // The reference pictures a picture was made with, as far as they can be found again.
+  async function pictureRefs(rec, gen) {
+    if (!gen || !['reference', 'edit'].includes(gen.via)) return null
+    if (rec.editOf) {
+      const ref = await imageDataUrl(rec.editOf)
+      if (ref) return ref
+    }
+    const c = rec.from ? findCharacter(rec.from) : null
+    if (c && !isRealPerson(c) && (rec.shotKind === 'selfie' || rec.shotKind === 'together')) {
+      const look = await lookOf(c)
+      if (look.reference) return look.reference
+    }
+    return gen.refs?.length ? gen.refs : null
+  }
+  async function putImageRecord(record) {
+    const { src: _src, ...clean } = record
+    await (await getDb()).put('images', clean)
+    const src = imageRecordSrc(clean)
+    const list = imagesRef.current
+    setImages(list.some((i) => i.id === clean.id) ? list.map((i) => (i.id === clean.id ? { ...clean, src } : i)) : [...list, { ...clean, src }])
+    return { ...clean, src }
+  }
+  // Swaps one picture id for another inside plain data (versions, wallpapers…).
+  function swapId(v, from, to) {
+    if (v === from) return to
+    if (Array.isArray(v)) {
+      let changed = false
+      const out = v.map((x) => {
+        const y = swapId(x, from, to)
+        if (y !== x) changed = true
+        return y
+      })
+      return changed ? out : v
+    }
+    if (v && typeof v === 'object' && Object.getPrototypeOf(v) === Object.prototype) {
+      let changed = false
+      const out = {}
+      for (const [k, x] of Object.entries(v)) {
+        const y = swapId(x, from, to)
+        if (y !== x) changed = true
+        out[k] = y
+      }
+      return changed ? out : v
+    }
+    return v
+  }
+  // Where "another" goes: a new version of the message (page back to the old
+  // one), or into the same spot (a wallpaper, a scene card, a story, a post),
+  // with the old one kept in the gallery.
+  async function placeAnother(rec, copy) {
+    const m = rec.messageId ? findMessage(rec.messageId) : null
+    if (m) {
+      const vi = m.versions.findIndex((v) => swapId(v, rec.id, copy.id) !== v)
+      if (vi >= 0) {
+        await updateMessage(m.id, (x) => {
+          const v = swapId(x.versions[vi], rec.id, copy.id)
+          return { ...x, versions: [...x.versions, { ...v, createdAt: Date.now() }], versionIndex: x.versions.length }
+        })
+        return 'version'
+      }
+      const swapped = swapId(m, rec.id, copy.id)
+      if (swapped !== m) {
+        await updateMessage(m.id, () => swapped)
+        return 'spot'
+      }
+    }
+    let where = ''
+    for (const conv of conversationsRef.current) {
+      const next = swapId(conv, rec.id, copy.id)
+      if (next !== conv) {
+        await putConversation(next)
+        where = 'spot'
+      }
+    }
+    for (const c of charactersRef.current) {
+      const stories = swapId(c.stories, rec.id, copy.id)
+      if (stories !== c.stories) {
+        await patchCharacter(c.id, { stories })
+        where = 'spot'
+      }
+    }
+    if (await lifeRef.current?.swapPostImage?.(rec.id, copy.id)) where = 'spot'
+    return where || 'gallery'
+  }
+  async function remakeRecord(id, edited, mode) {
+    const rec = imagesRef.current.find((i) => i.id === id)
+    if (!rec) throw new Error('That picture is gone.')
+    const gen = rec.gen ?? null
+    if (gen?.composite) throw new Error('A comic is put together from its panels. Hold a panel in the comic window to remake it.')
+    const sent = edited ?? gen?.prompt ?? rec.prompt
+    if (!sent) throw new Error('This picture has no prompt saved.')
+    const shape = gen?.shape ?? rec.shape ?? 'square'
+    const reference = await pictureRefs(rec, gen)
+    const result = await makePhoto(settingsRef.current, sent, {
+      reference,
+      fallbackPrompt: reference && !edited ? rec.prompt || sent : sent,
+      shape,
+      raw: true,
+    })
+    if (result.demo) throw new Error(`No image service answered. ${(result.errors ?? []).slice(-2).join(' · ')}`.trim())
+    const label = String(rec.provider ?? '').includes(' · ') ? String(rec.provider).split(' · ')[0] : ''
+    const fresh = {
+      blob: result.blob,
+      dataUrl: result.blob ? undefined : result.url,
+      provider: label ? `${label} · ${result.provider}` : result.provider,
+      gen: genWith(result, { ...(gen?.brief ? { brief: gen.brief } : {}), from: remakeFrom(gen, edited), ...(!edited && gen?.writer ? { writer: gen.writer } : {}) }),
+      ...(edited ? { prompt: edited } : {}),
+    }
+    if (mode !== 'another') {
+      const now = Date.now()
+      const next = await putImageRecord({ ...rec, ...fresh, updatedAt: now, remadeAt: now })
+      showToast('New version made', 6000, { label: 'Undo', run: () => putImageRecord({ ...rec, updatedAt: Date.now() }) })
+      return { kind: 'replaced', src: next.src }
+    }
+    const { updatedAt: _u, remadeAt: _r, ...base } = rec
+    const copy = await putImageRecord({ ...base, ...fresh, id: makeId('img'), createdAt: Date.now() })
+    const where = await placeAnother(rec, copy)
+    showToast(where === 'version' ? 'Another one made. Swipe the message to see the first one.' : where === 'spot' ? 'Another one made. The first one is still in the Gallery.' : 'Another one made')
+    return { kind: 'another', src: copy.src, where }
+  }
+  async function remakeAvatar(id, gen, edited, mode) {
+    const c = findCharacter(id)
+    if (!c) throw new Error('That character is gone.')
+    const prompt = edited ?? gen?.prompt
+    if (!prompt) throw new Error('This picture has no prompt saved.')
+    const r = await makeImage(settingsRef.current, prompt, 0, { raw: true, shape: gen?.shape ?? 'square' })
+    if (r.demo) throw new Error(`No image service answered. ${(r.errors ?? []).slice(-2).join(' · ')}`.trim())
+    const src = r.blob ? await fileToDataUrl(r.blob) : r.url
+    const avatarGen = r.gen ? { ...r.gen, brief: gen?.brief ?? 'A generated profile picture.', from: remakeFrom(gen, edited) } : undefined
+    const patch = { avatarOverride: src, avatarSource: 'generated', avatarGen }
+    if (mode === 'another') return { kind: 'choose', src, apply: () => setAvatar(id, patch) }
+    const before = { avatarOverride: c.avatarOverride, avatarSource: c.avatarSource, avatarGen: c.avatarGen }
+    await setAvatar(id, patch)
+    showToast('New profile picture made', 6000, { label: 'Undo', run: () => patchCharacter(id, before) })
+    return { kind: 'replaced', src }
+  }
+  async function setAvatar(id, patch) {
+    if (patch.avatarGen) noteGen(patch.avatarOverride, { gen: patch.avatarGen, owner: { kind: 'avatar', id } })
+    await patchCharacter(id, patch)
+  }
+  async function remakeBlink(id, gen, edited) {
+    const c = findCharacter(id)
+    if (!c) throw new Error('That character is gone.')
+    const pic = await profilePicture(c)
+    if (!pic) throw new Error("Couldn't read the profile picture.")
+    const info = {}
+    const out = await editWithReference(settingsRef.current, edited ?? gen?.prompt ?? BLINK_PROMPT, pic, 'square', info)
+    const src = await shrinkImage(out, 384)
+    const g = info.gen && { ...info.gen, brief: gen?.brief ?? 'The blink frame for the living profile picture.', from: remakeFrom(gen, edited) }
+    await patchCharacter(id, { blink: { ...(c.blink ?? {}), src, ...(g ? { gen: g } : {}) } })
+    showToast('New blink frame made')
+    return { kind: 'replaced', src }
+  }
+  // What can be done with a picture: remade in place, and/or another made.
+  function pictureCan(info) {
+    if (info?.recordId) {
+      const rec = imagesRef.current.find((i) => i.id === info.recordId)
+      const ok = !!rec && !rec.gen?.composite && !!(rec.gen?.prompt || rec.prompt)
+      return { replace: ok, another: ok }
+    }
+    if (info?.owner?.kind === 'avatar') return { replace: !!info.gen?.prompt, another: !!info.gen?.prompt }
+    if (info?.owner?.kind === 'blink') return { replace: true, another: false }
+    return { replace: false, another: false }
+  }
+  function picturePrompt(info) {
+    const rec = info?.recordId ? imagesRef.current.find((i) => i.id === info.recordId) : null
+    return rec?.gen?.prompt ?? rec?.prompt ?? info?.gen?.prompt ?? ''
+  }
+  async function remakePicture({ info, prompt, mode = 'replace' }) {
+    const edited = typeof prompt === 'string' && prompt.trim() ? prompt.trim() : null
+    const key = `picture:${info?.recordId ?? info?.owner?.id ?? 'x'}`
+    setBusy(key, mode === 'another' ? 'Making another picture…' : 'Remaking the picture…')
+    try {
+      if (info?.recordId) return await remakeRecord(info.recordId, edited, mode)
+      if (info?.owner?.kind === 'avatar') return await remakeAvatar(info.owner.id, info.gen, edited, mode)
+      if (info?.owner?.kind === 'blink') return await remakeBlink(info.owner.id, info.gen, edited)
+      throw new Error("This picture can't be remade from here.")
+    } finally {
+      setBusy(key, null)
+    }
+  }
+  // Image to prompt: an AI that can see writes the prompt that would make it.
+  async function describePicture(src) {
+    let image
+    try {
+      image = await shrinkImage(src, 1024, 0.85)
+    } catch {
+      throw new Error("Couldn't read that picture.")
+    }
+    const out = await completeOnce(
+      settingsRef.current,
+      'You write prompts for AI image generators. Look at the picture and write the one prompt that would recreate it as closely as possible: what kind of picture it is (phone photo, studio photo, illustration…), the subject, any people (apparent adult age, hair, build, skin tone, clothing, expression, pose), the setting, composition and camera angle, lens and depth of field, lighting, colours, mood and style. Anyone shown is an adult. One paragraph of 60 to 160 words, no names, no lists, no quotation marks. Reply with the prompt only.',
+      'Write the prompt for this picture.',
+      700,
+      { image, maxAttempts: 3, temperature: 0.4 },
+    )
+    const text = stripHiddenTags(String(out ?? ''))
+      .replace(/^\s*(?:image\s+)?prompt\s*:\s*/i, '')
+      .replace(/^["'“”\s]+|["'“”\s]+$/g, '')
+      .trim()
+    if (!text) throw new Error("The AI didn't describe it. Try again, or pick a chat model that can see pictures.")
+    return text
   }
   async function developEdit(messageId, vi, m, v, c) {
     try {
@@ -3822,8 +4035,8 @@ ${
   // Generated profile pictures and blink frames can be held for their prompt too.
   useEffect(() => {
     for (const c of characters) {
-      if (c.avatarGen && c.avatarOverride && c.avatarSource === 'generated') noteGen(c.avatarOverride, { gen: c.avatarGen })
-      if (c.blink?.gen && c.blink.src) noteGen(c.blink.src, { gen: c.blink.gen })
+      if (c.avatarGen && c.avatarOverride && c.avatarSource === 'generated') noteGen(c.avatarOverride, { gen: c.avatarGen, owner: { kind: 'avatar', id: c.id } })
+      if (c.blink?.gen && c.blink.src) noteGen(c.blink.src, { gen: c.blink.gen, owner: { kind: 'blink', id: c.id } })
     }
   }, [characters])
   const sync = useSync({
@@ -3842,14 +4055,25 @@ ${
     dataVersion,
     hasData: () => messagesRef.current.some(isOwnMessage) || charactersRef.current.some((c) => !isPremadeId(c.id)),
   })
+  // Backups to a folder in your Google Drive, through a script you set up once.
+  const driveBackup = useDriveBackup({
+    ready,
+    dataVersion,
+    hasData: () => messagesRef.current.some(isOwnMessage) || charactersRef.current.some((c) => !isPremadeId(c.id)),
+  })
 
   const appLock = useAppLock()
 
   const value = {
     appLock,
+    remakePicture,
+    describePicture,
+    pictureCan,
+    picturePrompt,
     morning,
     dismissMorning,
     ...autoBackup,
+    ...driveBackup,
     ...life,
     ...world,
     ...story,

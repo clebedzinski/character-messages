@@ -2,15 +2,17 @@ import {
   createContext,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
   StrictMode,
 } from "react";
 import { jsx, jsxs, Fragment } from "react/jsx-runtime";
+import { createPortal } from "react-dom";
 import { diag, setQueueProbe } from "./diagnostics.js";
 import { localChat, LOCAL_PREFIX } from "./local.js";
-import { noteGen, genAt, openGen } from "./gen.js";
+import { noteGen, genAt, openGen, pictureAction, pictureCaps } from "./gen.js";
 import "@fontsource/roboto/400.css";
 import "@fontsource/roboto/500.css";
 import "@fontsource/roboto/700.css";
@@ -249,13 +251,48 @@ function ImageViewerProvider({ children: e }) {
     ],
   });
 }
+// The long-press menu of a picture. AI pictures also get Regenerate, Generate
+// another, Edit prompt & regenerate / generate another, Image to prompt and
+// How it was made.
+const PICTURE_ITEMS = [
+  [`regenerate`, `🔄 Regenerate`, `pic-regenerate`, (c) => c.replace],
+  [`another`, `➕ Generate another`, `pic-another`, (c) => c.another],
+  [`edit-replace`, `✏️ Edit prompt & regenerate`, `pic-edit-regenerate`, (c) => c.replace],
+  [`edit-another`, `📝 Edit prompt & generate another`, `pic-edit-another`, (c) => c.another],
+  [`describe`, `🔎 Image to prompt`, `pic-describe`, () => !0],
+];
 function ImageMenu({ x: e, y: t, src: n, name: r, onClose: i, actions: extra = [] }) {
   useBackHandler(!0, i);
   let a = imageFileName(r, n),
     o = canShareFiles(),
-    s = Math.max(8, Math.min(e, window.innerWidth - 188)),
-    c = Math.max(8, Math.min(t, window.innerHeight - 120));
-  return jsxs(Fragment, {
+    info = genAt(n),
+    caps = info ? pictureCaps(info) : {},
+    box = useRef(null),
+    [pos, setPos] = useState({ left: Math.max(8, Math.min(e, window.innerWidth - 188)), top: Math.max(8, Math.min(t, window.innerHeight - 120)), ready: !1 });
+  // Keep the whole menu on screen, however long it is.
+  useLayoutEffect(() => {
+    let el = box.current;
+    if (!el) return;
+    let w = el.offsetWidth || 188,
+      h = el.offsetHeight || 120;
+    setPos({ left: Math.max(8, Math.min(e, window.innerWidth - w - 8)), top: Math.max(8, Math.min(t, window.innerHeight - h - 8)), ready: !0 });
+  }, [e, t]);
+  let item = (key, label, testId, run) =>
+    jsx(
+      `button`,
+      {
+        type: `button`,
+        "data-testid": testId,
+        onPointerDown: (ev) => {
+          ev.preventDefault(), ev.stopPropagation(), i(), run();
+        },
+        children: label,
+      },
+      key,
+    );
+  // On the page itself: inside a chat bubble (which slides), a fixed menu
+  // would be placed relative to the bubble and land off screen.
+  return createPortal(jsxs(Fragment, {
     children: [
       jsx(`button`, {
         type: `button`,
@@ -266,59 +303,26 @@ function ImageMenu({ x: e, y: t, src: n, name: r, onClose: i, actions: extra = [
         },
       }),
       jsxs(`div`, {
+        ref: box,
         className: `pop image-menu`,
         style: {
-          top: c,
-          left: s,
+          top: pos.top,
+          left: pos.left,
+          visibility: pos.ready ? `visible` : `hidden`,
         },
         "data-testid": `image-actions`,
         role: `menu`,
         children: [
-          jsx(`button`, {
-            type: `button`,
-            "data-testid": `download-image`,
-            onPointerDown: (e) => {
-              e.preventDefault(), e.stopPropagation(), i(), downloadImage(n, a);
-            },
-            children: `Download`,
-          }),
-          o &&
-            jsx(`button`, {
-              type: `button`,
-              "data-testid": `share-image`,
-              onPointerDown: (e) => {
-                e.preventDefault(), e.stopPropagation(), i(), shareImage(n, a);
-              },
-              children: `Share`,
-            }),
+          ...(info ? PICTURE_ITEMS.filter((x) => x[3](caps)).map(([k, label, id]) => item(k, label, id, () => pictureAction(n, k, info))) : []),
           // AI pictures: what went into them (also: keep holding the picture).
-          genAt(n) &&
-            jsx(`button`, {
-              type: `button`,
-              "data-testid": `image-how-made`,
-              onPointerDown: (e) => {
-                e.preventDefault(), e.stopPropagation(), i(), openGen(n);
-              },
-              children: `🔍 How it was made`,
-            }),
-          ...extra.map((x) =>
-            jsx(
-              `button`,
-              {
-                type: `button`,
-                "data-testid": x.testId,
-                onPointerDown: (e) => {
-                  e.preventDefault(), e.stopPropagation(), i(), x.run();
-                },
-                children: x.label,
-              },
-              x.label,
-            ),
-          ),
+          info && item(`info`, `🔍 How it was made`, `image-how-made`, () => openGen(n)),
+          item(`download`, `Download`, `download-image`, () => downloadImage(n, a)),
+          o && item(`share`, `Share`, `share-image`, () => shareImage(n, a)),
+          ...extra.map((x) => item(x.label, x.label, x.testId, x.run)),
         ],
       }),
     ],
-  });
+  }), document.body);
 }
 function ViewableImage({ src: e, name: t, alt: n, className: r, actions: extra }) {
   let { open: i } = useImageViewer(),
@@ -339,6 +343,7 @@ function ViewableImage({ src: e, name: t, alt: n, className: r, actions: extra }
         alt: n,
         className: r,
         draggable: !1,
+        "data-own-menu": ``,
         onContextMenu: (e) => {
           e.preventDefault(),
             e.stopPropagation(),
@@ -1867,6 +1872,7 @@ function Avatar({
             isPremadeId(e) &&
             !BUNDLED_AVATARS.has(e) &&
             noteGen(o.objectUrl, {
+              owner: { kind: 'avatar', id: e },
               gen: {
                 prompt: avatarPrompt(s),
                 provider: `Pollinations`,
@@ -1998,6 +2004,7 @@ function Avatar({
             type: `button`,
             className: `avatar-hit`,
             "data-testid": c,
+            "data-own-menu": ``,
             "aria-label": `View photo of ${t}`,
             onContextMenu: (e) => {
               e.preventDefault(),

@@ -14,6 +14,7 @@ import { PersonaManager } from './Personas.jsx'
 import { PrivateMode } from './PrivateMode.jsx'
 import { AppLockSettings } from './AppLock.jsx'
 import { DriveSync } from './DriveSync.jsx'
+import { DriveBackup } from './DriveBackup.jsx'
 import { infoHoldMs } from './ImageInfo.jsx'
 import { PlacePicker } from './WorldWindows.jsx'
 import { StorageManager } from './Storage.jsx'
@@ -262,6 +263,7 @@ export function SettingsScreen() {
 
         <Section title="Backup & restore" id="set-backup">
           <BackupSection />
+          <DriveBackup Toggle={Toggle} />
           <DriveSync Toggle={Toggle} />
         </Section>
 

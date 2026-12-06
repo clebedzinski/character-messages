@@ -1,7 +1,12 @@
-// Backup & restore: one .zip holding every chat, character, memory, photo,
-// voice note and setting. Pictures are stored as real files inside the zip. API keys are left
-// out unless you ask for them.
-import { zipSync, unzipSync, strToU8, strFromU8 } from 'fflate'
+// Backup & restore: one .msgbackup file holding every chat, character,
+// memory, photo, voice note and setting. API keys are left out unless you ask
+// for them.
+//
+// The file is this app's own format, not a zip: pictures and voice notes sit
+// inside it as raw data, so no file manager can open it and pull them out,
+// and none of them ever turn up in the phone's gallery. Older .zip backups
+// still restore.
+import { unzipSync, deflateSync, inflateSync, strToU8, strFromU8 } from 'fflate'
 import { getDb } from './main.js'
 import { lockBlob, isLockedBytes, unlockBytes } from './vault.js'
 
@@ -12,6 +17,47 @@ const KEY_FIELDS = ['keys', 'imageKeys', 'voiceKeys']
 const DEVICE_FIELDS = ['drive', 'localModel', 'localOnly']
 const EXT = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif', 'audio/mpeg': 'mp3', 'audio/wav': 'wav', 'audio/ogg': 'ogg', 'audio/webm': 'webm', 'audio/mp4': 'm4a', 'audio/aac': 'aac' }
 
+export const BACKUP_EXT = '.msgbackup'
+export const BACKUP_TYPE = 'application/octet-stream'
+const MAGIC = [0x43, 0x4d, 0x42, 0x4b, 0x01, 0x0a, 0x00, 0x00] // "CMBK" v1
+
+// One file: magic, the length of an index, the index (which part is which),
+// then each part's bytes one after another. Text parts are compressed;
+// pictures and sound are stored as they are (they're compressed already).
+function packParts(parts) {
+  const names = Object.keys(parts)
+  const bodies = names.map((n) => {
+    const v = parts[n]
+    const bytes = Array.isArray(v) ? v[0] : v
+    const z = !/^files\//.test(n)
+    return { n, z, bytes: z ? deflateSync(bytes, { level: 6 }) : bytes }
+  })
+  let o = 0
+  const index = strToU8(JSON.stringify(bodies.map((b) => ({ n: b.n, z: b.z ? 1 : 0, o: (o += b.bytes.length) - b.bytes.length, l: b.bytes.length }))))
+  const out = new Uint8Array(MAGIC.length + 4 + index.length + o)
+  out.set(MAGIC, 0)
+  new DataView(out.buffer).setUint32(MAGIC.length, index.length, true)
+  out.set(index, MAGIC.length + 4)
+  let at = MAGIC.length + 4 + index.length
+  for (const b of bodies) {
+    out.set(b.bytes, at)
+    at += b.bytes.length
+  }
+  return out
+}
+const isPacked = (bytes) => bytes.length > MAGIC.length + 4 && MAGIC.every((b, i) => bytes[i] === b)
+function unpackParts(bytes) {
+  const len = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(MAGIC.length, true)
+  const start = MAGIC.length + 4 + len
+  const index = JSON.parse(strFromU8(bytes.subarray(MAGIC.length + 4, start)))
+  const out = {}
+  for (const e of index) {
+    const part = bytes.subarray(start + e.o, start + e.o + e.l)
+    out[e.n] = e.z ? inflateSync(part) : part
+  }
+  return out
+}
+
 function isBlob(v) {
   return typeof Blob !== 'undefined' && v instanceof Blob
 }
@@ -20,7 +66,7 @@ function isBlob(v) {
 async function packValue(value, files, counter) {
   if (isBlob(value)) {
     const name = `files/${++counter.n}.${EXT[value.type] ?? 'bin'}`
-    files[name] = [new Uint8Array(await value.arrayBuffer()), { level: 0 }]
+    files[name] = new Uint8Array(await value.arrayBuffer())
     return { __file: name, type: value.type }
   }
   if (Array.isArray(value)) return Promise.all(value.map((v) => packValue(v, files, counter)))
@@ -97,11 +143,11 @@ export async function createBackup({ includeKeys = false, extra = {}, lock = fal
     ...extra,
   }
   files['backup.json'] = strToU8(JSON.stringify(manifest))
-  const bytes = zipSync(files, { level: 6 })
+  const bytes = packParts(files)
   const day = new Date(now).toISOString().slice(0, 10)
-  const plain = new Blob([bytes], { type: 'application/zip' })
+  const plain = new Blob([bytes], { type: BACKUP_TYPE })
   const out = lock ? await lockBlob(plain) : { blob: plain, locked: false }
-  return { blob: out.blob, locked: out.locked, name: `messages-backup-${day}.zip`, counts: manifest.counts }
+  return { blob: out.blob, locked: out.locked, name: `messages-backup-${day}${BACKUP_EXT}`, counts: manifest.counts }
 }
 
 export function saveBlob(blob, name) {
@@ -136,7 +182,7 @@ export async function readBackup(file, opts = {}) {
   if (locked) bytes = await unlockBytes(bytes, opts)
   let zip
   try {
-    zip = unzipSync(bytes)
+    zip = isPacked(bytes) ? unpackParts(bytes) : unzipSync(bytes)
   } catch {
     throw new Error('That file is not a Messages backup.')
   }

@@ -1316,8 +1316,8 @@ html[data-theme='dark'] .map-road.main, html[data-theme='black'] .map-road.main 
 .drive-sync { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
 .drive-sync h3 { margin: 0 0 6px; font-size: 16px; font-weight: 500; }
 .drive-status { margin: 4px 0 8px; font-size: 14px; }
-.drive-help { margin: 4px 0 12px; font-size: 14px; }
-.drive-help summary { cursor: pointer; color: var(--tonal-ink); font-weight: 500; }
+.drive-help, .dbk-help { margin: 4px 0 12px; font-size: 14px; }
+.drive-help summary, .dbk-help summary { cursor: pointer; color: var(--tonal-ink); font-weight: 500; }
 .drive-help ol { margin: 8px 0 0; padding-left: 20px; display: grid; gap: 6px; color: var(--muted); }
 .drive-help code { font-size: 12.5px; word-break: break-all; background: var(--tonal-soft); padding: 1px 5px; border-radius: 6px; color: var(--ink); }
 
@@ -1936,3 +1936,25 @@ button.pcard:disabled { opacity: 0.45; cursor: default; }
 /* Batch 10: share as a QR code */
 .card-qr { display: flex; flex-direction: column; align-items: center; gap: 6px; }
 .card-qr img { width: min(300px, 80vw); height: auto; image-rendering: pixelated; border-radius: 12px; box-shadow: 0 2px 10px #0002; }
+
+/* The picture menu: Regenerate, Generate another, Edit prompt, Image to prompt */
+.point-menu.msg-menu .submenu.pic-sub { grid-template-columns: 1fr 1fr; }
+.point-menu.msg-menu .submenu.pic-sub button { flex-direction: row; text-align: left; font-size: 13px; padding: 8px 6px; gap: 6px; }
+.point-menu.msg-menu .submenu.pic-sub button > span:first-child { font-size: 16px; }
+.pic-prompt { width: 100%; box-sizing: border-box; margin-top: 10px; font: inherit; font-size: 14px; line-height: 1.45; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--outline, var(--tonal)); background: var(--surface-2); color: inherit; resize: vertical; min-height: 160px; }
+.pic-choose { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.pic-choose figure { margin: 0; text-align: center; }
+.pic-choose img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 14px; background: var(--surface-2); }
+.pic-choose figcaption { margin-top: 4px; font-size: 13px; color: var(--muted); }
+
+/* Back up to Google Drive (the script you paste once) */
+.dbk-steps { margin: 8px 0 10px; padding-left: 22px; display: grid; gap: 12px; font-size: 14px; }
+.dbk-steps li > span { display: block; }
+.dbk-steps li > span + span { margin-top: 6px; }
+.dbk-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.dbk-row input { flex: 1 1 200px; min-width: 0; font: inherit; font-size: 14px; padding: 9px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface-2); color: inherit; }
+.dbk-row a.chip { text-decoration: none; }
+.dbk-script { max-height: 260px; overflow: auto; font-size: 11.5px; line-height: 1.4; padding: 10px; border-radius: 10px; background: var(--surface-2); white-space: pre; user-select: text; }
+.dbk-list { display: grid; gap: 8px; margin-top: 8px; }
+.dbk-copy-row { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; padding: 10px 14px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface-2); color: inherit; font: inherit; }
+.dbk-copy-row small { color: var(--muted); }

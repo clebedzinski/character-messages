@@ -249,5 +249,12 @@ export function useSocial(core, { saveImage, bumpBond, s, once, json }) {
     }
   }
 
-  return { feed, loadFeed, storyNow, markStorySeen, replyToStory, postNow, userPost, toggleLike, comment, deletePost, socialTick: tick }
+  // A post's photo swapped for a newer one (Generate another).
+  async function swapPostImage(oldId, newId) {
+    const f = await loadFeed()
+    if (!f.posts.some((p) => p.imageId === oldId)) return false
+    await setFeed({ ...f, posts: f.posts.map((p) => (p.imageId === oldId ? { ...p, imageId: newId } : p)) })
+    return true
+  }
+  return { feed, loadFeed, swapPostImage, storyNow, markStorySeen, replyToStory, postNow, userPost, toggleLike, comment, deletePost, socialTick: tick }
 }

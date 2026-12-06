@@ -53,7 +53,7 @@ export function DriveSync({ Toggle }) {
   if (!d.enabled)
     return (
       <div className="drive-sync" data-testid="drive-sync">
-        <h3>Google Drive sync</h3>
+        <h3>Sync between devices (Google Drive, advanced)</h3>
         <p className="hint">
           Keeps your chats, characters, pictures and voice notes in a private folder in your own Google Drive, so your other phone or computer stays up to date. Only this app can see
           that folder, and it can't see anything else in your Drive. API keys stay on each device.
@@ -90,7 +90,7 @@ export function DriveSync({ Toggle }) {
   const remote = d.lastSent?.counts
   return (
     <div className="drive-sync" data-testid="drive-sync">
-      <h3>Google Drive sync</h3>
+      <h3>Sync between devices (Google Drive, advanced)</h3>
       <p className={`drive-status ${sync.error || error ? 'bad-text' : ''}`} data-testid="drive-status">
         {restoring ||
           (sync.busy

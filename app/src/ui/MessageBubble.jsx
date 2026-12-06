@@ -18,6 +18,8 @@ import { OutfitPick } from './Lives.jsx'
 import { PollCard } from './Cast.jsx'
 import { MemeCard, DumpGrid, ClipView, DoodleView } from './Studio.jsx'
 import { CompareModels } from './CompareModels.jsx'
+import { PictureItems, pictureIn } from './ImageInfo.jsx'
+import { pictureAction } from '../gen.js'
 
 // "Replied to their story": a small thumbnail of the story above your text.
 function StoryReplyThumb({ reply, mine }) {
@@ -124,6 +126,8 @@ export function MessageBubble({ message, mine, speaker, showSpeaker, highlight, 
   const [anim, setAnim] = useState('')
   const [menu, setMenu] = useState(null)
   const [senseOpen, setSenseOpen] = useState(false)
+  const [picOpen, setPicOpen] = useState(false)
+  const bubbleRef = useRef(null)
   const [allEmoji, setAllEmoji] = useState(false)
   const [dialog, setDialog] = useState(null)
   const wrapRef = useRef(null)
@@ -135,11 +139,14 @@ export function MessageBubble({ message, mine, speaker, showSpeaker, highlight, 
     return () => window.removeEventListener('edit-message', on)
   }, [message.id])
 
-  function openMenu(x, y) {
+  // pic: the AI picture in this bubble, if any (the one pressed comes first).
+  function openMenu(x, y, target) {
     if (settings.vibrate !== false) buzz('menu')
     setSenseOpen(false)
     setAllEmoji(false)
-    setMenu({ x, y })
+    const pic = pictureIn(target, bubbleRef.current)
+    setPicOpen(!!pic && !!target?.closest?.('img'))
+    setMenu({ x, y, pic })
   }
   function closeMenu() {
     setMenu(null)
@@ -172,9 +179,10 @@ export function MessageBubble({ message, mine, speaker, showSpeaker, highlight, 
     s.swiping = false
     s.at = Date.now()
     window.clearTimeout(s.timer)
+    s.target = e.target
     s.timer = window.setTimeout(() => {
       s.long = true
-      openMenu(s.x, s.y)
+      openMenu(s.x, s.y, s.target)
     }, Math.max(150, settings.longPressMs ?? 450))
   }
   function onPointerMove(e) {
@@ -286,8 +294,9 @@ export function MessageBubble({ message, mine, speaker, showSpeaker, highlight, 
           // Touch long-presses use the configurable timer, not the browser's own.
           if (g.current.type === 'touch' || g.current.type === 'pen') return
           window.clearTimeout(g.current.timer)
-          if (!menu) openMenu(e.clientX, e.clientY)
+          if (!menu) openMenu(e.clientX, e.clientY, e.target)
         }}
+        ref={bubbleRef}
       >
         {message.replyTo && (
           <button
@@ -467,6 +476,26 @@ export function MessageBubble({ message, mine, speaker, showSpeaker, highlight, 
       {menu && (
         <PointMenu x={menu.x} y={menu.y + 14} width={304} onClose={closeMenu} above={reactionBar} aboveHeight={50} className="msg-menu">
           <div data-testid="message-menu">
+            {menu.pic && (
+              <>
+                <button
+                  type="button"
+                  className={picOpen ? 'open' : ''}
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    setPicOpen((v) => !v)
+                  }}
+                  data-testid="menu-picture"
+                >
+                  <span>🖼️</span> Picture <b className="chev">{picOpen ? '▾' : '▸'}</b>
+                </button>
+                {picOpen && (
+                  <div className="submenu pic-sub" data-testid="menu-picture-items">
+                    <PictureItems info={menu.pic.info} onPick={(k) => (closeMenu(), pictureAction(menu.pic.src, k, menu.pic.info))} />
+                  </div>
+                )}
+              </>
+            )}
             <button type="button" onClick={act(() => app.startReply(message.id))} data-testid="menu-reply">
               <span>↩️</span> Reply
             </button>

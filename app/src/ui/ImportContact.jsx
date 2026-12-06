@@ -6,6 +6,7 @@ import { IconBack, completeOnce, draftFromText, hasUsableModel, attemptLabel, Av
 import { NoteList } from './Memory.jsx'
 import { readSources, PLATFORMS, CHAT_GUIDES, linkDetails, autoRoles, threadsWith, buildCorpus, readScreenshots } from '../importers.js'
 import { lorebookEntries } from '../cards.js'
+import { takeIncomingCard, readCardLink } from '../sharelink.js'
 import { transcribeLink, transcribeFile, canTranscribe, isYouTube } from '../transcribe.js'
 import { autoResearch, photoToDataUrl } from '../research.js'
 import { Floating } from './Floating.jsx'
@@ -197,6 +198,21 @@ export function ImportContact() {
       live = false
     }
   }, [])
+  // A character shared as a link or QR code: straight to the review step.
+  useEffect(() => {
+    if (!restored) return
+    const packed = takeIncomingCard()
+    if (!packed) return
+    try {
+      const card = readCardLink(packed)
+      const d = cardToDraft(card)
+      setName(card.name)
+      finish(d, { real: !!d._real, reason: 'card' })
+      app.showToast(`🎴 ${card.name} was shared with you. Check them over, then save.`, 4000)
+    } catch {
+      app.setNotice("That character link couldn't be read. Ask for the card file instead.")
+    }
+  }, [restored])
   const heavy = { sources, roles, rolesTouched, draft, research, photoChoices }
   const heavyRef = useRef(heavy)
   heavyRef.current = heavy

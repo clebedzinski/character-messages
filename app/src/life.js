@@ -364,7 +364,7 @@ export function useLife(core) {
     if (!sc) return
     await core.updateMessage(messageId, (x) => ({ ...x, scene: { ...x.scene, status: 'painting' } }))
     try {
-      const prompt = `Cinematic wide establishing shot of ${sc.place}${sc.time ? `, ${sc.time}` : ''}. ${sc.desc ?? ''} Atmospheric light, rich detail, film still. No people, no text.`
+      const prompt = `Photorealistic cinematic wide establishing shot of ${sc.place}${sc.time ? `, ${sc.time}` : ''}. ${sc.desc ?? ''} A real camera photograph, atmospheric natural light, rich detail, film still. No people, no text.`
       const r = await makeImage(s(), prompt, 0, { shape: 'landscape' })
       if (r.demo) throw new Error('No image service answered')
       const rec = await saveImage({
@@ -485,7 +485,7 @@ export function useLife(core) {
     }
     await set({ status: 'painting' })
     try {
-      const prompt = `Book chapter illustration: ${ch.cover || ch.title}. Painterly, cinematic, rich color, no text.`
+      const prompt = `Book chapter cover photo: ${ch.cover || ch.title}. A photorealistic cinematic photograph, real camera, natural light, rich color, no text. Not an illustration or painting.`
       const r = await makeImage(s(), prompt, 0, { shape: 'landscape' })
       if (r.demo) throw new Error('No image service answered')
       const rec = await saveImage({

@@ -494,6 +494,17 @@
 .backup-made { display: flex; flex-direction: column; gap: 8px; background: var(--surface-3); border-radius: 16px; padding: 10px 14px; font-size: 13px; }
 .backup-made small { display: block; color: var(--muted); }
 .backup-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+input[hidden] { display: none !important; }
+.auto-backup { display: flex; flex-direction: column; gap: 6px; background: var(--surface); border-radius: 20px; padding: 6px 16px 12px; margin-bottom: 8px; }
+.auto-backup .toggle-row { padding-left: 0; padding-right: 0; }
+.auto-backup-status { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13px; color: var(--muted); }
+.auto-backup-folder { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 13px; }
+.auto-backup-folder > span { flex: 1 1 100%; }
+.auto-backup-folder small { display: block; color: var(--muted); margin-top: 2px; }
+.restore-welcome { display: flex; flex-direction: column; gap: 6px; margin: 6px 12px 8px; padding: 14px 16px 10px; border-radius: 20px; background: var(--tonal); color: var(--tonal-ink); font-size: 14px; }
+.restore-welcome span { font-size: 13px; opacity: 0.9; }
+.restore-welcome .row-actions { display: flex; justify-content: flex-end; align-items: center; gap: 8px; }
+.restore-welcome .text-action { color: var(--tonal-ink); }
 .backup-nudge { display: flex; align-items: center; gap: 6px; margin: 4px 12px 6px; padding: 8px 8px 8px 14px; border-radius: 16px; background: var(--tonal); color: var(--tonal-ink); font-size: 13px; }
 .backup-nudge span { flex: 1; }
 .backup-nudge .text-action { color: var(--tonal-ink); font-weight: 500; }

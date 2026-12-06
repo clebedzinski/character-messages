@@ -792,6 +792,10 @@ function slugify(e) {
       .replace(/^-|-$/g, ``) || `contact`
   );
 }
+// Something you wrote yourself (not one of the example chats the app starts with).
+function isOwnMessage(m) {
+  return m?.sender === `user` && !/^m\d+$/.test(m.id ?? ``);
+}
 function makeId(e = `id`) {
   return `${e}-${Math.random().toString(36).slice(2, 10)}${Date.now().toString(36).slice(-4)}`;
 }
@@ -1498,7 +1502,11 @@ function premade(e) {
   if (!t) throw Error(`Missing premade character ${e}`);
   return t;
 }
-var dbPromise = null;
+var dbPromise = null,
+  dbFresh = !1;
+function dbWasFresh() {
+  return dbFresh;
+}
 function getDb() {
   return (
     (dbPromise ||= openAppDb().catch((e) => {
@@ -1527,6 +1535,9 @@ async function openAppDb() {
     },
   });
   if (!(await e.get(`meta`, `seeded`))) {
+    // A brand-new database: first run, or the chats were wiped. The app
+    // looks for a backup on this phone before anything else.
+    dbFresh = !0;
     for (let t of PREMADES) await e.put(`characters`, t);
     for (let t of seedConversations()) await e.put(`conversations`, t);
     for (let t of seedMessages()) await e.put(`messages`, t);
@@ -1537,16 +1548,20 @@ async function openAppDb() {
   }
   return e;
 }
+// Automatic profile pictures are photographs. Older cartoon-style ones are
+// not used and get made again.
 async function getAvatarBlob(e) {
-  return (await (await getDb()).get(`avatarBlobs`, e))?.blob ?? null;
+  let t = await (await getDb()).get(`avatarBlobs`, e);
+  return t?.style === `photo` ? t.blob : null;
 }
-async function putAvatarBlob(e, t) {
+async function putAvatarBlob(e, t, n = `photo`) {
   t.size &&
     (await (
       await getDb()
     ).put(`avatarBlobs`, {
       id: e,
       blob: t,
+      style: n,
       syncAt: Date.now(),
     }));
 }
@@ -1744,13 +1759,17 @@ function seedMessages() {
 }
 var _t =
   /stylized[\w\s,]*not a photograph(?:,\s*not photorealistic)?(?:,?\s*of)?/gi;
+// Every picture the app makes is a photograph, whatever it shows.
+var PHOTO_LOOK = `Photorealistic: a real camera photograph with natural light and true-to-life detail. Not an illustration, drawing, cartoon, anime, painting or 3D render.`;
 function imagePrompt(e) {
-  return `an image of ${e
+  return `a photo of ${e
     .replace(_t, ` `)
+    .split(PHOTO_LOOK)
+    .join(` `)
     .replace(/\s+/g, ` `)
     .trim()
-    .replace(/^an image of\s+/i, ``)
-    .trim()}`
+    .replace(/^(an image|a photo) of\s+/i, ``)
+    .trim()} ${PHOTO_LOOK}`
     .replace(/\s+/g, ` `)
     .trim();
 }
@@ -1760,9 +1779,10 @@ function hashSeed(e) {
   return t % 1e5;
 }
 function avatarPrompt(e) {
-  let t = `${e.name}. ${e.description ?? ``}`.replace(/\s+/g, ` `).trim();
+  let t = `${e.name}. ${e.description ?? ``}`.replace(/\s+/g, ` `).trim(),
+    who = e.category === `object` ? `` : ` Head-and-shoulders portrait, sharp focus on the eyes, soft background.`;
   return imagePrompt(
-    e.category === `star` ? `${t}. Fictional person, not a real celebrity.` : t,
+    `${e.category === `star` ? `${t}. Fictional person, not a real celebrity.` : t}${who}`,
   );
 }
 function avatarUrl(e) {
@@ -1771,11 +1791,8 @@ function avatarUrl(e) {
 function bundledAvatarUrl(e, t) {
   return `${t.endsWith(`/`) ? t : `${t}/`}avatars/${e}.webp`;
 }
-var BUNDLED_AVATARS = new Set(
-    `ada-lovelace.akira-lane.alice-kingsley.aoi-shiranui.aya-linden.captain-nemo.circe.count-dracula.daichi-nomura.dorian-gray.dr-john-watson.ebenezer-scrooge.elizabeth-bennet.emi-quartz.fitzwilliam-darcy.hamlet.hanae-mori.haru-sol.heathcliff.hiro-vale.jane-eyre.jo-march.kaito-north.kenji-morrow.kenzo-bright.king-arthur.kirin-ash.lady-macbeth.leo-tsukino.long-john-silver.maid-marian.mari-bellweather.medusa.merlin.mika-hoshino.mina-murray.morgan-le-fay.nanae-frost.nia-velvet.noa-prism.odysseus.otto-briggs.penelope-of-ithaca.prospero.rei-aster.ren-kisaragi.riku-hollow.robin-hood.ryo-daichi.scheherazade.sherlock-holmes.shinobu-quill.soren-ichi.tama-gold.the-creature.the-mad-hatter.toru-blackfin.violet-kage.yori-peck.yuna-park`.split(
-      `.`,
-    ),
-  ),
+// The old bundled pictures were drawn, not photographs, so none are used now.
+var BUNDLED_AVATARS = new Set(),
   wt = Promise.resolve();
 function queueAvatarFetch(e) {
   let t = wt.then(() => fetchAvatarBlob(e));
@@ -1962,7 +1979,7 @@ function Avatar({
                   fetch(_)
                     .then((e) => (e.ok ? e.blob() : null))
                     .then((t) => {
-                      t && t.type.startsWith(`image/`) && putAvatarBlob(e, t);
+                      t && t.type.startsWith(`image/`) && putAvatarBlob(e, t, `picked`);
                     })
                     .catch(() => void 0);
             },
@@ -2767,19 +2784,19 @@ function stripHiddenTags(text) {
     .replace(/\[\[[A-Z]+:[^\n]*$/g, ``)
     .trim();
 }
-// Is this contact modelled on a real person? (Imported from real chats, or
-// found to be a real person online.)
+// Is this contact modelled on a real person? Every character is made up
+// unless there is evidence otherwise: imported from your real chats, a web
+// search that found the person, or you said so yourself. However a
+// character was created or generated, nothing else makes it "real".
+var REAL_CHAT_SOURCE = /SMS backup|Chat export|WhatsApp|Chat log|Email|Mailbox|Messenger|Instagram|Telegram|Snapchat|TikTok|Transcript|screenshot/i;
 function isRealPerson(c) {
-  if (!c) return !1;
-  if (typeof c.realPerson == `boolean`) return c.realPerson;
-  return !!(
-    c.imported &&
-    (c.importSources ?? []).some((s) =>
-      /SMS backup|Chat export|WhatsApp|Chat log|Email|Mailbox|Messenger|Instagram|Telegram|Snapchat|TikTok|Transcript|screenshot/i.test(
-        s,
-      ),
-    )
-  );
+  if (!c || c.realPerson === !1) return !1;
+  let sources = c.imported ? (c.importSources ?? []) : [],
+    fromChats = sources.some((s) => REAL_CHAT_SOURCE.test(s));
+  if (c.realPerson !== !0) return fromChats;
+  if (c.realReason) return !0;
+  // Older imports: only keep the mark when a web search or real chats were behind it.
+  return fromChats || sources.some((s) => /^Wikipedia: /.test(s)) || typeof c.adultConsent == `boolean`;
 }
 // Real people are only part of sexual roleplay and games when you have said
 // they agreed to it (adultConsent). Until then they are kept non-sexual.
@@ -3105,6 +3122,14 @@ function parseDataUrl(e) {
       }
     : null;
 }
+// Google's adjustable content blocking is turned off: every character is
+// fictional and every user is an adult, so the story decides what is fine.
+var GEMINI_SAFETY = [
+  `HARM_CATEGORY_HARASSMENT`,
+  `HARM_CATEGORY_HATE_SPEECH`,
+  `HARM_CATEGORY_SEXUALLY_EXPLICIT`,
+  `HARM_CATEGORY_DANGEROUS_CONTENT`,
+].map((category) => ({ category, threshold: `BLOCK_NONE` }));
 async function safeText(e) {
   try {
     return await e.text();
@@ -3280,6 +3305,7 @@ async function callModelOnce(e, t, n, r, i, a) {
             },
             contents: toGeminiContents(t.messages),
             generationConfig: geminiGeneration(e.id, t.maxTokens, i, a, t.plain),
+            safetySettings: GEMINI_SAFETY,
           }),
         },
       ),
@@ -4772,6 +4798,11 @@ function NewChat() {
   });
 }
 export {
+  GEMINI_SAFETY,
+  isOwnMessage,
+  dbWasFresh,
+  isPremadeId,
+  getAvatarBlob,
   stickerWords,
   modelTier,
   buildSystemPrompt,

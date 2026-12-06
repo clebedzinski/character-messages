@@ -66,7 +66,8 @@ import { useArt } from './art.js'
 import { loadAudio } from './voicenotes.js'
 import { useSync, noteDeleted } from './sync.js'
 import { replyRecord, saveReplyInfo, holdPending, takePending, loadReplyIndex } from './replyinfo.js'
-import { keepsNonSexual, isRealPerson, isSexualNote, BUNDLED_AVATARS, bundledAvatarUrl, buildSystemPrompt, buildHistoryMessages } from './main.js'
+import { keepsNonSexual, isRealPerson, isSexualNote, BUNDLED_AVATARS, bundledAvatarUrl, buildSystemPrompt, buildHistoryMessages, getAvatarBlob, dbWasFresh, isPremadeId, isOwnMessage } from './main.js'
+import { useAutoBackup, restoreIfEmpty, takeRestoreNote } from './autobackup.js'
 
 export const AppContext = createContext(null)
 export function useApp() {
@@ -787,7 +788,7 @@ export function AppProvider({ children }) {
       let blob = null
       if (c.avatarOverride) blob = await (await fetch(c.avatarOverride)).blob()
       else if (BUNDLED_AVATARS.has(c.id)) blob = await (await fetch(bundledAvatarUrl(c.id, '/character-messages/'))).blob()
-      else blob = (await (await getDb()).get('avatarBlobs', c.id))?.blob ?? null
+      else blob = await getAvatarBlob(c.id)
       return blob && blob.size > 200 ? await fileToDataUrl(blob) : null
     } catch {
       return null
@@ -2804,7 +2805,7 @@ ${
     const result = look?.refs.length
       ? await makePhoto(settingsRef.current, prompt, {
           reference: look.refs,
-          referencePrompt: `Illustrate this scene. The people in the reference pictures are in it: keep their faces, hair and features exactly as in the references (${look.who}). ${prompt}`,
+          referencePrompt: `Make a photorealistic photo of this scene, like a real camera shot. The people in the reference pictures are in it: keep their faces, hair and features exactly as in the references (${look.who}). ${prompt}`,
           shape: 'square',
           raw: false,
         })
@@ -3362,6 +3363,14 @@ ${
   useEffect(() => {
     let cancelled = false
     getDb().then(async (db) => {
+      // Opened to an empty database: put the newest backup on this phone back first.
+      if (dbWasFresh()) {
+        const back = await restoreIfEmpty().catch(() => null)
+        if (back) {
+          location.reload()
+          return
+        }
+      }
       const [chars, convs, msgs, imgs] = await Promise.all([
         db.getAll('characters'),
         db.getAll('conversations'),
@@ -3375,6 +3384,11 @@ ${
       setImages(imgs.map((r) => ({ ...r, src: imageRecordSrc(r) })))
       if (!settingsRef.current.firstRunAt) commitSettings({ ...settingsRef.current, firstRunAt: Date.now() })
       setReady(true)
+      const note = takeRestoreNote()
+      if (note) {
+        const when = new Date(note.at).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })
+        window.setTimeout(() => showToast(`Your chats were gone, so they were restored from the backup ${note.from === 'folder' ? `in ${note.folder}` : 'on this phone'} (${when}).`, 7000), 600)
+      }
     })
     return () => {
       cancelled = true
@@ -3688,7 +3702,16 @@ ${
     dataVersion,
   })
 
+  const autoBackup = useAutoBackup({
+    settingsRef,
+    updateSettings: (patch) => commitSettings({ ...settingsRef.current, ...patch }),
+    ready,
+    dataVersion,
+    hasData: () => messagesRef.current.some(isOwnMessage) || charactersRef.current.some((c) => !isPremadeId(c.id)),
+  })
+
   const value = {
+    ...autoBackup,
     ...life,
     ...world,
     ...story,

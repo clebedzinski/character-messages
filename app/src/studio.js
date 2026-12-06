@@ -90,11 +90,11 @@ export function useStudio(core) {
       const items = []
       for (const mood of STICKER_MOODS) {
         try {
-          const prompt = `A die-cut chat sticker of one character${appearance ? `: ${cut(appearance, 400)}` : ` (${cut(c.description ?? '', 200)})`}. ${mood.words}. Cute cartoon illustration, bold clean outlines, a thick white border around the figure, head and shoulders, plain white background. No text, letters or watermark. An adult.`
+          const prompt = `A die-cut photo sticker of one person${appearance ? `: ${cut(appearance, 400)}` : ` (${cut(c.description ?? '', 200)})`}. ${mood.words}. A photo sticker: a photorealistic cut-out photograph of a real-looking person, head and shoulders, with a thick white die-cut border around the figure, plain white background. Not a cartoon, drawing or illustration. No text, letters or watermark. An adult.`
           const record = await core.makePicture({
             prompt,
             reference,
-            referencePrompt: `Turn the person in the reference picture into a cartoon chat sticker: same hair, skin tone and features, ${mood.words}. Bold clean outlines, a thick white border, plain white background, head and shoulders. No text. An adult.`,
+            referencePrompt: `Turn the person in the reference picture into a photo chat sticker: a photorealistic cut-out photograph of the same person, same face, hair, skin tone and features, ${mood.words}. A thick white die-cut border, plain white background, head and shoulders. Keep it a real photograph, not a cartoon or drawing. No text. An adult.`,
             shape: 'square',
             kind: 'sticker',
             from: c.id,
@@ -145,7 +145,7 @@ export function useStudio(core) {
     await setPart(messageId, vi, 'meme', { status: 'loading', error: undefined })
     try {
       const record = await core.makePicture({
-        prompt: `A picture for a meme: ${meme.picture}. Funny and expressive, one clear subject, like a classic reaction image. No text, letters or captions anywhere in the picture. Not a real or famous person; any person shown is an adult.`,
+        prompt: `A photorealistic photo for a meme: ${meme.picture}. A real camera photograph, funny and expressive, one clear subject, like a classic reaction photo. No text, letters or captions anywhere in the picture. Not a real or famous person; any person shown is an adult.`,
         shape: 'square',
         convId: m.conversationId,
         messageId,

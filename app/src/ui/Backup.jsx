@@ -1,8 +1,87 @@
 // Settings → Backup & restore, plus the gentle reminder on the conversation list.
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useApp } from '../store.js'
 import { createBackup, saveBlob, canShareFile, shareFile, readBackup, restoreBackup, describeCounts, backupDue } from '../backup.js'
 import { Floating } from './Floating.jsx'
+import { canPickFolder, restoreFile } from '../autobackup.js'
+import { isOwnMessage } from '../main.js'
+
+function minsAgo(ts) {
+  if (!ts) return 'not yet'
+  const m = Math.round((Date.now() - ts) / 60e3)
+  if (m < 1) return 'just now'
+  if (m < 60) return `${m} min ago`
+  const h = Math.round(m / 60)
+  if (h < 24) return `${h} h ago`
+  return new Date(ts).toLocaleDateString([], { month: 'short', day: 'numeric' })
+}
+
+// Automatic backups every 10 minutes: inside the app, and to a folder on the phone.
+function AutoBackupCard() {
+  const app = useApp()
+  const a = app.autoBackup ?? {}
+  const on = app.settings.autoBackup !== false
+  const [, tick] = useState(0)
+  useEffect(() => {
+    const t = window.setInterval(() => tick((n) => n + 1), 30e3)
+    return () => window.clearInterval(t)
+  }, [])
+  return (
+    <div className="auto-backup" data-testid="auto-backup">
+      <label className="toggle-row">
+        <span className="toggle-copy">
+          <span>Back up automatically</span>
+          <small>Every 10 minutes while the app is open, when something changed, and when you leave it. If the app ever opens with your chats gone, the newest backup comes straight back.</small>
+        </span>
+        <input type="checkbox" className="switch" checked={on} onChange={(e) => app.updateSettings({ autoBackup: e.target.checked })} data-testid="toggle-auto-backup" />
+      </label>
+      <div className="auto-backup-status">
+        <span data-testid="auto-backup-last">
+          {a.busy ? 'Backing up…' : `Last automatic backup: ${minsAgo(a.last?.at)}`}
+          {a.last?.size ? ` · ${a.last.size < 1048576 ? `${Math.max(1, Math.round(a.last.size / 1024))} KB` : `${(a.last.size / 1048576).toFixed(1)} MB`}` : ''}
+        </span>
+        <button type="button" className="text-action" disabled={a.busy} onClick={() => app.autoBackupNow()} data-testid="auto-backup-now">
+          Back up now
+        </button>
+      </div>
+      {canPickFolder() ? (
+        <div className="auto-backup-folder">
+          {a.folder ? (
+            <>
+              <span>
+                📁 Also saved to <b data-testid="auto-backup-folder">{a.folder.name}</b> on this phone
+                <small>A copy that survives clearing the browser or uninstalling the app: {`messages-autobackup.zip`}, plus one per day for the last 3 days.</small>
+              </span>
+              {a.needsAccess && (
+                <button type="button" className="chip" onClick={() => app.allowBackupFolder()} data-testid="auto-backup-allow">
+                  Allow again
+                </button>
+              )}
+              <button type="button" className="text-action" onClick={() => app.pickBackupFolder()}>
+                Change
+              </button>
+              <button type="button" className="text-action dim" onClick={() => app.forgetBackupFolder()}>
+                Stop
+              </button>
+            </>
+          ) : (
+            <>
+              <span>
+                Pick a folder on your phone (Documents works) and every backup is saved there too, outside the browser.
+              </span>
+              <button type="button" className="chip" onClick={() => app.pickBackupFolder()} data-testid="auto-backup-pick">
+                📁 Pick a folder
+              </button>
+            </>
+          )}
+        </div>
+      ) : (
+        <p className="hint">This browser keeps the automatic copy inside the app&apos;s own storage. To keep one off the phone too, turn on Google Drive sync below, or tap Back up now and save the file.</p>
+      )}
+      {a.error && <p className="bad-text">{a.error}</p>}
+    </div>
+  )
+}
 
 function ago(ts) {
   if (!ts) return 'never'
@@ -64,6 +143,7 @@ export function BackupSection() {
       <p className="hint" data-keywords="backup export save restore transfer phone">
         Everything lives only on this phone. A backup is one file with every chat, character, memory, photo and setting. Keep it in Drive or send it to your new phone.
       </p>
+      <AutoBackupCard />
       <div className="backup-card" data-testid="backup-card">
         <div>
           <b>Last backup</b>
@@ -153,6 +233,16 @@ export function BackupReminder() {
   const app = useApp()
   const due = backupDue(app.settings)
   const hasChats = app.messages.some((m) => m.sender === 'user')
+  if (app.autoBackup?.freshStart && !app.messages.some(isOwnMessage)) return <RestoreWelcome />
+  if (app.autoBackup?.needsAccess && app.settings.autoBackup !== false)
+    return (
+      <div className="backup-nudge" data-testid="backup-folder-nudge">
+        <span>Backups to your phone folder are paused until you allow it again.</span>
+        <button type="button" className="text-action" onClick={() => app.allowBackupFolder()}>
+          Allow
+        </button>
+      </div>
+    )
   if (!due || !hasChats) return null
   return (
     <div className="backup-nudge" data-testid="backup-nudge">
@@ -168,6 +258,64 @@ export function BackupReminder() {
       <button type="button" className="text-action dim" aria-label="Remind me later" onClick={() => app.updateSettings({ backupSnoozeUntil: Date.now() + 3 * 86_400_000 })}>
         Later
       </button>
+    </div>
+  )
+}
+
+// The app opened with an empty database and no backup it could reach on its
+// own (the browser's data was cleared, or this is a new phone). Browsers
+// only let a page read your files after a tap, so this is one tap away.
+function RestoreWelcome() {
+  const app = useApp()
+  const fileRef = useRef(null)
+  const [busy, setBusy] = useState('')
+  async function pick(file) {
+    if (!file) return
+    setBusy('Restoring…')
+    try {
+      await restoreFile(file)
+      window.setTimeout(() => location.reload(), 300)
+    } catch (e) {
+      setBusy('')
+      app.showToast(e.message, 4000)
+    }
+  }
+  async function open() {
+    if (typeof window.showOpenFilePicker === 'function') {
+      try {
+        const [h] = await window.showOpenFilePicker({ id: 'messages-backups', startIn: 'documents', types: [{ description: 'Messages backup', accept: { 'application/zip': ['.zip'] } }] })
+        return pick(await h.getFile())
+      } catch (err) {
+        if (err?.name === 'AbortError') return
+      }
+    }
+    fileRef.current?.click()
+  }
+  return (
+    <div className="restore-welcome" data-testid="restore-welcome">
+      <b>Had chats here before?</b>
+      <span>Pick your backup (messages-autobackup.zip in the folder you chose, or any backup file) and everything comes back.</span>
+      <div className="row-actions">
+        <button type="button" className="text-action dim" onClick={() => app.dismissFreshStart()}>
+          Start fresh
+        </button>
+        <button
+          type="button"
+          className="text-action"
+          onClick={() => {
+            try {
+              sessionStorage.setItem('settings-jump', 'set-backup')
+            } catch {}
+            app.go({ name: 'settings' })
+          }}
+        >
+          Google Drive
+        </button>
+        <button type="button" className="btn primary" disabled={!!busy} onClick={open} data-testid="restore-welcome-pick">
+          {busy || 'Restore backup'}
+        </button>
+      </div>
+      <input ref={fileRef} type="file" accept=".zip,application/zip" hidden onChange={(e) => (pick(e.target.files?.[0]), (e.target.value = ''))} data-testid="restore-welcome-input" />
     </div>
   )
 }

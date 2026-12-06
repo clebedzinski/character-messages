@@ -419,7 +419,9 @@ export function ImportContact() {
         .join('\n\n')
       const length = ['short', 'medium', 'long'].includes(json.length) ? json.length : 'medium'
       const fromRealChats = sources.some((s) => s.kind === 'chat' && s.selected && REAL_PLATFORMS.has(s.platform)) || sources.some((s) => s.kind === 'email')
-      const real = researchResult?.real === true || fromRealChats || (researchResult?.real !== false && json.kind === 'real_person')
+      // Made up unless there is evidence: their real chats, or a web search that found the person.
+      // The AI's own guess from the material never counts.
+      const real = researchResult?.real === true || fromRealChats
       // What they know: saved as their memory for every chat, so it can be edited later in Memory.
       // Real people get nothing sexual (orientation stays if they said it).
       const memory = {
@@ -487,6 +489,7 @@ export function ImportContact() {
       ...base,
       imported: true,
       realPerson: !!real,
+      realReason: real ? (r?.real === true ? 'research' : 'chats') : undefined,
       importedAt: Date.now(),
       importSources: [
         ...(r?.sources ?? []),

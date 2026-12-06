@@ -394,7 +394,7 @@ export async function makeVideoRecap({ settings, lines, images, userName, names,
       g.globalAlpha = 1
     }
     // Fade in from black at the start of each slide.
-    if (p < 0.12) {
+    if (p < 0.12 && slide.kind !== 'title') {
       g.fillStyle = `rgba(0,0,0,${1 - p / 0.12})`
       g.fillRect(0, 0, W, H)
     }

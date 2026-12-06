@@ -24,7 +24,7 @@ Live app: https://clebedzinski.github.io/character-messages/
   - `src/achievements.js`: milestones worked out from saved chats
   - `src/life.js`: characters' lives and the story around them (relationship meter and labels, characters who change, personas in prompts, scene cards, narrator, "Previously on…", chapters, scenarios, dates, story map, games in a chat)
   - `src/social.js`: 24-hour stories and the social feed
-  - `src/chatgames.js`: rules and computer players for truth or dare, 20 questions, trivia, tic-tac-toe, chess, "how well do you know me", never have I ever, and two truths and a lie
+  - `src/chatgames.js`: rules and computer players for truth or dare, 20 questions, trivia, tic-tac-toe, chess, "how well do you know me", never have I ever, two truths and a lie, and Pictionary
   - `src/media.js`: voice notes, phone and video calls, voicemail, "same photo, but…", locked looks, the gallery's favourites and albums
   - `src/voicenotes.js`, `src/calls.js`: recording and waveforms; phone and video call turns
   - `src/ambience.js`: ambient sound for scenes and "hear it for real"
@@ -44,6 +44,9 @@ Live app: https://clebedzinski.github.io/character-messages/
   - `src/story.js`, `src/ui/StoryTools.jsx`: choice moments, story goals with a progress ring, shared lists, and link, clue and list cards in texts (mystery mode lives with the other chat games in `src/chatgames.js` and `src/life.js`)
   - `src/replyinfo.js`, `src/ui/ReplyInfo.jsx`: what went into each reply (instructions, the conversation and memories it saw, model, timing, the raw answer), kept on this device only for the last 200; hold a text a little longer than a long-press to see it. 👍 / 👎 teach each character style notes
   - `src/cast.js`, `src/ui/Cast.jsx`: the cast: the people in each character's life (and their news), characters who know each other and the texts between them you can peek at, bringing someone into a chat for a scene, polls, a group's running jokes and colors, and the world book every character shares
+  - `src/studio.js`, `src/ui/Studio.jsx`: the studio: photos of the two of you, each character's own sticker pack, memes, photo dumps, editing your photo, tiny looping clips, and doodles both ways (your drawing pad is in the sticker sheet)
+  - `src/ui/Calls.jsx`: the Calls tab (every call with a searchable transcript) and wake-up and goodnight calls; sleepy calls with soft rain that hang up once you go quiet live in `src/media.js` and `src/ui/CallScreen.jsx`
+  - `src/recap.js`, `src/ui/Recap.jsx`: story exports: an audio drama of a chat (narrator, everyone's voice, background sound) and a video recap of its photos and best lines
   - `src/ui/Keys.jsx`, `src/ui/Storage.jsx`: keyboard and home-screen shortcuts; Settings → Storage (what takes up room, safe clean-ups, keep data safe)
   - `src/ui/`: screens and windows
 - `site/` is the built app that GitHub Pages publishes. Don't edit it by hand.

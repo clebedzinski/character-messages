@@ -1734,17 +1734,17 @@ html[data-theme='dark'] .sticker.pack img, html[data-theme='black'] .sticker.pac
 .doodle-pad { display: grid; gap: 8px; padding: 4px 2px; }
 .doodle-pad canvas { width: min(100%, 300px); aspect-ratio: 1; justify-self: center; background: #fff; border-radius: 14px; box-shadow: inset 0 0 0 1px var(--line, rgba(0,0,0,.12)), 0 1px 3px rgba(0,0,0,.08); touch-action: none; cursor: crosshair; }
 .doodle-prompt { margin: 0; text-align: center; font-size: 14px; }
-.doodle-tools { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: center; }
-.doodle-tools .ink { width: 26px; height: 26px; border-radius: 50%; border: 2px solid transparent; background: var(--ink); box-shadow: inset 0 0 0 1px rgba(0,0,0,.18); font-size: 12px; color: #5f6368; padding: 0; }
+.doodle-tools { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; justify-content: center; }
+.doodle-tools .ink { width: 24px; height: 24px; border-radius: 50%; border: 2px solid transparent; background: var(--ink); box-shadow: inset 0 0 0 1px rgba(0,0,0,.18); font-size: 12px; color: #5f6368; padding: 0; }
 .doodle-tools .ink.on { border-color: var(--accent, #1a73e8); transform: scale(1.12); }
-.doodle-tools .nib { width: 30px; height: 30px; border-radius: 50%; border: 1px solid var(--line, rgba(0,0,0,.15)); background: transparent; display: grid; place-items: center; padding: 0; }
+.doodle-tools .nib { width: 26px; height: 26px; border-radius: 50%; border: 1px solid var(--line, rgba(0,0,0,.15)); background: transparent; display: grid; place-items: center; padding: 0; }
 .doodle-tools .nib i { display: block; border-radius: 50%; background: currentColor; }
 .doodle-tools .nib.on { background: var(--chip-bg, rgba(26,115,232,.12)); border-color: var(--accent, #1a73e8); }
-.doodle-sep { width: 1px; height: 20px; background: var(--line, rgba(0,0,0,.15)); margin: 0 4px; }
+.doodle-sep { width: 1px; height: 20px; background: var(--line, rgba(0,0,0,.15)); margin: 0 2px; }
 .doodle-pad .row-actions { justify-content: center; gap: 10px; }
 .shot.doodle-shot { background: #fff; max-width: min(220px, 55vw); }
 .pictionary { display: grid; gap: 6px; }
-.pictionary .doodle-pad canvas { width: min(100%, 240px); }
+.pictionary .doodle-pad canvas { width: min(100%, 200px); }
 .call-controls:has(> :nth-child(6)) { grid-template-columns: repeat(6, 1fr); }
 .call-ctl .ctl-emoji { font-size: 20px; line-height: 24px; }
 .call-screen.sleepy::after { content: ''; position: absolute; inset: 0; background: rgba(4, 6, 24, .55); pointer-events: none; z-index: 0; transition: background 2s; }
@@ -1767,3 +1767,16 @@ html[data-theme='dark'] .sticker.pack img, html[data-theme='black'] .sticker.pac
 .wake-row select, .wake-row input[type="time"] { padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line, rgba(0,0,0,.15)); background: transparent; color: inherit; font: inherit; min-width: 0; }
 .wake-on { display: flex; align-items: center; gap: 6px; font-size: 14px; }
 .wake-row .link.danger { justify-self: end; }
+
+/* Batch 9c: audio drama and video recap */
+.float-sub { margin: 14px 0 6px; font-size: 13px; font-weight: 600; color: var(--muted, #5f6368); }
+.recap-progress { display: grid; gap: 8px; padding: 8px 0; }
+.recap-progress p { margin: 0; }
+.recap-progress .bar { height: 6px; border-radius: 3px; background: var(--line, rgba(0,0,0,.1)); overflow: hidden; }
+.recap-progress .bar i { display: block; height: 100%; background: var(--accent, #1a73e8); transition: width .3s; }
+.recap-result { display: grid; gap: 8px; }
+.recap-result small { color: var(--muted, #5f6368); }
+.recap-result audio { width: 100%; }
+.recap-result video { width: min(100%, 260px); aspect-ratio: 9 / 16; justify-self: center; border-radius: 14px; background: #000; }
+.recap-script { max-height: 30vh; overflow-y: auto; font-size: 14px; }
+.recap-script p { margin: 4px 0; }

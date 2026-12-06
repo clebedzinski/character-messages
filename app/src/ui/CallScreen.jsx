@@ -6,6 +6,7 @@ import { useApp } from '../store.js'
 import { ringtone, ringback, blip, TurnCall, LiveCall, liveProvider, canListen } from '../calls.js'
 import { canRecord, startRecording, formatSeconds } from '../voicenotes.js'
 import { unlockAudio } from '../voice.js'
+import { startAmbience, stopAmbience } from '../ambience.js'
 import { buzz } from '../haptics.js'
 import { LivingPhoto } from './LivingPhoto.jsx'
 import { useBackHandler } from '../backstack.js'
@@ -235,6 +236,12 @@ function ActiveCall({ call, c }) {
   const sleepySince = useRef(0)
   useEffect(() => {
     sleepySince.current = call.sleepy ? Date.now() : 0
+  }, [call.sleepy])
+  // Soft rain under a sleepy call (the built-in one: no key spent).
+  useEffect(() => {
+    if (!call.sleepy || app.settings.sleepRain === false) return
+    startAmbience('rain', { ...app.settings, ambienceEngine: 'builtin', ambienceVolume: 22 })
+    return () => stopAmbience()
   }, [call.sleepy])
   useEffect(() => {
     if (!call.sleepy) return

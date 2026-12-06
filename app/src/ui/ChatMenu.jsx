@@ -16,6 +16,7 @@ import { GoalWindow, ListsWindow } from './StoryTools.jsx'
 import { DiaryWindow, MoodWindow } from './Lives.jsx'
 import { BringInWindow, PollWindow, JokesSection, WorldBookWindow } from './Cast.jsx'
 import { WakeCallsWindow } from './Calls.jsx'
+import { RecapWindow } from './Recap.jsx'
 
 function snippet(text, term, size = 120) {
   const t = stripHiddenTags(text).replace(/\s+/g, ' ')
@@ -250,6 +251,8 @@ function ExportWindow({ conversation, title, members, messages, onClose }) {
   const app = useApp()
   const [working, setWorking] = useState('')
   const [sensory, setSensory] = useState(true)
+  const [recap, setRecap] = useState(null)
+  if (recap) return <RecapWindow conversation={conversation} kind={recap} onClose={onClose} />
   async function run(format) {
     setWorking(format)
     try {
@@ -293,6 +296,19 @@ function ExportWindow({ conversation, title, members, messages, onClose }) {
       <label className="checkline">
         <input type="checkbox" checked={sensory} onChange={(e) => setSensory(e.target.checked)} /> Include sensory notes
       </label>
+      <h4 className="float-sub">Make something from it</h4>
+      <div className="format-grid">
+        <button type="button" className="format" disabled={!!working} onClick={() => setRecap('audio')} data-testid="export-audio-drama">
+          <span className="big">🎧</span>
+          <b>Audio drama</b>
+          <small>Voices + narrator</small>
+        </button>
+        <button type="button" className="format" disabled={!!working} onClick={() => setRecap('video')} data-testid="export-video-recap">
+          <span className="big">🎬</span>
+          <b>Video recap</b>
+          <small>Photos + best lines</small>
+        </button>
+      </div>
     </Floating>
   )
 }

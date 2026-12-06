@@ -254,7 +254,7 @@ export async function syncRound(opts) {
   let from = null
   if (remote && remote.at > (opts.lastPulled ?? 0) && remote.deviceId !== opts.deviceId) {
     step('Downloading from Google Drive…')
-    const backup = await readBackup(await download(remote.id))
+    const backup = await readDrive(await download(remote.id), opts.password)
     step('Merging…')
     merged = await mergeBackup(backup)
     from = backup.manifest.deviceName || remote.device || 'another device'
@@ -262,7 +262,8 @@ export async function syncRound(opts) {
   let sent = null
   if (opts.upload || merged || !remote) {
     step('Packing up…')
-    const { blob, counts } = await createBackup({ extra: { deviceId: opts.deviceId, deviceName: opts.deviceName, deleted: readDeleted() } })
+    // API keys never go to Drive; with a backup password the copy is locked.
+    const { blob, counts } = await createBackup({ lock: true, extra: { deviceId: opts.deviceId, deviceName: opts.deviceName, deleted: readDeleted() } })
     step(`Uploading ${(blob.size / 1e6).toFixed(1)} MB…`)
     const up = await upload(blob, { deviceId: opts.deviceId, device: String(opts.deviceName).slice(0, 60), counts: short(counts) }, remote?.id)
     sent = { at: Date.parse(up.modifiedTime) || Date.now(), size: blob.size, counts }
@@ -271,17 +272,29 @@ export async function syncRound(opts) {
 }
 
 // Everything from Drive replaces this device (Settings → Restore from Drive).
-export async function fetchRemoteBackup() {
+export async function fetchRemoteBackup(password) {
   const remote = await remoteInfo()
   if (!remote) throw new SyncError('empty', 'There is nothing in Google Drive yet.')
-  return { remote, backup: await readBackup(await download(remote.id)) }
+  return { remote, backup: await readDrive(await download(remote.id), password) }
+}
+
+// The copy in Drive, opened. Locked with a password this device doesn't
+// know yet: the sync screen asks for it once (the same password on every device).
+async function readDrive(blob, password) {
+  try {
+    return await readBackup(blob, password ? { password, adopt: true } : {})
+  } catch (err) {
+    if (err?.code === 'locked') throw new SyncError('locked', 'The copy in Google Drive is locked with a backup password. Type it in to keep syncing.')
+    if (err?.code === 'wrong-password') throw new SyncError('locked', "That password doesn't open the copy in Google Drive.")
+    throw err
+  }
 }
 
 // Replaces everything on this device with the copy in Drive. The page
 // reloads afterwards, so settings are written straight to storage.
-export async function restoreFromDrive(onStep = () => {}) {
+export async function restoreFromDrive(onStep = () => {}, password) {
   onStep('Downloading from Google Drive…')
-  const { remote, backup } = await fetchRemoteBackup()
+  const { remote, backup } = await fetchRemoteBackup(password)
   onStep('Restoring…')
   await restoreBackup(backup, 'replace')
   saveDeleted(backup.manifest.deleted ?? {})
@@ -325,13 +338,13 @@ export function useSync(core) {
     patch({ deviceId: `d${Math.random().toString(36).slice(2, 10)}`, deviceName: guessDeviceName() })
   }, [ready])
 
-  const run = useCallback(async ({ upload = true, quiet = false } = {}) => {
+  const run = useCallback(async ({ upload = true, quiet = false, password } = {}) => {
     if (running.current) return running.current
     const job = (async () => {
       setState({ busy: true, step: 'Starting…', error: '', errorKind: '' })
       try {
         const cur = d()
-        const r = await syncRound({ deviceId: cur.deviceId, deviceName: cur.deviceName || guessDeviceName(), lastPulled: cur.lastPulled ?? 0, upload, onStep: (step) => setState((s) => ({ ...s, step })) })
+        const r = await syncRound({ deviceId: cur.deviceId, deviceName: cur.deviceName || guessDeviceName(), lastPulled: cur.lastPulled ?? 0, upload, password, onStep: (step) => setState((s) => ({ ...s, step })) })
         patch({ lastSyncAt: Date.now(), lastPulled: r.pulledAt, lastSent: r.sent ? { at: r.sent.at, size: r.sent.size, counts: r.sent.counts } : d().lastSent, lastFrom: r.from ?? d().lastFrom, dirtyAt: r.sent ? 0 : d().dirtyAt })
         if (r.merged && (r.merged.added || r.merged.updated || r.merged.removed)) {
           quietUntil.current = Date.now() + 3000
@@ -405,6 +418,8 @@ export function useSync(core) {
   return {
     sync: { ...state, signedIn: driveSignedIn(), describe: describeCounts },
     syncNow: () => run({ upload: true }),
+    // The backup password for a locked copy in Drive.
+    syncUnlock: (password) => run({ upload: true, password }),
     syncConnect: connect,
     syncDisconnect: disconnect,
   }

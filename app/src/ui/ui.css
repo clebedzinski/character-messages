@@ -501,6 +501,15 @@ input[hidden] { display: none !important; }
 .auto-backup-folder { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 13px; }
 .auto-backup-folder > span { flex: 1 1 100%; }
 .auto-backup-folder small { display: block; color: var(--muted); margin-top: 2px; }
+.backup-lock { display: flex; flex-direction: column; gap: 8px; background: var(--surface); border-radius: 20px; padding: 12px 16px; margin-bottom: 8px; font-size: 14px; }
+.backup-lock-row { display: flex; align-items: center; gap: 10px; }
+.backup-lock-row > span:first-child { flex: 1; min-width: 0; }
+.backup-lock-row small { display: block; color: var(--muted); font-size: 12.5px; margin-top: 2px; }
+.backup-lock-actions { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.backup-lock-form { display: flex; flex-direction: column; gap: 8px; }
+.backup-lock-form input { font: inherit; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--outline, rgba(127,127,127,.4)); background: var(--bg, transparent); color: inherit; }
+.backup-lock-form .row-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.check-row { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
 .restore-welcome { display: flex; flex-direction: column; gap: 6px; margin: 6px 12px 8px; padding: 14px 16px 10px; border-radius: 20px; background: var(--tonal); color: var(--tonal-ink); font-size: 14px; }
 .restore-welcome span { font-size: 13px; opacity: 0.9; }
 .restore-welcome .row-actions { display: flex; justify-content: flex-end; align-items: center; gap: 8px; }

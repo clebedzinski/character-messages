@@ -9,49 +9,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createBackup, readBackup, restoreBackup } from './backup.js'
 import { getDb } from './main.js'
+import { kvGet, kvSet, kvDel } from './safekv.js'
+import { lockBlob, backupLockInfo } from './vault.js'
 
 export const AUTO_EVERY = 10 * 60e3
-const SAFE_DB = 'messages-safety-v1'
 const SETTINGS_KEY = 'messages-settings-v1'
 const KEY_FIELDS = ['keys', 'imageKeys', 'voiceKeys']
 export const LATEST_FILE = 'messages-autobackup.zip'
 const DAILY = /^messages-auto-\d{4}-\d{2}-\d{2}\.zip$/
 const KEEP_DAYS = 3
 const NOTE = 'auto-restored-v1'
-
-// ---------- a tiny key-value store in its own database ----------
-const done = (r) =>
-  new Promise((res, rej) => {
-    r.onsuccess = () => res(r.result)
-    r.onerror = () => rej(r.error)
-  })
-let safePromise = null
-function safeDb() {
-  safePromise ||= new Promise((res, rej) => {
-    const r = indexedDB.open(SAFE_DB, 1)
-    r.onupgradeneeded = () => r.result.createObjectStore('kv')
-    r.onsuccess = () => res(r.result)
-    r.onerror = () => {
-      safePromise = null
-      rej(r.error)
-    }
-  })
-  return safePromise
-}
-async function kv(mode, fn) {
-  const db = await safeDb()
-  const tx = db.transaction('kv', mode)
-  const out = await done(fn(tx.objectStore('kv')))
-  await new Promise((res, rej) => {
-    tx.oncomplete = res
-    tx.onerror = () => rej(tx.error)
-    tx.onabort = () => rej(tx.error)
-  })
-  return out
-}
-const kvGet = (k) => kv('readonly', (s) => s.get(k)).catch(() => undefined)
-const kvSet = (k, v) => kv('readwrite', (s) => s.put(v, k))
-const kvDel = (k) => kv('readwrite', (s) => s.delete(k)).catch(() => {})
 
 // ---------- a folder on the phone ----------
 export const canPickFolder = () => typeof window !== 'undefined' && typeof window.showDirectoryPicker === 'function'
@@ -114,8 +81,10 @@ export async function backUpNow(settings) {
   const handle = await kvGet('folder')
   if (handle) {
     if ((await folderAccess(handle)) === 'granted') {
-      await toFolder(handle, b.blob, now)
-      folder = { name: handle.name, at: now }
+      // The copies in the folder are locked when you set a backup password.
+      const out = await lockBlob(b.blob)
+      await toFolder(handle, out.blob, now)
+      folder = { name: handle.name, at: now, locked: out.locked }
     } else folder = { name: handle.name, blocked: true }
   }
   return { at: now, size: b.blob.size, counts: b.counts, folder }
@@ -146,7 +115,17 @@ export async function restoreIfEmpty() {
     freshStart = true
     return null
   }
-  const parsed = await readBackup(source.blob)
+  let parsed
+  try {
+    parsed = await readBackup(source.blob)
+  } catch (err) {
+    // A copy locked with a password this device doesn't have: one tap away.
+    if (err?.code) {
+      freshStart = true
+      return null
+    }
+    throw err
+  }
   await restoreBackup(parsed, 'replace')
   putKeysBack(source.keys)
   const db = await getDb()
@@ -170,8 +149,8 @@ export function takeRestoreNote() {
 }
 
 // Restores a backup file you pick (the welcome card on an empty start).
-export async function restoreFile(file) {
-  const parsed = await readBackup(file)
+export async function restoreFile(file, password) {
+  const parsed = await readBackup(file, { password })
   await restoreBackup(parsed, 'replace')
   const db = await getDb()
   if (!(await db.get('meta', 'seeded'))) await db.put('meta', { id: 'seeded', value: '1' })
@@ -182,7 +161,7 @@ export async function restoreFile(file) {
 // core: { settingsRef, updateSettings, ready, dataVersion, hasData }
 export function useAutoBackup(core) {
   const { settingsRef, updateSettings, ready, hasData } = core
-  const [state, setState] = useState({ busy: false, last: null, folder: null, needsAccess: false, error: '', freshStart: false })
+  const [state, setState] = useState({ busy: false, last: null, folder: null, needsAccess: false, error: '', freshStart: false, locked: false })
   const changedAt = useRef(0)
   const lastData = useRef(null)
   const running = useRef(null)
@@ -194,7 +173,8 @@ export function useAutoBackup(core) {
       const rec = await kvGet('latest')
       const h = await kvGet('folder')
       const access = h ? await folderAccess(h) : 'none'
-      if (!gone) setState((s) => ({ ...s, last: rec ? { at: rec.at, size: rec.size, counts: rec.counts } : null, folder: h ? { name: h.name } : null, needsAccess: !!h && access !== 'granted' }))
+      const locked = !!(await backupLockInfo())
+      if (!gone) setState((s) => ({ ...s, locked, last: rec ? { at: rec.at, size: rec.size, counts: rec.counts } : null, folder: h ? { name: h.name } : null, needsAccess: !!h && access !== 'granted' }))
     })()
     return () => {
       gone = true
@@ -292,5 +272,11 @@ export function useAutoBackup(core) {
     allowBackupFolder: allowFolder,
     forgetBackupFolder: forgetFolder,
     dismissFreshStart: () => setState((s) => ({ ...s, freshStart: false })),
+    // After the backup password is set, changed or removed.
+    refreshBackupLock: async () => {
+      const locked = !!(await backupLockInfo())
+      setState((s) => ({ ...s, locked }))
+      return locked
+    },
   }
 }

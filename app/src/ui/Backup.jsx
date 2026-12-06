@@ -4,6 +4,7 @@ import { useApp } from '../store.js'
 import { createBackup, saveBlob, canShareFile, shareFile, readBackup, restoreBackup, describeCounts, backupDue } from '../backup.js'
 import { Floating } from './Floating.jsx'
 import { canPickFolder, restoreFile } from '../autobackup.js'
+import { setBackupPassword, clearBackupPassword } from '../vault.js'
 import { isOwnMessage } from '../main.js'
 
 function minsAgo(ts) {
@@ -83,6 +84,134 @@ function AutoBackupCard() {
   )
 }
 
+// Asks for the password of a locked backup.
+export function PasswordWindow({ title = 'This backup is locked', text = 'Type the password it was locked with.', error = '', busy = false, onSubmit, onClose }) {
+  const [pw, setPw] = useState('')
+  const [show, setShow] = useState(false)
+  return (
+    <Floating
+      title={title}
+      onClose={onClose}
+      testId="backup-password"
+      footer={
+        <>
+          <button type="button" className="btn" onClick={onClose}>
+            Cancel
+          </button>
+          <button type="button" className="btn primary" disabled={!pw || busy} onClick={() => onSubmit(pw)} data-testid="backup-password-ok">
+            {busy ? 'Opening…' : 'Unlock'}
+          </button>
+        </>
+      }
+    >
+      <form
+        className="float-text"
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (pw && !busy) onSubmit(pw)
+        }}
+      >
+        <p>🔒 {text}</p>
+        <label className="field">
+          Password
+          <input type={show ? 'text' : 'password'} value={pw} autoFocus autoComplete="current-password" onChange={(e) => setPw(e.target.value)} data-testid="backup-password-input" />
+        </label>
+        <label className="check-row">
+          <input type="checkbox" checked={show} onChange={(e) => setShow(e.target.checked)} /> Show password
+        </label>
+        {error && <p className="bad-text" data-testid="backup-password-error">{error}</p>}
+      </form>
+    </Floating>
+  )
+}
+
+// Settings → Backup: lock the files with a password.
+function BackupLockCard() {
+  const app = useApp()
+  const locked = !!app.autoBackup?.locked
+  const [editing, setEditing] = useState(false)
+  const [pw, setPw] = useState('')
+  const [again, setAgain] = useState('')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    app.refreshBackupLock?.()
+  }, [])
+  async function save() {
+    if (pw.length < 4) return setError('Use at least 4 characters.')
+    if (pw !== again) return setError("The two passwords don't match.")
+    setBusy(true)
+    try {
+      await setBackupPassword(pw)
+      await app.refreshBackupLock?.()
+      setEditing(false)
+      setPw('')
+      setAgain('')
+      setError('')
+      app.showToast('🔒 Backups are locked with your password from now on')
+      app.autoBackupNow?.()
+    } catch (e) {
+      setError(e.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+  async function remove() {
+    if (!window.confirm('Stop locking backups? New backups will open without a password. Files locked before still need it.')) return
+    await clearBackupPassword()
+    await app.refreshBackupLock?.()
+    app.showToast('Backups are no longer locked')
+  }
+  return (
+    <div className="backup-lock" data-testid="backup-lock">
+      <div className="backup-lock-row">
+        <span>
+          <b>{locked ? '🔒 Backups are locked with a password' : '🔓 Lock backups with a password'}</b>
+          <small>
+            {locked
+              ? 'Backup files you save, the copies in your backup folder and the copy in Google Drive need your password to open. The copy inside the app stays open so your chats can come back by themselves.'
+              : 'Backup files, the copies in your backup folder and the copy in Google Drive can only be opened with your password.'}
+          </small>
+        </span>
+        {!editing && (
+          <span className="backup-lock-actions">
+            <button type="button" className="chip" onClick={() => setEditing(true)} data-testid="backup-lock-set">
+              {locked ? 'Change' : 'Set a password'}
+            </button>
+            {locked && (
+              <button type="button" className="text-action dim" onClick={remove} data-testid="backup-lock-remove">
+                Remove
+              </button>
+            )}
+          </span>
+        )}
+      </div>
+      {editing && (
+        <form
+          className="backup-lock-form"
+          onSubmit={(e) => {
+            e.preventDefault()
+            save()
+          }}
+        >
+          <input type="password" placeholder="New password" value={pw} autoComplete="new-password" onChange={(e) => setPw(e.target.value)} data-testid="backup-lock-pw" />
+          <input type="password" placeholder="Type it again" value={again} autoComplete="new-password" onChange={(e) => setAgain(e.target.value)} data-testid="backup-lock-pw2" />
+          <p className="hint">Nobody can open a locked backup without it, not even you, so keep it somewhere safe. Use the same one on each of your devices.</p>
+          {error && <p className="bad-text">{error}</p>}
+          <div className="row-actions">
+            <button type="button" className="text-action dim" onClick={() => (setEditing(false), setError(''))}>
+              Cancel
+            </button>
+            <button type="submit" className="btn primary" disabled={busy || !pw} data-testid="backup-lock-save">
+              {busy ? 'Locking…' : 'Lock backups'}
+            </button>
+          </div>
+        </form>
+      )}
+    </div>
+  )
+}
+
 function ago(ts) {
   if (!ts) return 'never'
   const days = Math.floor((Date.now() - ts) / 86_400_000)
@@ -98,13 +227,14 @@ export function BackupSection() {
   const [made, setMade] = useState(null)
   const [pending, setPending] = useState(null)
   const [error, setError] = useState('')
+  const [asking, setAsking] = useState(null)
   const fileRef = useRef(null)
 
   async function backUp() {
     setBusy('Packing everything up…')
     setError('')
     try {
-      const b = await createBackup({ includeKeys: !!s.backupIncludesKeys })
+      const b = await createBackup({ includeKeys: !!s.backupIncludesKeys, lock: true })
       app.updateSettings({ lastBackupAt: Date.now(), backupSnoozeUntil: 0 })
       setMade(b)
       if (!canShareFile(b.blob, b.name)) saveBlob(b.blob, b.name)
@@ -115,13 +245,18 @@ export function BackupSection() {
     }
   }
 
-  async function pick(file) {
+  async function pick(file, password) {
     if (!file) return
     setError('')
     try {
-      setPending({ ...(await readBackup(file)), fileName: file.name })
+      setPending({ ...(await readBackup(file, { password })), fileName: file.name })
+      setAsking(null)
     } catch (e) {
-      setError(e.message)
+      if (e.code) setAsking({ file, error: password ? e.message : '' })
+      else {
+        setAsking(null)
+        setError(e.message)
+      }
     }
   }
 
@@ -144,6 +279,7 @@ export function BackupSection() {
         Everything lives only on this phone. A backup is one file with every chat, character, memory, photo and setting. Keep it in Drive or send it to your new phone.
       </p>
       <AutoBackupCard />
+      <BackupLockCard />
       <div className="backup-card" data-testid="backup-card">
         <div>
           <b>Last backup</b>
@@ -156,7 +292,7 @@ export function BackupSection() {
       {made && (
         <div className="backup-made" data-testid="backup-made">
           <span>
-            ✅ {made.name} · {(made.blob.size / 1024 / 1024).toFixed(1)} MB
+            ✅ {made.locked ? '🔒 ' : ''}{made.name} · {(made.blob.size / 1024 / 1024).toFixed(1)} MB
             <small>{describeCounts(made.counts)}</small>
           </span>
           <span className="backup-actions">
@@ -193,6 +329,7 @@ export function BackupSection() {
       <input ref={fileRef} type="file" accept=".zip,application/zip" hidden onChange={(e) => (pick(e.target.files?.[0]), (e.target.value = ''))} data-testid="restore-input" />
       {busy && <p className="hint" data-testid="backup-busy">{busy}</p>}
       {error && <p className="bad-text">{error}</p>}
+      {asking && <PasswordWindow error={asking.error} onClose={() => setAsking(null)} onSubmit={(pw) => pick(asking.file, pw)} />}
       {pending && (
         <Floating
           title="Restore this backup?"
@@ -220,6 +357,7 @@ export function BackupSection() {
             </p>
             <p>{describeCounts(pending.manifest.counts)}</p>
             <p>{pending.manifest.includesKeys ? 'Includes API keys.' : 'No API keys inside; the keys on this phone stay.'}</p>
+            {pending.locked && <p>🔒 Unlocked with your password.</p>}
             <p className="hint">Replace swaps everything on this phone for the backup. Merge keeps what is here and adds what is missing.</p>
           </div>
         </Floating>
@@ -269,14 +407,17 @@ function RestoreWelcome() {
   const app = useApp()
   const fileRef = useRef(null)
   const [busy, setBusy] = useState('')
-  async function pick(file) {
+  const [asking, setAsking] = useState(null)
+  async function pick(file, password) {
     if (!file) return
     setBusy('Restoring…')
     try {
-      await restoreFile(file)
+      await restoreFile(file, password)
+      setAsking(null)
       window.setTimeout(() => location.reload(), 300)
     } catch (e) {
       setBusy('')
+      if (e.code) return setAsking({ file, error: password ? e.message : '' })
       app.showToast(e.message, 4000)
     }
   }
@@ -316,6 +457,7 @@ function RestoreWelcome() {
         </button>
       </div>
       <input ref={fileRef} type="file" accept=".zip,application/zip" hidden onChange={(e) => (pick(e.target.files?.[0]), (e.target.value = ''))} data-testid="restore-welcome-input" />
+      {asking && <PasswordWindow error={asking.error} busy={!!busy} onClose={() => setAsking(null)} onSubmit={(pw) => pick(asking.file, pw)} />}
     </div>
   )
 }

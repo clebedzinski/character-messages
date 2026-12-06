@@ -24,6 +24,7 @@ import { CameoPill } from './Cast.jsx'
 import { groupColor } from '../cast.js'
 import { timeIn, zoneOf, zoneOffset } from '../schedule.js'
 import { cachedWeather, usesFahrenheit } from '../weather.js'
+import { useTint, tintVars } from '../tint.js'
 
 function IconPhone() {
   return (
@@ -44,6 +45,9 @@ export function ChatScreen({ id, tab }) {
   const app = useApp()
   const conv = app.conversations.find((c) => c.id === id)
   const members = (conv?.characterIds ?? []).map((cid) => app.characters.find((c) => c.id === cid)).filter(Boolean)
+  // A one-on-one chat in the plain theme takes on their colors.
+  const tinted = members.length === 1 && (!conv?.theme || conv.theme === 'default') && app.settings.chatColors !== false
+  const tint = useTint(members[0], app.profilePictureOf, tinted)
   const names = members.map((c) => c?.name ?? 'Someone')
   const title = conversationTitle(conv?.title ?? '', names)
   useLanding(conv && members.length ? conv.id : null)
@@ -208,7 +212,7 @@ export function ChatScreen({ id, tab }) {
   const chapterAt = new Map((conv.chapters ?? []).map((ch) => [ch.startId, ch]))
 
   return (
-    <div className={`screen chat-screen theme-${theme.id} ${themeClass} ${hasWallpaper && tab === 'chat' ? 'has-wallpaper' : ''}`} style={theme.vars} data-testid="chat-screen">
+    <div className={`screen chat-screen theme-${theme.id} ${themeClass} ${hasWallpaper && tab === 'chat' ? 'has-wallpaper' : ''}`} style={tint ? tintVars(tint, appDark) : theme.vars} data-tint={tint ? tint[0] : undefined} data-testid="chat-screen">
       <header className="topbar chat-top">
         <button
           className="icon-btn"

@@ -31,26 +31,49 @@ function Router() {
     return () => window.removeEventListener('pointerdown', unlock)
   }, [app.unlockSpeech])
   const keysHelp = useShortcuts()
+  // On a tablet or computer: the chat list on the left, the chat on the right.
+  const wide = useWide() && app.settings.twoPane !== false
   if (!ready) return <Splash />
+  const twoPane = wide && (route.name === 'list' || route.name === 'chat')
   return (
     <>
       {banner && <HeadsUp banner={banner} />}
       <CallLayer />
       {notice && <FloatingNotice key={notice} text={notice} onDone={app.dismissNotice} onDiagnostics={() => app.go({ name: 'diagnostics' })} />}
-      {route.name === 'list' && <ConversationList />}
-      {route.name === 'chat' && <ChatScreen key={route.id} id={route.id} tab={route.tab} />}
-      {route.name === 'new' && <NewChat />}
-      {route.name === 'search' && <SearchScreen />}
-      {route.name === 'achievements' && <AchievementsScreen />}
-      {route.name === 'contacts' && <ContactsScreen />}
-      {route.name === 'import' && <ImportContact />}
-      {route.name === 'settings' && <SettingsScreen />}
-      {route.name === 'feed' && <FeedScreen />}
-      {route.name === 'diagnostics' && <DiagnosticsScreen />}
-      {route.name === 'contact' && <ContactCard key={route.id} id={route.id} />}
-      {route.name === 'calls' && <CallsScreen />}
-      {route.name === 'gallery' && <GalleryScreen key={route.id ?? 'all'} personId={route.id} />}
-      {route.name === 'edit' && <EditCharacter key={route.id ?? 'new'} id={route.id} />}
+      {twoPane ? (
+        <div className="two-pane" data-testid="two-pane">
+          <div className="pane-list">
+            <ConversationList />
+          </div>
+          <div className="pane-main">
+            {route.name === 'chat' ? (
+              <ChatScreen key={route.id} id={route.id} tab={route.tab} />
+            ) : (
+              <div className="pane-empty" data-testid="pane-empty">
+                <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" width="72" height="72" />
+                <p>Pick a chat on the left</p>
+              </div>
+            )}
+          </div>
+        </div>
+      ) : (
+        <div className={wide ? 'pane-single' : 'pane-phone'}>
+          {route.name === 'list' && <ConversationList />}
+          {route.name === 'chat' && <ChatScreen key={route.id} id={route.id} tab={route.tab} />}
+          {route.name === 'new' && <NewChat />}
+          {route.name === 'search' && <SearchScreen />}
+          {route.name === 'achievements' && <AchievementsScreen />}
+          {route.name === 'contacts' && <ContactsScreen />}
+          {route.name === 'import' && <ImportContact />}
+          {route.name === 'settings' && <SettingsScreen />}
+          {route.name === 'feed' && <FeedScreen />}
+          {route.name === 'diagnostics' && <DiagnosticsScreen />}
+          {route.name === 'contact' && <ContactCard key={route.id} id={route.id} />}
+          {route.name === 'calls' && <CallsScreen />}
+          {route.name === 'gallery' && <GalleryScreen key={route.id ?? 'all'} personId={route.id} />}
+          {route.name === 'edit' && <EditCharacter key={route.id ?? 'new'} id={route.id} />}
+        </div>
+      )}
       <ImageInfoLayer />
       <ReplyInfoLayer />
       <ScreenEffectLayer />
@@ -126,6 +149,19 @@ function FloatingNotice({ text, onDone, onDiagnostics }) {
       )}
     </div>
   )
+}
+
+const WIDE = '(min-width: 900px)'
+function useWide() {
+  const [wide, setWide] = useState(() => typeof matchMedia === 'function' && matchMedia(WIDE).matches)
+  useEffect(() => {
+    if (typeof matchMedia !== 'function') return
+    const mq = matchMedia(WIDE)
+    const on = () => setWide(mq.matches)
+    mq.addEventListener('change', on)
+    return () => mq.removeEventListener('change', on)
+  }, [])
+  return wide
 }
 
 // Same look as the splash baked into index.html, so start-up is one smooth screen.

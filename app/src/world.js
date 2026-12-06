@@ -5,7 +5,8 @@ import { completeOnce, stripHiddenTags, makeId, hasUsableModel, clip, messageTex
 import { holidayPrompt, regionOf, seasonLine } from './seasons.js'
 import { cachedWeather, weatherAt, weatherLine, usesFahrenheit } from './weather.js'
 import { zoneOf, zoneOffset, timeIn } from './schedule.js'
-import { warmNews, newsExtra, freshNews, markNewsUsed } from './news.js'
+import { warmNews, newsExtra, freshNews, markNewsUsed, newsFor } from './news.js'
+import { canSearchWeb } from './research.js'
 
 export const SKIPS = [
   { id: 'later', icon: '🕐', label: 'Later that day', phrase: 'a few hours later, the same day' },
@@ -149,7 +150,6 @@ export function useWorld(core) {
     if (c && st.news !== false) {
       const line = newsExtra(c.id, user)
       if (line) out.push(line)
-      else warmNews(st, c)
     }
     if (c?.status?.text && Date.now() - (c.status.at ?? 0) < 8 * 3600_000) out.push(`The status under your name says "${c.status.text}". Change it with [[STATUS: …]] when that stops being true.`)
     return out
@@ -242,8 +242,30 @@ export function useWorld(core) {
     })
   }
 
+  // Today's news is looked up in a quiet moment (the app open a while, no
+  // texts for a minute), one character at a time, never while a reply is
+  // being written.
+  const news = { openedAt: Date.now(), lastTry: 0 }
+  function newsTick() {
+    const st = s()
+    const now = Date.now()
+    if (st.news === false || !canSearchWeb(st) || document.visibilityState !== 'visible') return
+    if (now - news.openedAt < 120e3 || now - news.lastTry < 60e3) return
+    const convs = core.conversationsRef.current.filter((cv) => !cv.archived && cv.characterIds.length === 1)
+    if (convs.some((cv) => now - (cv.updatedAt ?? 0) < 60e3)) return
+    const next = convs
+      .filter((cv) => now - (cv.updatedAt ?? 0) < 3 * DAY)
+      .sort((a, b) => b.updatedAt - a.updatedAt)
+      .map((cv) => core.findCharacter(cv.characterIds[0]))
+      .find((c) => c && !c.blocked && !newsFor(c.id))
+    if (!next) return
+    news.lastTry = now
+    warmNews(st, next)
+  }
+
   // Old countdowns tidy themselves away; called from the store's clock.
   async function tick() {
+    newsTick()
     for (const conv of [...core.conversationsRef.current]) {
       const old = (conv.countdowns ?? []).filter((cd) => daysUntil(cd.at) < -3)
       if (old.length) await core.patchConversation(conv.id, { countdowns: conv.countdowns.filter((cd) => !old.includes(cd)) })

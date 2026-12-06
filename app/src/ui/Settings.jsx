@@ -255,6 +255,8 @@ export function SettingsScreen() {
             testId="bubble-groups"
           />
           <Toggle label="Message animations" hint="New messages slide and pop in." checked={s.animations !== false} onChange={(v) => set({ animations: v })} />
+          <Toggle label="Chats take on their colors" hint="A one-on-one chat in the plain theme is tinted from their profile picture. A theme you pick for a chat always wins." checked={s.chatColors !== false} onChange={(v) => set({ chatColors: v })} testId="toggle-chat-colors" />
+          <Toggle label="Two panes on big screens" hint="On a tablet or computer, your chats on the left and the open chat on the right." checked={s.twoPane !== false} onChange={(v) => set({ twoPane: v })} testId="toggle-two-pane" />
         </Section>
 
         <Section title="Backup & restore" id="set-backup">

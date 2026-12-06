@@ -334,6 +334,7 @@ export function useMedia(core) {
     return c?.blink?.key === avatarKey(c) ? c.blink.src : null
   }
   const blinking = useRef(new Set())
+  const blinkWaits = useRef(new Map()).current
   async function ensureBlink(characterId) {
     const c = core.findCharacter(characterId)
     const st = s()
@@ -343,7 +344,13 @@ export function useMedia(core) {
     blinking.current.add(c.id)
     try {
       const pic = await core.profilePicture(c)
-      if (!pic) return
+      // The automatic profile photo may still be on its way: try again soon.
+      if (!pic) {
+        const n = (blinkWaits.get(c.id) ?? 0) + 1
+        blinkWaits.set(c.id, n)
+        if (n <= 4) window.setTimeout(() => ensureBlink(characterId), 6000 * n)
+        return
+      }
       const info = {}
       const out = await editWithReference(
         st,

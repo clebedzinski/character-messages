@@ -384,7 +384,7 @@ function ConversationRow({ conv, characters, onMenu }) {
         <span>{conv.archived ? '↩️ Unarchive' : '🗄️ Archive'}</span>
       </div>
       <button
-        className={`row ${unread ? 'unread' : ''} ${conv.pinned ? 'pinned' : ''}`}
+        className={`row ${unread ? 'unread' : ''} ${conv.pinned ? 'pinned' : ''} ${app.route.name === 'chat' && app.route.id === conv.id ? 'active' : ''}`}
         style={{ transform: offset ? `translateX(${offset}px)` : undefined, transition: drag.current?.active ? 'none' : undefined }}
         onPointerDown={down}
         onPointerMove={move}

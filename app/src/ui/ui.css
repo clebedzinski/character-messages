@@ -1878,3 +1878,14 @@ button.pcard:disabled { opacity: 0.45; cursor: default; }
 .chain-word + .chain-word::before { content: '→'; margin: 0 6px 0 -12px; color: var(--ink-2); }
 .riddle { display: flex; flex-direction: column; gap: 8px; align-items: stretch; }
 .riddle-emoji { font-size: 38px; text-align: center; letter-spacing: 4px; }
+
+/* Tablet and computer layout (Batch 10) */
+.pane-phone { display: contents; }
+.app-frame:has(.two-pane), .app-frame:has(.pane-single) { width: min(1400px, 100%); }
+.two-pane { display: flex; flex: 1; min-height: 0; }
+.pane-list { width: 380px; flex: none; display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--line); position: relative; }
+.pane-main { flex: 1; min-width: 0; display: flex; flex-direction: column; min-height: 0; position: relative; }
+.pane-empty { margin: auto; display: flex; flex-direction: column; align-items: center; gap: 8px; color: var(--muted); opacity: 0.8; }
+.pane-single { display: flex; flex-direction: column; flex: 1; min-height: 0; width: min(760px, 100%); margin: 0 auto; position: relative; }
+.two-pane .row.active { background: var(--tonal, #d3e3fd); }
+.pane-main .bubble, .pane-single .bubble { max-width: min(100%, 620px); }

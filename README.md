@@ -49,6 +49,14 @@ Live app: https://clebedzinski.github.io/character-messages/
   - `src/ui/Calls.jsx`: the Calls tab (every call with a searchable transcript) and wake-up and goodnight calls; sleepy calls with soft rain that hang up once you go quiet live in `src/media.js` and `src/ui/CallScreen.jsx`
   - `src/recap.js`, `src/ui/Recap.jsx`: story exports: an audio drama of a chat (narrator, everyone's voice, background sound) and a video recap of its photos and best lines
   - `src/ui/Keys.jsx`, `src/ui/Storage.jsx`: keyboard and home-screen shortcuts; Settings → Storage (what takes up room, safe clean-ups, keep data safe)
+  - `src/cardgames.js`, `src/tablegames.js`, `src/ui/TableGames.jsx`: card games (blackjack, five-card draw poker, crazy eights) and word games (the daily five-letter word you solve together, word chain, emoji riddles), played in a chat
+  - `src/news.js`: what's happening: once a day, a web search finds a few real, current things each character would care about, so they can bring them up (needs a Gemini, OpenAI or Anthropic key)
+  - `src/cards.js`, `src/sharelink.js`, `src/ui/ShareCard.jsx`: character cards (PNG or JSON in the Character Card V2 format; lorebooks from cards go into the world book) and sharing someone as a QR code or link. Neither carries chats, memories or how they've changed with you
+  - `src/ui/CompareModels.jsx`: hold a reply → Compare models, to see the same reply from up to three models side by side and keep the best
+  - `src/tint.js`: one-on-one chats in the plain theme take their colors from the profile picture
+  - `src/vault.js`, `src/safekv.js`: backups locked with a password (AES-GCM, key from PBKDF2): saved files, the backup-folder copies and the Drive copy. Only the key made from the password is kept, on the device
+  - `src/applock.js`, `src/ui/AppLock.jsx`: the app lock (a PIN, plus fingerprint or face through the phone's own screen lock), hidden notification previews, and erasing this phone's copy if the PIN is forgotten
+  - The morning summary lives in `src/notify.js` and `src/store.js`: texts that come in overnight wait and arrive as one notification, with a card on the chat list. On a tablet or computer, `src/ui/App.jsx` shows the chat list and the open chat side by side
   - `src/ui/ContactCard.jsx`, `src/ui/ProfileFields.jsx`: a character's profile, which is also where you change them: every field is edited in place and saves on its own. `src/ui/EditCharacter.jsx` is only the form for a brand-new character
   - `src/ui/`: screens and windows
 - `site/` is the built app that GitHub Pages publishes. Don't edit it by hand.
@@ -78,7 +86,7 @@ Settings → Backup & restore → Google Drive sync needs a Google OAuth client 
 3. Create an OAuth client of type **Web application** with `https://clebedzinski.github.io` as an authorized JavaScript origin.
 4. Paste the client ID into the app on each device.
 
-The app asks only for the `drive.appdata` permission: its own hidden folder, nothing else in your Drive. API keys are never uploaded.
+The app asks only for the `drive.appdata` permission: its own hidden folder, nothing else in your Drive. API keys are never uploaded. With a backup password (Settings → Backup), the copy in Drive is locked too; each other device asks for the password once.
 
 ## Build
 

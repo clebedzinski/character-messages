@@ -122,7 +122,7 @@ export function DriveBackup({ Toggle }) {
           </p>
         )}
         <p className="hint">Set up on another phone or computer already? Paste the link from its <i>Copy link for another device</i> instead, and skip the rest.</p>
-        <details className="drive-help">
+        <details className="dbk-help">
           <summary>See the script</summary>
           <pre className="dbk-script" data-testid="dbk-script">
             {script}

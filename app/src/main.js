@@ -2794,7 +2794,8 @@ function isRealPerson(c) {
   let sources = c.imported ? (c.importSources ?? []) : [],
     fromChats = sources.some((s) => REAL_CHAT_SOURCE.test(s));
   if (c.realPerson !== !0) return fromChats;
-  if (c.realReason) return !0;
+  // Marked with a reason, or set by hand on a contact that wasn't imported.
+  if (c.realReason || !c.imported) return !0;
   // Older imports: only keep the mark when a web search or real chats were behind it.
   return fromChats || sources.some((s) => /^Wikipedia: /.test(s)) || typeof c.adultConsent == `boolean`;
 }

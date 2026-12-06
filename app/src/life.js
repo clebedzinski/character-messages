@@ -6,6 +6,7 @@ import { useRef } from 'react'
 import { completeOnce, stripHiddenTags, messageText, clip, makeId, hasUsableModel, getDb, isRealPerson, keepsNonSexual } from './main.js'
 import { makeImage, imageRecordSrc, genWith } from './images.js'
 import { useSocial } from './social.js'
+import { useTableGames, tableGameStart, TABLE_IDS, OPENERS as TABLE_OPENERS } from './tablegames.js'
 import { CHAT_GAMES, gameTitle, gamePrompt, tttResult, tttMove, loadChess, chessMove, triviaPrompt, parseTrivia, quizPrompt, truthsPrompt, parseTruths, mysteryPrompt, parseMystery, pickWord, pictionaryMatch } from './chatgames.js'
 
 // ---------- relationship meter ----------
@@ -707,6 +708,7 @@ export function useLife(core) {
     if (kind === 'never') game = { ...game, fingers: 5, theirs: 5 }
     if (kind === 'truths') game = { ...game, status: 'loading', turn: 'them', round: 1, you: 0, them: 0 }
     if (kind === 'mystery') game = { ...game, status: 'loading', flavor: opts.flavor ?? 'cozy', clues: [], guesses: [] }
+    if (TABLE_IDS.includes(kind)) game = { ...game, ...tableGameStart(kind) }
     if (kind === 'pictionary') {
       const word = pickWord()
       game = { ...game, round: 1, rounds: 4, drawer: 'you', word, used: [word], phase: 'drawing', tries: 0, you: 0, them: 0 }
@@ -732,7 +734,8 @@ export function useLife(core) {
     if (kind === 'quiz') loadQuiz(convId)
     if (kind === 'truths') loadTruths(convId)
     if (kind === 'mystery') loadMystery(convId)
-    const open = kind === 'twenty' ? OPENERS[game.thinker === 'them' ? 'twentyThem' : 'twentyYou'] : OPENERS[kind]
+    if (TABLE_IDS.includes(kind)) table.tableAfterStart(convId, kind)
+    const open = kind === 'twenty' ? OPENERS[game.thinker === 'them' ? 'twentyThem' : 'twentyYou'] : OPENERS[kind] ?? TABLE_OPENERS[kind]
     if (open) gameTalk(convId, characterId, open(user, game))
   }
   async function loadTrivia(convId) {
@@ -1176,12 +1179,14 @@ Return {"verdict":"right"|"close"|"wrong","why":"a few words"}`,
           : `Your game of ${title} with ${user} ended in a draw. One short text.`,
     )
   }
+  const table = useTableGames({ core, s, setGame, gameTalk, finishGame, systemLine, sleep })
   // Quit (counts as a loss in chess) or close a finished game.
   async function endChatGame(convId, { resign = false } = {}) {
     const g = core.findConversation(convId)?.chatGame
     if (!g) return
     if (g.status === 'playing' && resign && (g.kind === 'chess' || g.kind === 'ttt' || g.kind === 'trivia')) return finishGame(convId, 'them', g.kind === 'chess' ? 'you resigned' : 'you quit')
     if (resign && g.status === 'playing' && g.kind === 'mystery') return mysteryGiveUp(convId)
+    if (resign && g.status !== 'over' && TABLE_IDS.includes(g.kind)) return table.tableResign(convId, g)
     if (resign && g.status === 'playing' && g.kind === 'pictionary') return finishGame(convId, g.you > g.them ? 'you' : g.them > g.you ? 'them' : 'draw', `${g.you ?? 0}–${g.them ?? 0}`)
     if (resign && g.status !== 'over' && g.kind === 'truths' && (g.you || g.them)) return finishGame(convId, g.you > g.them ? 'you' : g.them > g.you ? 'them' : 'draw', `${g.you ?? 0}–${g.them ?? 0}`)
     if (resign && g.status === 'playing' && g.kind === 'never') {
@@ -1317,6 +1322,7 @@ Return {"verdict":"right"|"close"|"wrong","why":"a few words"}`,
     mysteryGuess,
     mysteryGiveUp,
     tttPlay,
+    ...table,
     tttNextRound,
     chessPlay,
     finishChatGame: finishGame,

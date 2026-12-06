@@ -5,6 +5,8 @@ import { useApp } from '../store.js'
 import { Floating } from './Floating.jsx'
 import { DoodlePad } from './Studio.jsx'
 import { CHAT_GAMES, gameTitle, tttResult, loadChess, PIECES, MYSTERY_FLAVORS } from '../chatgames.js'
+import { TABLE_IDS } from '../tablegames.js'
+import { Blackjack, Poker, Eights, DailyWord, WordChain, EmojiRiddles } from './TableGames.jsx'
 
 export function GamesWindow({ conversation, members, onClose }) {
   const app = useApp()
@@ -611,9 +613,9 @@ export function ChatGamePanel({ conversation }) {
         <button type="button" className="game-name" onClick={() => setSmall(!small)} aria-expanded={!small}>
           {meta?.icon} {meta?.title} <span className="chev">{small ? '▴' : '▾'}</span>
         </button>
-        {!over && ['chess', 'ttt', 'trivia', 'never', 'truths', 'mystery', 'pictionary'].includes(game.kind) && (
+        {!over && ['chess', 'ttt', 'trivia', 'never', 'truths', 'mystery', 'pictionary', ...TABLE_IDS].includes(game.kind) && (
           <button type="button" className="link" onClick={() => app.endChatGame(conversation.id, { resign: true })} data-testid="game-resign">
-            {game.kind === 'chess' ? 'Resign' : game.kind === 'mystery' ? 'Give up' : game.kind === 'never' || game.kind === 'truths' || game.kind === 'pictionary' ? 'End game' : 'Quit'}
+            {game.kind === 'chess' ? 'Resign' : game.kind === 'mystery' || game.kind === 'daily' ? 'Give up' : game.kind === 'never' || game.kind === 'truths' || game.kind === 'pictionary' || TABLE_IDS.includes(game.kind) ? 'End game' : 'Quit'}
           </button>
         )}
         {over && (
@@ -629,7 +631,7 @@ export function ChatGamePanel({ conversation }) {
         <div className="game-body">
           {over && game.kind !== 'chess' && (
             <p className="game-status" data-testid="game-result">
-              {game.kind === 'quiz' ? `💯 ${game.about === 'you' ? `${first} got` : 'You got'} ${game.detail}` : game.result === 'you' ? '🏆 You won!' : game.result === 'them' ? `🏁 ${first} won` : '🤝 A draw'}
+              {game.kind === 'daily' ? (game.result === 'you' ? `🟩 Solved together: ${game.answer.toUpperCase()}` : `The word was ${game.answer.toUpperCase()}`) : game.kind === 'quiz' ? `💯 ${game.about === 'you' ? `${first} got` : 'You got'} ${game.detail}` : game.result === 'you' ? '🏆 You won!' : game.result === 'them' ? `🏁 ${first} won` : '🤝 A draw'}
               {game.kind !== 'quiz' && game.detail ? ` · ${game.detail}` : ''}
             </p>
           )}
@@ -641,6 +643,12 @@ export function ChatGamePanel({ conversation }) {
           {game.kind === 'truths' && !over && <Truths conv={conversation} game={game} first={first} />}
           {game.kind === 'mystery' && !over && <Mystery conv={conversation} game={game} first={first} />}
           {game.kind === 'pictionary' && !over && <Pictionary conv={conversation} game={game} first={first} />}
+          {game.kind === 'blackjack' && !over && <Blackjack conv={conversation} game={game} first={first} />}
+          {game.kind === 'poker' && !over && <Poker conv={conversation} game={game} first={first} />}
+          {game.kind === 'eights' && !over && <Eights conv={conversation} game={game} first={first} />}
+          {game.kind === 'daily' && <DailyWord conv={conversation} game={over ? { ...game, turn: 'over' } : game} first={first} />}
+          {game.kind === 'chain' && !over && <WordChain conv={conversation} game={game} first={first} />}
+          {game.kind === 'emoji' && !over && <EmojiRiddles conv={conversation} game={game} first={first} />}
           {game.kind === 'mystery' && over && game.solution && (
             <p className="hint" data-testid="mystery-answer">
               <b>The answer:</b> {game.solution}

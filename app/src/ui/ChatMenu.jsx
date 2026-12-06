@@ -136,6 +136,7 @@ export function ChatMenu({ conversation, members, messages }) {
             {item('🗺️', 'Story map', () => setWin('map'), { testId: 'menu-map' })}
             {item('⏩', 'Time skip', () => setWin('skip'), { testId: 'menu-time-skip' })}
             {item('🌀', 'Plot twist', () => setWin('twist'), { testId: 'menu-plot-twist' })}
+            {single && !single.blocked && app.settings.news !== false && item('📰', "What's happening", () => app.bringUpNews(convId, single.id), { testId: 'menu-news' })}
             {item('⏳', 'Countdowns', () => setWin('countdowns'), { testId: 'menu-countdowns' })}
             {app.settings.storyChoices !== false && item('🔀', 'What now?', () => app.askChoices(convId), { testId: 'menu-what-now' })}
             {item('🎯', conversation.goal ? `Goal · ${conversation.goal.done ? 'done' : `${conversation.goal.progress}%`}` : 'Story goal', () => setWin('goal'), { testId: 'menu-goal' })}

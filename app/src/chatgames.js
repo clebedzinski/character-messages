@@ -3,6 +3,8 @@
 // here; life.js keeps the game state on the conversation and has the
 // character talk about it.
 
+import { TABLE_GAMES } from './tablegames.js'
+
 export const CHAT_GAMES = [
   { id: 'truth', icon: '🎭', title: 'Truth or dare', blurb: 'Take turns picking truth or dare.' },
   { id: 'twenty', icon: '❓', title: '20 questions', blurb: 'One of you thinks of something, the other has 20 yes-or-no questions.' },
@@ -14,6 +16,7 @@ export const CHAT_GAMES = [
   { id: 'truths', icon: '🤥', title: 'Two truths and a lie', blurb: 'Spot their lie, then try to fool them with yours.' },
   { id: 'mystery', icon: '🔎', title: 'Mystery', blurb: 'They set you a mystery and drop clues as you talk. Solve it.' },
   { id: 'pictionary', icon: '🎨', title: 'Pictionary', blurb: 'Take turns drawing a secret word. Four rounds, points for guessing.' },
+  ...TABLE_GAMES,
 ]
 
 // ---------- pictionary ----------

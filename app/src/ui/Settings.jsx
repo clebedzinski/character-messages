@@ -499,6 +499,13 @@ export function SettingsScreen() {
             </select>
           </label>
           <Toggle
+            label="What's happening"
+            hint="Once a day, a web search finds real news, matches and releases each character would care about, so they can bring them up. Needs a Gemini, OpenAI or Anthropic key."
+            checked={s.news !== false}
+            onChange={(v) => set({ news: v })}
+            testId="toggle-news"
+          />
+          <Toggle
             label="Real weather"
             hint="They know the weather where you are (and where they live, if you set it on their contact). From Open-Meteo, free, no key."
             checked={!!s.weather}

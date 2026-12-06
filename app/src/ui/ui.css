@@ -1838,3 +1838,43 @@ html[data-theme='dark'] .sticker.pack img, html[data-theme='black'] .sticker.pac
 .compare-model { font-size: 12px; font-weight: 600; color: var(--ink-2); word-break: break-word; }
 .compare-text { margin: 0; white-space: pre-wrap; line-height: 1.4; flex: 1; }
 .compare-cell .chip { align-self: flex-start; }
+
+/* Card games and word games (Batch 10) */
+.ptable { display: flex; flex-direction: column; gap: 10px; }
+.phand { display: flex; flex-direction: column; gap: 4px; }
+.phand-label { font-size: 12px; color: var(--ink-2); font-weight: 500; }
+.phand-cards { display: flex; gap: 6px; }
+.phand-cards.wrap { flex-wrap: wrap; }
+.pcard { position: relative; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; width: 44px; height: 62px; border-radius: 8px; background: #fff; color: #202124; border: 1px solid #0002; box-shadow: 0 1px 3px #0002; font: 600 15px/1 system-ui, sans-serif; padding: 0; transition: transform 0.15s; }
+.pcard span { font-size: 18px; margin-top: 2px; }
+.pcard.red { color: #c5221f; }
+.pcard.small { width: 36px; height: 50px; font-size: 13px; }
+.pcard.small span { font-size: 15px; }
+button.pcard { cursor: pointer; }
+button.pcard:disabled { opacity: 0.45; cursor: default; }
+.pcard.on { transform: translateY(-8px); box-shadow: 0 6px 12px #0003; outline: 2px solid var(--accent, #1a73e8); }
+.pcard.back { background: repeating-linear-gradient(45deg, #1a73e8 0 6px, #1558b0 6px 12px); border-color: #fff; }
+.pcard.back i { position: absolute; inset: 4px; border: 1.5px solid #fff8; border-radius: 5px; }
+.eights-mid { display: flex; flex-direction: column; gap: 6px; }
+.eights-pile { display: flex; align-items: center; gap: 10px; }
+.eights-suit { font-size: 26px; line-height: 1; }
+.eights-suit.red, .chip.red { color: #c5221f; }
+.word-input { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.word-input input { flex: 1; min-width: 0; border: 0; border-radius: 12px; background: var(--surface-2); color: var(--ink); padding: 9px 12px; font: inherit; text-transform: lowercase; }
+.word-err { width: 100%; color: #c5221f; font-size: 13px; }
+.daily { display: flex; flex-direction: column; gap: 10px; align-items: center; }
+.daily .game-side { width: 100%; }
+.daily-grid { display: flex; flex-direction: column; gap: 5px; }
+.daily-row { display: flex; gap: 5px; align-items: center; }
+.daily-tile { display: grid; place-items: center; width: 40px; height: 40px; border: 2px solid var(--line); border-radius: 6px; font: 700 20px/1 system-ui, sans-serif; text-transform: uppercase; }
+.daily-tile.green { background: #34a853; border-color: #34a853; color: #fff; }
+.daily-tile.yellow { background: #f9ab00; border-color: #f9ab00; color: #fff; }
+.daily-tile.gray { background: #80868b; border-color: #80868b; color: #fff; }
+.daily-by { width: 34px; font-size: 11px; color: var(--ink-2); }
+.daily-row:not([data-testid]) .daily-by { display: none; }
+.chain-words { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.chain-word { padding: 5px 10px; border-radius: 14px; background: var(--surface-2); font-weight: 500; }
+.chain-word.you { background: var(--tonal, #d3e3fd); color: var(--tonal-ink, #041e49); }
+.chain-word + .chain-word::before { content: '→'; margin: 0 6px 0 -12px; color: var(--ink-2); }
+.riddle { display: flex; flex-direction: column; gap: 8px; align-items: stretch; }
+.riddle-emoji { font-size: 38px; text-align: center; letter-spacing: 4px; }

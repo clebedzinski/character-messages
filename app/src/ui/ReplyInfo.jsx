@@ -180,6 +180,7 @@ export function ReplyInfoWindow({ messageId, vi, onClose }) {
   const facts = info
     ? [
         info.model && `Model: ${info.model}`,
+        info.fellBack?.length && `Backup: answered after ${info.fellBack.join(', ')} didn't`,
         info.tier && `Kind: ${info.tier}`,
         seconds(info.ms) && `Took ${seconds(info.ms)}`,
         info.attempts > 1 && `${info.attempts} tries`,

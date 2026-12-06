@@ -706,6 +706,13 @@ export function SettingsScreen() {
             testId="toggle-model-picker"
           />
           <Toggle
+            label="Backup providers"
+            hint="If a service fails (busy, out of credit, down), the next one you have a key for answers instead, quietly. The order is the order of the groups below. Off: only your first service is used."
+            checked={s.backupProviders !== false}
+            onChange={(v) => set({ backupProviders: v })}
+            testId="toggle-backup-providers"
+          />
+          <Toggle
             label="Continuity check"
             hint="Before a text goes out, a quick second look compares any names, numbers and facts in it with what they remember, and fixes slips (like the wrong sister's name). Only runs when a text mentions something specific."
             checked={s.continuityCheck !== false}

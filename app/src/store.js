@@ -66,7 +66,7 @@ import { useArt } from './art.js'
 import { loadAudio } from './voicenotes.js'
 import { useSync, noteDeleted } from './sync.js'
 import { replyRecord, saveReplyInfo, holdPending, takePending, loadReplyIndex } from './replyinfo.js'
-import { keepsNonSexual, isRealPerson, isSexualNote, BUNDLED_AVATARS, bundledAvatarUrl } from './main.js'
+import { keepsNonSexual, isRealPerson, isSexualNote, BUNDLED_AVATARS, bundledAvatarUrl, buildSystemPrompt, buildHistoryMessages } from './main.js'
 
 export const AppContext = createContext(null)
 export function useApp() {
@@ -433,7 +433,45 @@ export function AppProvider({ children }) {
     return messagesRef.current
       .filter((m) => m.conversationId === convId && (before == null || m.createdAt < before))
       .sort((a, b) => a.createdAt - b.createdAt)
-      .slice(-40)
+      .slice(-(settingsRef.current.historyLength ?? 40))
+  }
+  // Batch 10: how much of the AI's window each part of a prompt takes.
+  function promptBudget(convId, characterId) {
+    const st = settingsRef.current
+    const character = findCharacter(characterId)
+    if (!character) return null
+    const userName = userNameFor(convId)
+    const ctx = promptContext(convId, characterId)
+    const history = recentHistory(convId)
+    const system = buildSystemPrompt({ character, others: charactersRef.current, userName, history, autoRemove: ctx.autoRemove, participants: ctx.participants, pinned: ctx.pinned, memory: ctx.memory, photos: st.photos, moodTags: st.moodTags, games: st.games !== false, extras: ctx.extras })
+    const chat = buildHistoryMessages({ character, characters: charactersRef.current, userName, history })
+      .map((m) => (typeof m.content === 'string' ? m.content : ''))
+      .join('\n')
+    const len = (x) => (x ? String(x).length : 0)
+    const lists = (keys) => keys.reduce((n, k) => n + (ctx.memory?.[k] ?? []).reduce((a, x) => a + len(x) + 3, 0), 0)
+    const first = character.name.split(' ')[0]
+    const pinned = (ctx.pinned ?? []).map((p) => (typeof p === 'string' ? p : p?.text ?? ''))
+    const extras = (ctx.extras ?? []).filter(Boolean)
+    const parts = [
+      { id: 'persona', label: `Who ${first} is`, chars: len(character.persona) },
+      { id: 'self', label: `What ${first} remembers about themselves`, chars: lists(['selfAll', 'selfLooks', 'selfBody', 'selfChat']) },
+      { id: 'you', label: 'What they remember about you', chars: lists(['userAll', 'userChat', 'global']) },
+      { id: 'pinned', label: 'Pinned memories', chars: pinned.reduce((n, p) => n + len(p) + 3, 0) },
+      {
+        id: 'extras',
+        label: 'Extras: their life, the world, story, games and tools',
+        chars: extras.reduce((n, x) => n + len(x) + 2, 0),
+        items: extras
+          .map((x) => ({ text: clip(String(x).split('\n')[0], 70), chars: len(x) }))
+          .sort((a, b) => b.chars - a.chars)
+          .slice(0, 8),
+      },
+      { id: 'chat', label: `The chat itself (last ${history.length} messages)`, chars: len(chat) },
+    ]
+    const known = parts.filter((p) => p.id !== 'chat').reduce((n, p) => n + p.chars, 0)
+    parts.splice(1, 0, { id: 'rules', label: 'Rules and how to text', chars: Math.max(0, len(system) - known) })
+    const model = st.models?.find((m) => m.enabled && st.keys?.[m.provider]?.trim())?.id ?? ''
+    return { parts, chars: len(system) + len(chat), model, historyLength: st.historyLength ?? 40 }
   }
   // ---------- smart model picker ----------
   // Big moments get your best model; small talk the fastest one.
@@ -3746,6 +3784,7 @@ ${
     continueChat,
     regenerate,
     swipeNext,
+    promptBudget,
     editMessage,
     redirect,
     deleteMessage,

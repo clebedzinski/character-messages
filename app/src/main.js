@@ -2362,7 +2362,8 @@ async function completeWithRetries(o) {
     guard = 0,
     local = localEntry(settings),
     cloudFails = 0,
-    lastWasLocal = !1;
+    lastWasLocal = !1,
+    skipped = [];
   while (attempt < max && guard < max * 4) {
     guard += 1;
     // Private mode, or no connection: only the model on this device.
@@ -2374,6 +2375,8 @@ async function completeWithRetries(o) {
         settings.keys[m.provider]?.trim() &&
         !authFailed.has(m.provider),
     );
+    // Backup providers off: only the first service you have a key for.
+    if (settings.backupProviders === false && usable.length) usable = usable.filter((m) => m.provider === usable[0].provider);
     if (local && !authFailed.has(`local`) && (!usable.length || isOffline())) usable = [local];
     if (!usable.length) break;
     let pool = usable.filter((m) => !refused.has(modelKey(m)) && !isResting(m));
@@ -2440,11 +2443,13 @@ async function completeWithRetries(o) {
         modelId: model.id,
         provider: model.provider,
         tier,
+        fellBack: skipped.filter((x) => x.provider !== model.provider),
       };
     } catch (err) {
       lastError = err;
       lastWasLocal = model.provider === `local`;
       let kind = err instanceof ProviderError ? err.kind : `network`;
+      skipped.some((x) => x.id === model.id) || skipped.push({ id: model.id, provider: model.provider, why: kind });
       if (kind === `auth`) {
         authFailed.add(model.provider);
         attempt -= 1;
@@ -3535,6 +3540,7 @@ async function generateReply(e) {
     attempts: r.attempts,
     modelId: r.modelId,
     tier: r.tier,
+    fellBack: r.fellBack,
     demo: !1,
     system,
     messages,
@@ -4769,6 +4775,7 @@ export {
   stickerWords,
   modelTier,
   buildSystemPrompt,
+  buildHistoryMessages,
   withProxy,
   isRealPerson,
   isSexualNote,

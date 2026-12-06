@@ -46,6 +46,7 @@ export function replyRecord(result, ctx = {}, extra = {}) {
     model: result.modelId ?? '',
     attempts: result.attempts ?? 1,
     tier: result.tier ?? '',
+    fellBack: (result.fellBack ?? []).map((x) => `${x.id} (${x.why})`),
     ms: result.ms ?? null,
     system: String(result.system ?? ''),
     messages: plainMessages(result.messages).slice(-60),

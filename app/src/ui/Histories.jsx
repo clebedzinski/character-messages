@@ -4,6 +4,7 @@ import { useApp } from '../store.js'
 import { conversationTitle, messageText, stripHiddenTags } from '../main.js'
 import { Confirm, PromptDialog, PointMenu } from './Floating.jsx'
 import { guessMood } from '../mood.js'
+import { RecapWindow } from './Recap.jsx'
 
 const SORTS = [
   ['recent', 'Last message'],
@@ -132,11 +133,18 @@ export function Histories({ conversation, members }) {
           <button type="button" onClick={() => (setMenu(null), setDialog({ kind: 'copy', row: menu.row }))}>
             <span>📑</span> Copy
           </button>
+          <button type="button" onClick={() => (setMenu(null), setDialog({ kind: 'audio', row: menu.row }))} data-testid="history-audio-drama">
+            <span>🎧</span> Audio drama
+          </button>
+          <button type="button" onClick={() => (setMenu(null), setDialog({ kind: 'video', row: menu.row }))} data-testid="history-video-recap">
+            <span>🎬</span> Video recap
+          </button>
           <button type="button" className="danger-text" onClick={() => (setMenu(null), setDialog({ kind: 'delete', row: menu.row }))}>
             <span>🗑️</span> Delete
           </button>
         </PointMenu>
       )}
+      {(dialog?.kind === 'audio' || dialog?.kind === 'video') && <RecapWindow conversation={dialog.row.conv} kind={dialog.kind} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'new' && (
         <PromptDialog
           title="New history"

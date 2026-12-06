@@ -2,6 +2,7 @@
 // YouTube links go straight to Gemini. Uploaded files go to Gemini (inline
 // when small, through the File API when large) or OpenAI's diarizing
 // transcription model.
+import { GEMINI_SAFETY } from './main.js'
 const GEMINI = 'https://generativelanguage.googleapis.com'
 
 const SCRIPT_PROMPT = `Transcribe every word spoken in this recording as a script.
@@ -38,7 +39,7 @@ async function geminiGenerate(settings, part, onStatus) {
     const res = await fetch(`${GEMINI}/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': geminiKey(settings) },
-      body: JSON.stringify({ contents: [{ parts: [part, { text: SCRIPT_PROMPT }] }], generationConfig: { temperature: 0.2, maxOutputTokens: 32000 } }),
+      body: JSON.stringify({ contents: [{ parts: [part, { text: SCRIPT_PROMPT }] }], generationConfig: { temperature: 0.2, maxOutputTokens: 32000 }, safetySettings: GEMINI_SAFETY }),
       signal: AbortSignal.timeout(300000),
     })
     if (res.status === 404) {
@@ -185,6 +186,7 @@ export async function transcribeClip(settings, blob) {
       body: JSON.stringify({
         contents: [{ parts: [{ inline_data: { mime_type: mime, data: toBase64(await blob.arrayBuffer()) } }, { text: 'Transcribe exactly what is said in this clip. Reply with the words only. If nothing is said, reply with nothing.' }] }],
         generationConfig: { temperature: 0 },
+        safetySettings: GEMINI_SAFETY,
       }),
       signal: AbortSignal.timeout(60000),
     })

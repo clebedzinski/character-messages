@@ -70,6 +70,51 @@ export function inQuietHours(settings, now = new Date()) {
   return a <= b ? cur >= a && cur < b : cur >= a || cur < b
 }
 
+// The night, for the morning summary: quiet hours when they're on,
+// otherwise 11 pm to 7 am.
+export function nightWindow(settings) {
+  const q = settings?.quietHours
+  return q?.on && q.from && q.to ? { from: q.from, to: q.to } : { from: '23:00', to: '07:00' }
+}
+export function inNight(settings, now = new Date()) {
+  return inQuietHours({ quietHours: { on: true, ...nightWindow(settings) } }, now)
+}
+
+// Texts held overnight for the morning summary, kept on this device.
+const MORNING = 'messages-morning-v1'
+export function readMorning() {
+  try {
+    return JSON.parse(localStorage.getItem(MORNING) || '{}')
+  } catch {
+    return {}
+  }
+}
+export function writeMorning(v) {
+  try {
+    localStorage.setItem(MORNING, JSON.stringify(v))
+  } catch {
+    /* it shows as ordinary unread chats */
+  }
+}
+export function holdForMorning(item) {
+  const m = readMorning()
+  writeMorning({ ...m, items: [...(m.items ?? []), item].slice(-200) })
+}
+// One line per chat: who, how many, and the last thing they said.
+export function morningGroups(items = []) {
+  const by = new Map()
+  for (const it of items) {
+    const g = by.get(it.convId) ?? { convId: it.convId, characterId: it.characterId, name: it.name, count: 0, text: '', at: 0 }
+    g.count++
+    if (it.at >= g.at) {
+      g.at = it.at
+      g.text = it.text
+    }
+    by.set(it.convId, g)
+  }
+  return [...by.values()].sort((a, b) => b.count - a.count || b.at - a.at)
+}
+
 export async function canNotify() {
   return typeof Notification !== 'undefined' && Notification.permission === 'granted'
 }
@@ -87,19 +132,19 @@ export async function askPermission() {
 // A system notification that looks like a real text: sender's photo, name,
 // the message, and Reply / Mark as read buttons. Several texts from the same
 // chat stack into one notification.
-export async function systemNotification({ convId, title, body, icon, count = 1, at = Date.now(), silent = false, vibrate = [90, 70, 90], generic = false }) {
+export async function systemNotification({ convId, title, body, icon, count = 1, at = Date.now(), silent = false, vibrate = [90, 70, 90], generic = false, tag, actions }) {
   if (!(await canNotify())) return false
   const options = {
     body: count > 1 && !generic ? `${body}\n(${count} new messages)` : body,
     icon: icon || './icon-192.png',
     silent,
     badge: './icon-192.png',
-    tag: generic ? 'notes' : `conv-${convId}`,
+    tag: tag ?? (generic ? 'notes' : `conv-${convId}`),
     renotify: true,
     timestamp: at,
     vibrate: silent ? [] : vibrate,
     data: { convId },
-    actions: [
+    actions: actions ?? [
       { action: 'open', title: 'Reply' },
       { action: 'read', title: 'Mark as read' },
     ],
@@ -118,7 +163,7 @@ export async function systemNotification({ convId, title, body, icon, count = 1,
     const n = new Notification(title, plain)
     n.onclick = () => {
       window.focus()
-      location.hash = `#/chat/${encodeURIComponent(convId)}`
+      location.hash = convId ? `#/chat/${encodeURIComponent(convId)}` : '#/list'
       n.close()
     }
     return true

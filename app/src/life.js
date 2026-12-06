@@ -6,7 +6,8 @@ import { useRef } from 'react'
 import { completeOnce, stripHiddenTags, messageText, clip, makeId, hasUsableModel, getDb, isRealPerson, keepsNonSexual } from './main.js'
 import { makeImage, imageRecordSrc, genWith } from './images.js'
 import { useSocial } from './social.js'
-import { CHAT_GAMES, gameTitle, gamePrompt, tttResult, tttMove, loadChess, chessMove, triviaPrompt, parseTrivia, quizPrompt, truthsPrompt, parseTruths, mysteryPrompt, parseMystery } from './chatgames.js'
+import { useTableGames, tableGameStart, TABLE_IDS, OPENERS as TABLE_OPENERS } from './tablegames.js'
+import { CHAT_GAMES, gameTitle, gamePrompt, tttResult, tttMove, loadChess, chessMove, triviaPrompt, parseTrivia, quizPrompt, truthsPrompt, parseTruths, mysteryPrompt, parseMystery, pickWord, pictionaryMatch } from './chatgames.js'
 
 // ---------- relationship meter ----------
 export const DEFAULT_BOND = { closeness: 30, trust: 35, tension: 10 }
@@ -364,7 +365,7 @@ export function useLife(core) {
     if (!sc) return
     await core.updateMessage(messageId, (x) => ({ ...x, scene: { ...x.scene, status: 'painting' } }))
     try {
-      const prompt = `Cinematic wide establishing shot of ${sc.place}${sc.time ? `, ${sc.time}` : ''}. ${sc.desc ?? ''} Atmospheric light, rich detail, film still. No people, no text.`
+      const prompt = `Photorealistic cinematic wide establishing shot of ${sc.place}${sc.time ? `, ${sc.time}` : ''}. ${sc.desc ?? ''} A real camera photograph, atmospheric natural light, rich detail, film still. No people, no text.`
       const r = await makeImage(s(), prompt, 0, { shape: 'landscape' })
       if (r.demo) throw new Error('No image service answered')
       const rec = await saveImage({
@@ -485,7 +486,7 @@ export function useLife(core) {
     }
     await set({ status: 'painting' })
     try {
-      const prompt = `Book chapter illustration: ${ch.cover || ch.title}. Painterly, cinematic, rich color, no text.`
+      const prompt = `Book chapter cover photo: ${ch.cover || ch.title}. A photorealistic cinematic photograph, real camera, natural light, rich color, no text. Not an illustration or painting.`
       const r = await makeImage(s(), prompt, 0, { shape: 'landscape' })
       if (r.demo) throw new Error('No image service answered')
       const rec = await saveImage({
@@ -547,16 +548,22 @@ export function useLife(core) {
       const last = core.conversationMessages(convId).filter((m) => m.characterId === characterId).at(-1)
       if (last && stripHiddenTags(messageText(last)).includes('?')) setGame(convId, { asked: (g.asked ?? 0) + 1 })
     }
+    if (g?.kind === 'pictionary' && g.status === 'playing' && g.drawer === 'you' && g.phase === 'guessing' && g.characterId === characterId) pictionaryHeard(convId)
     maybeBond(convId, characterId)
     maybeGrow(convId, characterId)
     maybeChapter(convId)
     if (core.findConversation(convId)?.narrator) narrate(convId)
   }
   // Your gifts warm things up right away.
-  function onUserSend(convId, extra, body = '') {
+  async function onUserSend(convId, extra, body = '') {
     const conv = core.findConversation(convId)
     const g = conv?.chatGame
     if (g?.kind === 'twenty' && g.status === 'playing' && g.thinker === 'them' && body.includes('?')) setGame(convId, { asked: (g.asked ?? 0) + 1 })
+    // Pictionary: your texts are guesses while they're the one drawing.
+    if (g?.kind === 'pictionary' && g.status === 'playing' && g.drawer === 'them' && g.phase === 'guessing' && body && !extra?.doodle) {
+      if (pictionaryMatch(body, g.word)) await pictionaryPoint(convId, 'you')
+      else await setGame(convId, { tries: (g.tries ?? 0) + 1 })
+    }
     if (!conv || conv.characterIds.length !== 1) return
     if (extra?.gift) bumpBond(convId, conv.characterIds[0], { closeness: 3, trust: 1 }, `You gave them ${extra.gift.name.toLowerCase()}`)
   }
@@ -685,6 +692,7 @@ export function useLife(core) {
     ttt: (u) => `You're about to play tic-tac-toe with ${u} (they're X and go first). One short playful text.`,
     chess: (u) => `You're about to play chess with ${u} (they have white, you have black). One short confident text.`,
     quiz: (u, g) => (g.about === 'you' ? `${u} is about to quiz you on how well you know them. One short text: confident or nervous, in character.` : `${u} is about to take a quiz on how well they know you. One short teasing text.`),
+    pictionary: (u) => `You and ${u} just started pictionary: four rounds, taking turns drawing a secret word. ${u} draws first. One short, playful text while they draw (don't guess yet).`,
     never: (u) => `You and ${u} just started never have I ever, five fingers each. Say one short line to kick it off, then your first "Never have I ever…". If you've done it yourself, say so and add [[FINGER]].`,
   }
   async function startChatGame(convId, kind, characterId, opts = {}) {
@@ -700,6 +708,11 @@ export function useLife(core) {
     if (kind === 'never') game = { ...game, fingers: 5, theirs: 5 }
     if (kind === 'truths') game = { ...game, status: 'loading', turn: 'them', round: 1, you: 0, them: 0 }
     if (kind === 'mystery') game = { ...game, status: 'loading', flavor: opts.flavor ?? 'cozy', clues: [], guesses: [] }
+    if (TABLE_IDS.includes(kind)) game = { ...game, ...tableGameStart(kind) }
+    if (kind === 'pictionary') {
+      const word = pickWord()
+      game = { ...game, round: 1, rounds: 4, drawer: 'you', word, used: [word], phase: 'drawing', tries: 0, you: 0, them: 0 }
+    }
     if (kind === 'twenty') {
       game = { ...game, thinker: opts.thinker === 'you' ? 'you' : 'them', asked: 0 }
       if (game.thinker === 'them') {
@@ -721,7 +734,8 @@ export function useLife(core) {
     if (kind === 'quiz') loadQuiz(convId)
     if (kind === 'truths') loadTruths(convId)
     if (kind === 'mystery') loadMystery(convId)
-    const open = kind === 'twenty' ? OPENERS[game.thinker === 'them' ? 'twentyThem' : 'twentyYou'] : OPENERS[kind]
+    if (TABLE_IDS.includes(kind)) table.tableAfterStart(convId, kind)
+    const open = kind === 'twenty' ? OPENERS[game.thinker === 'them' ? 'twentyThem' : 'twentyYou'] : OPENERS[kind] ?? TABLE_OPENERS[kind]
     if (open) gameTalk(convId, characterId, open(user, game))
   }
   async function loadTrivia(convId) {
@@ -1165,12 +1179,15 @@ Return {"verdict":"right"|"close"|"wrong","why":"a few words"}`,
           : `Your game of ${title} with ${user} ended in a draw. One short text.`,
     )
   }
+  const table = useTableGames({ core, s, setGame, gameTalk, finishGame, systemLine, sleep })
   // Quit (counts as a loss in chess) or close a finished game.
   async function endChatGame(convId, { resign = false } = {}) {
     const g = core.findConversation(convId)?.chatGame
     if (!g) return
     if (g.status === 'playing' && resign && (g.kind === 'chess' || g.kind === 'ttt' || g.kind === 'trivia')) return finishGame(convId, 'them', g.kind === 'chess' ? 'you resigned' : 'you quit')
     if (resign && g.status === 'playing' && g.kind === 'mystery') return mysteryGiveUp(convId)
+    if (resign && g.status !== 'over' && TABLE_IDS.includes(g.kind)) return table.tableResign(convId, g)
+    if (resign && g.status === 'playing' && g.kind === 'pictionary') return finishGame(convId, g.you > g.them ? 'you' : g.them > g.you ? 'them' : 'draw', `${g.you ?? 0}–${g.them ?? 0}`)
     if (resign && g.status !== 'over' && g.kind === 'truths' && (g.you || g.them)) return finishGame(convId, g.you > g.them ? 'you' : g.them > g.you ? 'them' : 'draw', `${g.you ?? 0}–${g.them ?? 0}`)
     if (resign && g.status === 'playing' && g.kind === 'never') {
       const d = (g.fingers ?? 5) - (g.theirs ?? 5)
@@ -1185,6 +1202,65 @@ Return {"verdict":"right"|"close"|"wrong","why":"a few words"}`,
   async function twentyGuessed(convId) {
     const g = core.findConversation(convId)?.chatGame
     if (g?.kind === 'twenty') await finishGame(convId, g.thinker === 'you' ? 'them' : 'you', `${g.asked ?? 0} questions`)
+  }
+
+  // ----- pictionary -----
+  // Odd rounds you draw (on the pad in the game panel) and they guess from
+  // the picture; even rounds they doodle a secret word and you guess by text.
+  const DRAW_LINES = ['Guess what this is 🎨', 'ok guess 👀', 'my masterpiece. go on, guess', 'what is it? 😏', 'drew this just for you. guess!']
+  async function pictionaryRound(convId, round) {
+    const g = core.findConversation(convId)?.chatGame
+    if (!g || g.kind !== 'pictionary' || g.status !== 'playing') return
+    if (round > (g.rounds ?? 4)) return finishGame(convId, g.you > g.them ? 'you' : g.them > g.you ? 'them' : 'draw', `${g.you ?? 0}–${g.them ?? 0}`)
+    const drawer = round % 2 === 1 ? 'you' : 'them'
+    const word = pickWord(g.used ?? [])
+    await setGame(convId, { round, drawer, word, used: [...(g.used ?? []), word], phase: drawer === 'you' ? 'drawing' : 'sketching', tries: 0, askedAt: undefined, drawingId: undefined })
+    if (drawer === 'them') await theyDraw(convId)
+  }
+  async function theyDraw(convId) {
+    const g = core.findConversation(convId)?.chatGame
+    if (!g || g.kind !== 'pictionary') return
+    const at = Date.now()
+    const id = makeId('m')
+    await core.putMessage({
+      id,
+      conversationId: convId,
+      sender: 'character',
+      characterId: g.characterId,
+      versions: [{ text: DRAW_LINES[Math.floor(Math.random() * DRAW_LINES.length)], createdAt: at, doodle: { subject: g.word, status: 'drawing', secret: true } }],
+      versionIndex: 0,
+      createdAt: at,
+    })
+    await setGame(convId, { phase: 'guessing', drawingId: id, askedAt: at })
+    await core.drawDoodle?.(id, 0)
+  }
+  // You finished your drawing: it goes into the chat and they guess.
+  async function pictionarySend(convId, url) {
+    const g = core.findConversation(convId)?.chatGame
+    if (!g || g.kind !== 'pictionary' || g.drawer !== 'you' || g.status !== 'playing') return
+    await setGame(convId, { phase: 'guessing', askedAt: Date.now(), tries: 0 })
+    await core.send(convId, '', url, undefined, { doodle: true })
+  }
+  async function pictionaryHeard(convId) {
+    const g = core.findConversation(convId)?.chatGame
+    if (!g || g.phase !== 'guessing') return
+    const said = core
+      .conversationMessages(convId)
+      .filter((m) => m.characterId === g.characterId && m.createdAt >= (g.askedAt ?? 0))
+      .map((m) => messageText(m))
+    if (!said.length) return
+    if (said.some((t) => pictionaryMatch(t, g.word))) return pictionaryPoint(convId, 'them')
+    await setGame(convId, { tries: (g.tries ?? 0) + 1, askedAt: Date.now() })
+  }
+  // by: who guessed it ('you', 'them'), or 'none' when it was given away.
+  async function pictionaryPoint(convId, by) {
+    const g = core.findConversation(convId)?.chatGame
+    if (!g || g.kind !== 'pictionary' || g.status !== 'playing' || g.phase === 'between') return
+    const first = core.findCharacter(g.characterId)?.name.split(' ')[0] ?? 'They'
+    const patch = by === 'you' ? { you: (g.you ?? 0) + 1 } : by === 'them' ? { them: (g.them ?? 0) + 1 } : {}
+    await setGame(convId, { ...patch, phase: 'between', last: { by, word: g.word, at: Date.now() } })
+    await systemLine(convId, by === 'you' ? `🎯 You guessed it: ${g.word}` : by === 'them' ? `🎨 ${first} guessed it: ${g.word}` : `🎨 It was ${g.word}`, { gameLine: true })
+    window.setTimeout(() => pictionaryRound(convId, (g.round ?? 1) + 1), by === 'you' ? 2500 : 1500)
   }
 
   // ----- swipes from the story map -----
@@ -1246,11 +1322,15 @@ Return {"verdict":"right"|"close"|"wrong","why":"a few words"}`,
     mysteryGuess,
     mysteryGiveUp,
     tttPlay,
+    ...table,
     tttNextRound,
     chessPlay,
     finishChatGame: finishGame,
     endChatGame,
     twentyGuessed,
+    pictionarySend,
+    pictionaryPoint,
+    pictionaryRound,
     isReal: isRealPerson,
   }
 }

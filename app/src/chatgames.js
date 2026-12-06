@@ -3,6 +3,8 @@
 // here; life.js keeps the game state on the conversation and has the
 // character talk about it.
 
+import { TABLE_GAMES } from './tablegames.js'
+
 export const CHAT_GAMES = [
   { id: 'truth', icon: '🎭', title: 'Truth or dare', blurb: 'Take turns picking truth or dare.' },
   { id: 'twenty', icon: '❓', title: '20 questions', blurb: 'One of you thinks of something, the other has 20 yes-or-no questions.' },
@@ -13,7 +15,39 @@ export const CHAT_GAMES = [
   { id: 'never', icon: '🙋', title: 'Never have I ever', blurb: 'Five fingers each. Confess, or stay innocent.' },
   { id: 'truths', icon: '🤥', title: 'Two truths and a lie', blurb: 'Spot their lie, then try to fool them with yours.' },
   { id: 'mystery', icon: '🔎', title: 'Mystery', blurb: 'They set you a mystery and drop clues as you talk. Solve it.' },
+  { id: 'pictionary', icon: '🎨', title: 'Pictionary', blurb: 'Take turns drawing a secret word. Four rounds, points for guessing.' },
+  ...TABLE_GAMES,
 ]
+
+// ---------- pictionary ----------
+export const PICTIONARY_WORDS = [
+  'cat', 'dog', 'house', 'tree', 'sun', 'moon', 'star', 'fish', 'boat', 'car', 'bicycle', 'pizza', 'ice cream', 'cake', 'apple', 'banana',
+  'umbrella', 'snowman', 'rainbow', 'flower', 'mountain', 'volcano', 'castle', 'rocket', 'airplane', 'guitar', 'piano', 'clock', 'glasses',
+  'hat', 'shoe', 'key', 'lamp', 'book', 'phone', 'camera', 'balloon', 'kite', 'ghost', 'robot', 'dragon', 'crown', 'sword', 'heart',
+  'butterfly', 'snail', 'spider', 'octopus', 'penguin', 'elephant', 'giraffe', 'snake', 'turtle', 'bee', 'cactus', 'mushroom', 'cloud',
+  'lightning', 'anchor', 'tent', 'campfire', 'candle', 'cupcake', 'donut', 'burger', 'coffee', 'teapot', 'toothbrush', 'scissors',
+  'ladder', 'bridge', 'lighthouse', 'island', 'whale', 'owl', 'frog', 'bear', 'pumpkin', 'carrot', 'sandwich', 'hammer', 'tooth', 'eye',
+]
+export function pickWord(used = []) {
+  const left = PICTIONARY_WORDS.filter((w) => !used.includes(w))
+  const pool = left.length ? left : PICTIONARY_WORDS
+  return pool[Math.floor(Math.random() * pool.length)]
+}
+const norm = (t) =>
+  ` ${String(t ?? '')
+    .toLowerCase()
+    .replace(/\[\[[^\]]*\]\]/g, ' ')
+    .replace(/[^a-z0-9 ]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()} `
+// Did this text name the word? Plurals and run-together spellings count.
+export function pictionaryMatch(text, word) {
+  const t = norm(text)
+  const w = norm(word).trim()
+  if (!w) return false
+  const forms = new Set([w, `${w}s`, `${w}es`, w.replace(/s$/, ''), w.replace(/ /g, ''), w.replace(/y$/, 'ies')])
+  return [...forms].some((f) => f && t.includes(` ${f} `))
+}
 export const gameTitle = (kind) => CHAT_GAMES.find((g) => g.id === kind)?.title ?? 'a game'
 
 // ---------- tic-tac-toe ----------
@@ -247,6 +281,16 @@ export function gamePrompt(game, user, name, platonic = false) {
       return `You're running a mystery for ${user} by text: "${game.title}". The setup you gave: ${game.setup}${game.suspects?.length ? ` Suspects: ${game.suspects.join('; ')}.` : ''}
 The secret answer: ${game.solution}. Never say it or hint at it directly unless ${user} solves it or gives up.
 Answer their questions in character, as the one who knows. When it helps (when they ask for a clue, seem stuck, or every few messages), work the next clue into your text in your own words and add [[CLUE: the clue in a few words]] so it goes on their clue board.${left.length ? ` Clues still to give, in order: ${left.map((c, i) => `${i + 1}) ${c}`).join(' ')}` : ' You have given every planned clue; you may improvise a small, fair one if they are stuck.'}${given.length ? ` Already given: ${given.map((c) => c.text).join('; ')}.` : ''}${lastLine}`
+    }
+    case 'pictionary': {
+      const score = `round ${game.round ?? 1} of ${game.rounds ?? 4}; score: ${user} ${game.you ?? 0}, you ${game.them ?? 0}`
+      const last = game.last && Date.now() - game.last.at < 180000 ? ` Last round: ${game.last.by === 'you' ? `${user} guessed your drawing of "${game.last.word}"` : game.last.by === 'them' ? `you guessed ${user}'s drawing ("${game.last.word}")` : `nobody got "${game.last.word}"`}.` : ''
+      if (game.phase === 'between' || game.phase === 'sketching') return `You and ${user} are playing pictionary by text (${score}).${last} React to that in one short text; the next round starts in a moment.`
+      if (game.drawer === 'you')
+        return game.phase === 'guessing'
+          ? `You and ${user} are playing pictionary by text (${score}).${last} ${user} drew something and sent it as a doodle. Look at their latest drawing and guess what it is: one clear guess per text, naming the thing plainly ("is it a …?"), with a playful comment about their art. If they say no, guess something different.`
+          : `You and ${user} are playing pictionary by text (${score}).${last} It's ${user}'s turn to draw; they're working on it now. Chat or tease while you wait. Don't guess until you see the drawing.`
+      return `You and ${user} are playing pictionary by text (${score}).${last} You drew "${game.word}" (the doodle you sent) and ${user} is guessing. Never say, spell or rhyme the word unless they guess it or give up. React to each guess: warmer, colder, close, way off, and give a small hint if they ask or are stuck.`
     }
     case 'truth':
       return `You and ${user} are playing truth or dare by text, taking turns. When ${user} picks truth, ask one juicy but kind question. When they pick dare, give a fun dare they can do from where they are (send a photo of something, a confession, a voice impression, a song…). On your turn, answer truthfully in character or describe doing the dare, then ask "${user}, truth or dare?". Keep dares safe and never pushy.`

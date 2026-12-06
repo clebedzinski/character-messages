@@ -61,7 +61,7 @@ export function useSocial(core, { saveImage, bumpBond, s, once, json }) {
   // ---------- stories ----------
   async function postStory(c) {
     const sys = 'You write social media stories for characters. Reply with JSON only.'
-    const input = `${brief(c)}\nPersona: ${clip(c.persona ?? '', 800)}${c.growth ? `\nLately: ${c.growth}` : ''}\nIt's ${new Date().toLocaleString([], { weekday: 'long', hour: 'numeric', minute: '2-digit' })}.\n\nWhat would ${c.name} post to their 24-hour story right now, from their day? Return {"photo":"what the photo shows: a place, food, an object, a view, a pet; no people","caption":"short caption in their voice, emoji welcome, under 12 words"}. Keep it friendly and non-explicit.`
+    const input = `${brief(c)}\nPersona: ${clip(c.persona ?? '', 800)}${c.growth ? `\nLately: ${c.growth}` : ''}\nIt's ${new Date().toLocaleString([], { weekday: 'long', hour: 'numeric', minute: '2-digit' })}.\n\nWhat would ${c.name} post to their 24-hour story right now, from their day? Return {"photo":"what the photo shows: a place, food, an object, a view, a pet; no people","caption":"short caption in their voice, emoji welcome, under 12 words"}.`
     const out = await completeOnce(s(), sys, input, 200, { temperature: 0.95, validate: has(['photo', 'caption']), maxAttempts: 3, priority: 'low' })
     const j = json(out)
     const prompt = `${String(j.photo).slice(0, 300)}. ${SNAP_STYLE}`
@@ -122,7 +122,7 @@ export function useSocial(core, { saveImage, bumpBond, s, once, json }) {
         thread ? `Comments so far:\n${thread}` : 'No comments yet.',
         userComment ? `${userName} just commented: "${userComment}". ${author?.name ?? 'The author'} replies to it.` : '',
         `Characters reacting:\n${crowd.map(brief).join('\n')}`,
-        `For each, return whether they like the post and an optional short comment in their own voice (empty if they'd just like it). They can tease each other and reply to other comments: a little friendly group drama is good. Keep it non-explicit. Return {"reactions":[{"name":"exact name","like":true,"comment":"..."}]}`,
+        `For each, return whether they like the post and an optional short comment in their own voice (empty if they'd just like it). They can tease each other and reply to other comments: a little group drama is good. Return {"reactions":[{"name":"exact name","like":true,"comment":"..."}]}`,
       ]
         .filter(Boolean)
         .join('\n\n'),
@@ -151,7 +151,7 @@ export function useSocial(core, { saveImage, bumpBond, s, once, json }) {
   }
   async function characterPost(c) {
     const sys = 'You write social media posts for characters. Reply with JSON only.'
-    const input = `${brief(c)}\nPersona: ${clip(c.persona ?? '', 800)}${c.growth ? `\nLately: ${c.growth}` : ''}\nIt's ${new Date().toLocaleString([], { weekday: 'long', hour: 'numeric' })}.\n\nWrite a post ${c.name} would share on their feed right now: a thought, news, a hot take, something from their day. Return {"text":"the post, 1 to 3 sentences, their voice","photo":"what an attached photo shows (no people), or empty for text only"}. Keep it non-explicit.`
+    const input = `${brief(c)}\nPersona: ${clip(c.persona ?? '', 800)}${c.growth ? `\nLately: ${c.growth}` : ''}\nIt's ${new Date().toLocaleString([], { weekday: 'long', hour: 'numeric' })}.\n\nWrite a post ${c.name} would share on their feed right now: a thought, news, a hot take, something from their day. Return {"text":"the post, 1 to 3 sentences, their voice","photo":"what an attached photo shows (no people), or empty for text only"}.`
     const out = await completeOnce(s(), sys, input, 300, { temperature: 0.95, validate: has(['text']), maxAttempts: 3, priority: 'low' })
     const j = json(out)
     let imageId = null

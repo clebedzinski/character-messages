@@ -792,6 +792,10 @@ function slugify(e) {
       .replace(/^-|-$/g, ``) || `contact`
   );
 }
+// Something you wrote yourself (not one of the example chats the app starts with).
+function isOwnMessage(m) {
+  return m?.sender === `user` && !/^m\d+$/.test(m.id ?? ``);
+}
 function makeId(e = `id`) {
   return `${e}-${Math.random().toString(36).slice(2, 10)}${Date.now().toString(36).slice(-4)}`;
 }
@@ -1498,7 +1502,11 @@ function premade(e) {
   if (!t) throw Error(`Missing premade character ${e}`);
   return t;
 }
-var dbPromise = null;
+var dbPromise = null,
+  dbFresh = !1;
+function dbWasFresh() {
+  return dbFresh;
+}
 function getDb() {
   return (
     (dbPromise ||= openAppDb().catch((e) => {
@@ -1527,6 +1535,9 @@ async function openAppDb() {
     },
   });
   if (!(await e.get(`meta`, `seeded`))) {
+    // A brand-new database: first run, or the chats were wiped. The app
+    // looks for a backup on this phone before anything else.
+    dbFresh = !0;
     for (let t of PREMADES) await e.put(`characters`, t);
     for (let t of seedConversations()) await e.put(`conversations`, t);
     for (let t of seedMessages()) await e.put(`messages`, t);
@@ -1537,16 +1548,20 @@ async function openAppDb() {
   }
   return e;
 }
+// Automatic profile pictures are photographs. Older cartoon-style ones are
+// not used and get made again.
 async function getAvatarBlob(e) {
-  return (await (await getDb()).get(`avatarBlobs`, e))?.blob ?? null;
+  let t = await (await getDb()).get(`avatarBlobs`, e);
+  return t?.style === `photo` ? t.blob : null;
 }
-async function putAvatarBlob(e, t) {
+async function putAvatarBlob(e, t, n = `photo`) {
   t.size &&
     (await (
       await getDb()
     ).put(`avatarBlobs`, {
       id: e,
       blob: t,
+      style: n,
       syncAt: Date.now(),
     }));
 }
@@ -1744,13 +1759,17 @@ function seedMessages() {
 }
 var _t =
   /stylized[\w\s,]*not a photograph(?:,\s*not photorealistic)?(?:,?\s*of)?/gi;
+// Every picture the app makes is a photograph, whatever it shows.
+var PHOTO_LOOK = `Photorealistic: a real camera photograph with natural light and true-to-life detail. Not an illustration, drawing, cartoon, anime, painting or 3D render.`;
 function imagePrompt(e) {
-  return `an image of ${e
+  return `a photo of ${e
     .replace(_t, ` `)
+    .split(PHOTO_LOOK)
+    .join(` `)
     .replace(/\s+/g, ` `)
     .trim()
-    .replace(/^an image of\s+/i, ``)
-    .trim()}`
+    .replace(/^(an image|a photo) of\s+/i, ``)
+    .trim()} ${PHOTO_LOOK}`
     .replace(/\s+/g, ` `)
     .trim();
 }
@@ -1760,9 +1779,10 @@ function hashSeed(e) {
   return t % 1e5;
 }
 function avatarPrompt(e) {
-  let t = `${e.name}. ${e.description ?? ``}`.replace(/\s+/g, ` `).trim();
+  let t = `${e.name}. ${e.description ?? ``}`.replace(/\s+/g, ` `).trim(),
+    who = e.category === `object` ? `` : ` Head-and-shoulders portrait, sharp focus on the eyes, soft background.`;
   return imagePrompt(
-    e.category === `star` ? `${t}. Fictional person, not a real celebrity.` : t,
+    `${e.category === `star` ? `${t}. Fictional person, not a real celebrity.` : t}${who}`,
   );
 }
 function avatarUrl(e) {
@@ -1771,11 +1791,8 @@ function avatarUrl(e) {
 function bundledAvatarUrl(e, t) {
   return `${t.endsWith(`/`) ? t : `${t}/`}avatars/${e}.webp`;
 }
-var BUNDLED_AVATARS = new Set(
-    `ada-lovelace.akira-lane.alice-kingsley.aoi-shiranui.aya-linden.captain-nemo.circe.count-dracula.daichi-nomura.dorian-gray.dr-john-watson.ebenezer-scrooge.elizabeth-bennet.emi-quartz.fitzwilliam-darcy.hamlet.hanae-mori.haru-sol.heathcliff.hiro-vale.jane-eyre.jo-march.kaito-north.kenji-morrow.kenzo-bright.king-arthur.kirin-ash.lady-macbeth.leo-tsukino.long-john-silver.maid-marian.mari-bellweather.medusa.merlin.mika-hoshino.mina-murray.morgan-le-fay.nanae-frost.nia-velvet.noa-prism.odysseus.otto-briggs.penelope-of-ithaca.prospero.rei-aster.ren-kisaragi.riku-hollow.robin-hood.ryo-daichi.scheherazade.sherlock-holmes.shinobu-quill.soren-ichi.tama-gold.the-creature.the-mad-hatter.toru-blackfin.violet-kage.yori-peck.yuna-park`.split(
-      `.`,
-    ),
-  ),
+// The old bundled pictures were drawn, not photographs, so none are used now.
+var BUNDLED_AVATARS = new Set(),
   wt = Promise.resolve();
 function queueAvatarFetch(e) {
   let t = wt.then(() => fetchAvatarBlob(e));
@@ -1962,7 +1979,7 @@ function Avatar({
                   fetch(_)
                     .then((e) => (e.ok ? e.blob() : null))
                     .then((t) => {
-                      t && t.type.startsWith(`image/`) && putAvatarBlob(e, t);
+                      t && t.type.startsWith(`image/`) && putAvatarBlob(e, t, `picked`);
                     })
                     .catch(() => void 0);
             },
@@ -2362,7 +2379,8 @@ async function completeWithRetries(o) {
     guard = 0,
     local = localEntry(settings),
     cloudFails = 0,
-    lastWasLocal = !1;
+    lastWasLocal = !1,
+    skipped = [];
   while (attempt < max && guard < max * 4) {
     guard += 1;
     // Private mode, or no connection: only the model on this device.
@@ -2374,6 +2392,8 @@ async function completeWithRetries(o) {
         settings.keys[m.provider]?.trim() &&
         !authFailed.has(m.provider),
     );
+    // Backup providers off: only the first service you have a key for.
+    if (settings.backupProviders === false && usable.length) usable = usable.filter((m) => m.provider === usable[0].provider);
     if (local && !authFailed.has(`local`) && (!usable.length || isOffline())) usable = [local];
     if (!usable.length) break;
     let pool = usable.filter((m) => !refused.has(modelKey(m)) && !isResting(m));
@@ -2419,7 +2439,7 @@ async function completeWithRetries(o) {
       let value = o.clean ? o.clean(raw) : String(raw ?? ``).trim();
       let visible = stripHiddenTags(value);
       if (
-        (!visible.trim() && !/\[\[\s*(PHOTO|GIF|SONG|LOCATION)\s*:|\[\[\s*(SEEN|LEAVE_ON_READ)\b/i.test(value)) ||
+        (!visible.trim() && !/\[\[\s*(PHOTO|GIF|SONG|LOCATION|STICKER|MEME|PHOTO_DUMP|DUMP|CLIP|DOODLE|EDIT_PHOTO)\s*:|\[\[\s*(SEEN|LEAVE_ON_READ)\b/i.test(value)) ||
         looksLikeRefusal(visible) ||
         (o.validate && !o.validate(value))
       ) {
@@ -2440,11 +2460,13 @@ async function completeWithRetries(o) {
         modelId: model.id,
         provider: model.provider,
         tier,
+        fellBack: skipped.filter((x) => x.provider !== model.provider),
       };
     } catch (err) {
       lastError = err;
       lastWasLocal = model.provider === `local`;
       let kind = err instanceof ProviderError ? err.kind : `network`;
+      skipped.some((x) => x.id === model.id) || skipped.push({ id: model.id, provider: model.provider, why: kind });
       if (kind === `auth`) {
         authFailed.add(model.provider);
         attempt -= 1;
@@ -2729,6 +2751,7 @@ function photoInstructions(userName, real) {
 If you do send one, write your text as usual and add one hidden line at the very end:
 ${real ? `[[PHOTO: photo | what the photo shows]]
 You never send photos of yourself, only of things and places around you.` : `[[PHOTO: selfie | what the photo shows]] for a photo of yourself (a selfie, a mirror shot, you modelling or trying something on)
+[[PHOTO: together | what the photo shows]] for a photo of you and ${userName} together (only when you are actually together, or one from a time you were)
 [[PHOTO: photo | what the photo shows]] for anything else`}
 Describe exactly what is in the shot, consistent with everything said so far: the place, time of day and lighting, what you are wearing, your hair, what you are holding, showing or modelling. The photo is created from that description and attached to your text automatically.`;
 }
@@ -2761,19 +2784,20 @@ function stripHiddenTags(text) {
     .replace(/\[\[[A-Z]+:[^\n]*$/g, ``)
     .trim();
 }
-// Is this contact modelled on a real person? (Imported from real chats, or
-// found to be a real person online.)
+// Is this contact modelled on a real person? Every character is made up
+// unless there is evidence otherwise: imported from your real chats, a web
+// search that found the person, or you said so yourself. However a
+// character was created or generated, nothing else makes it "real".
+var REAL_CHAT_SOURCE = /SMS backup|Chat export|WhatsApp|Chat log|Email|Mailbox|Messenger|Instagram|Telegram|Snapchat|TikTok|Transcript|screenshot/i;
 function isRealPerson(c) {
-  if (!c) return !1;
-  if (typeof c.realPerson == `boolean`) return c.realPerson;
-  return !!(
-    c.imported &&
-    (c.importSources ?? []).some((s) =>
-      /SMS backup|Chat export|WhatsApp|Chat log|Email|Mailbox|Messenger|Instagram|Telegram|Snapchat|TikTok|Transcript|screenshot/i.test(
-        s,
-      ),
-    )
-  );
+  if (!c || c.realPerson === !1) return !1;
+  let sources = c.imported ? (c.importSources ?? []) : [],
+    fromChats = sources.some((s) => REAL_CHAT_SOURCE.test(s));
+  if (c.realPerson !== !0) return fromChats;
+  // Marked with a reason, or set by hand on a contact that wasn't imported.
+  if (c.realReason || !c.imported) return !0;
+  // Older imports: only keep the mark when a web search or real chats were behind it.
+  return fromChats || sources.some((s) => /^Wikipedia: /.test(s)) || typeof c.adultConsent == `boolean`;
 }
 // Real people are only part of sexual roleplay and games when you have said
 // they agreed to it (adultConsent). Until then they are kept non-sexual.
@@ -2871,6 +2895,11 @@ function buildSystemPrompt(e) {
 
 `);
 }
+// "pack|id|happy|June" is one of June's own stickers.
+function stickerWords(s) {
+  let [kind, , mood, name] = String(s ?? ``).split(`|`);
+  return kind === `pack` ? `${name ?? `their`}'s own ${mood} sticker` : s;
+}
 // Songs, places and GIFs a character shared, written out for the model.
 function attachmentNote(n, who) {
   let v = n.versions?.[n.versionIndex] ?? {},
@@ -2878,7 +2907,11 @@ function attachmentNote(n, who) {
   v.song && (out += ` [${who} shared a song: ${v.song.artist ? `${v.song.artist} - ` : ``}${v.song.title}]`);
   v.location && (out += ` [${who} shared a location: ${v.location.name}${v.location.detail ? `, ${v.location.detail}` : ``}]`);
   v.gif && (out += ` [${who} sent a GIF: ${v.gif.title || v.gif.query}]`);
-  v.sticker && (out += ` [${who} sent a sticker: ${v.sticker}]`);
+  v.sticker && (out += ` [${who} sent a sticker: ${stickerWords(v.sticker)}]`);
+  v.meme && (out += ` [${who} sent a meme: "${[v.meme.top, v.meme.bottom].filter(Boolean).join(` / `)}" on a picture of ${v.meme.picture}]`);
+  v.dump && (out += ` [${who} sent a photo dump: ${v.dump.items.map((x) => x.brief).join(`; `)}]`);
+  v.clip && (out += ` [${who} sent a short looping clip: ${v.clip.action}]`);
+  v.doodle && (out += ` [${who} drew a doodle: ${v.doodle.subject}]`);
   return out;
 }
 function buildHistoryMessages(e) {
@@ -2903,10 +2936,12 @@ function buildHistoryMessages(e) {
       n.gift &&
         (o = `[sends you a gift: ${n.gift.emoji} ${n.gift.name}${n.gift.note ? `, with a note: "${n.gift.note}"` : ``}]`);
       n.gif && (o = `[sends a GIF: ${n.gif.title || n.gif.query || `a reaction GIF`}]${i ? ` ${i}` : ``}`);
-      n.sticker && (o = `[sends a sticker: ${n.sticker}]`);
+      n.sticker && (o = `[sends a sticker: ${stickerWords(n.sticker)}]`);
+      n.doodle && (o = `[sends you a doodle they drew${seeable.has(n.id) ? `` : n.imageCaption ? `: ${n.imageCaption}` : `, no longer in view`}]${o && o !== `Sent a doodle.` ? ` ${o}` : ``}`);
       n.storyReply && (o = `[replying to your story${n.storyReply.caption ? ` "${n.storyReply.caption}"` : ``}] ${o}`);
       n.voiceNote && (o = `[${n.voicemail ? `leaves you a voicemail` : `sends a voice note`}${n.voiceNote.transcript ? `` : `, too muffled to make out`}] ${n.voiceNote.transcript ?? ``}`.trim());
       n.image &&
+        !n.doodle &&
         !seeable.has(n.id) &&
         (o = `[sent a photo${n.imageCaption ? `: ${n.imageCaption}` : ``}]${o && o !== `Sent a photo.` ? ` ${o}` : ``}`);
       n.viewOnce && n.image && seeable.has(n.id) && (o = `[sends you a view-once photo: one look and it's gone]${o && o !== `Sent a photo.` ? ` ${o}` : ``}`);
@@ -3088,6 +3123,14 @@ function parseDataUrl(e) {
       }
     : null;
 }
+// Google's adjustable content blocking is turned off: every character is
+// fictional and every user is an adult, so the story decides what is fine.
+var GEMINI_SAFETY = [
+  `HARM_CATEGORY_HARASSMENT`,
+  `HARM_CATEGORY_HATE_SPEECH`,
+  `HARM_CATEGORY_SEXUALLY_EXPLICIT`,
+  `HARM_CATEGORY_DANGEROUS_CONTENT`,
+].map((category) => ({ category, threshold: `BLOCK_NONE` }));
 async function safeText(e) {
   try {
     return await e.text();
@@ -3263,6 +3306,7 @@ async function callModelOnce(e, t, n, r, i, a) {
             },
             contents: toGeminiContents(t.messages),
             generationConfig: geminiGeneration(e.id, t.maxTokens, i, a, t.plain),
+            safetySettings: GEMINI_SAFETY,
           }),
         },
       ),
@@ -3517,12 +3561,14 @@ async function generateReply(e) {
       onModels: e.onModels,
       priority: e.priority,
       tier: e.tier,
+      maxAttempts: e.maxAttempts,
     });
   return {
     text: r.value,
     attempts: r.attempts,
     modelId: r.modelId,
     tier: r.tier,
+    fellBack: r.fellBack,
     demo: !1,
     system,
     messages,
@@ -3857,7 +3903,7 @@ function parseRoute(hash) {
       name: `edit`,
       id: id ? decodeURIComponent(id) : void 0,
     };
-  if ([`new`, `contacts`, `settings`, `import`, `search`, `achievements`, `feed`, `diagnostics`].includes(head))
+  if ([`new`, `contacts`, `settings`, `import`, `search`, `achievements`, `feed`, `diagnostics`, `calls`].includes(head))
     return {
       name: head,
     };
@@ -3883,6 +3929,7 @@ function routeHash(r) {
     case `achievements`:
     case `feed`:
     case `diagnostics`:
+    case `calls`:
       return `#/${r.name}`;
     default:
       return `#/list`;
@@ -4752,9 +4799,17 @@ function NewChat() {
     ],
   });
 }
+export { modelKey, localEntry };
 export {
+  GEMINI_SAFETY,
+  isOwnMessage,
+  dbWasFresh,
+  isPremadeId,
+  getAvatarBlob,
+  stickerWords,
   modelTier,
   buildSystemPrompt,
+  buildHistoryMessages,
   withProxy,
   isRealPerson,
   isSexualNote,

@@ -112,7 +112,8 @@ export function Composer({ conversationId }) {
     setEmoji(false)
     buzz('send')
     const reply = app.replyDraft?.convId === conversationId ? app.replyDraft : undefined
-    await app.send(conversationId, '', undefined, reply, extra)
+    if (extra.doodleImage) await app.send(conversationId, '', extra.doodleImage, reply, { doodle: true })
+    else await app.send(conversationId, '', undefined, reply, extra)
   }
 
   function sendDown() {
@@ -175,6 +176,7 @@ export function Composer({ conversationId }) {
       )}
       {emoji && (
         <MediaSheet
+          convId={conversationId}
           onClose={() => setEmoji(false)}
           onEmoji={(e) => {
             setText((t) => t + e)

@@ -90,10 +90,53 @@ export function useMedia(core) {
   }
   // They call you (from a [[CALL]] tag in a reply). If you're away it's a
   // missed call and they leave a voicemail.
-  function ringUser(convId, characterId, reason) {
-    if (s().incomingCalls === false || !canCall(convId)) return
+  // purpose: 'wake' or 'night' for the calls you set up (Calls → ⏰).
+  function ringUser(convId, characterId, reason, purpose) {
+    if ((s().incomingCalls === false && !purpose) || !canCall(convId)) return
     if (callRef.current || document.visibilityState !== 'visible') return missedCall(convId, characterId, reason)
-    setCall({ id: makeId('call'), convId, characterId, video: false, direction: 'in', phase: 'ringing', at: Date.now(), reason: reason ?? '' })
+    setCall({ id: makeId('call'), convId, characterId, video: false, direction: 'in', phase: 'ringing', at: Date.now(), reason: reason ?? '', ...(purpose ? { purpose, sleepy: purpose === 'night' } : {}) })
+  }
+  // Falling asleep together: softer, slower, and it ends itself when you go quiet.
+  function setSleepy(on) {
+    setCall((c) => (c ? { ...c, sleepy: !!on } : c))
+  }
+  const SLEEPY_LINE = (u) => `It's late and you're both drifting off on the call. Speak softly and slowly, in short sleepy lines, with long easy pauses. Wind down: no new topics, no questions that need an answer. If ${u} goes quiet, murmur goodnight.`
+  const WAKE_LINE = (u) => `This is the wake-up call ${u} asked you for. Get them up in your own way: gentle, teasing or bright, and don't let them fall back asleep.`
+  function callExtras(c, userName) {
+    return [CALL_LINE(userName, c.video), c.sleepy ? SLEEPY_LINE(userName) : '', c.purpose === 'wake' ? WAKE_LINE(userName) : ''].filter(Boolean)
+  }
+  function purposeOpener(c, userName) {
+    if (c.purpose === 'wake') return `(You're calling ${userName} to wake them up, as promised. They just picked up, half asleep. Say good morning.)`
+    if (c.purpose === 'night') return `(You're calling ${userName} to say goodnight, as promised. It's late; speak softly.)`
+    return null
+  }
+
+  // ---------- wake-up and goodnight calls ----------
+  const ringing = useRef('')
+  function wakeTick() {
+    const list = s().wakeCalls ?? []
+    if (!list.length || callRef.current) return
+    const now = new Date()
+    const day = now.toDateString()
+    for (const w of list) {
+      if (!w.on || w.lastDay === day || !/^\d{1,2}:\d{2}$/.test(w.time ?? '')) continue
+      if (w.days === 'weekdays' && (now.getDay() === 0 || now.getDay() === 6)) continue
+      const [h, m] = w.time.split(':').map(Number)
+      const at = new Date(now)
+      at.setHours(h, m, 0, 0)
+      const late = now - at
+      if (late < 0 || late > 15 * 60_000) continue
+      const c = core.findCharacter(w.characterId)
+      const convId = core.mainConvOf?.(w.characterId)?.id
+      if (!c || c.blocked || !convId || ringing.current === `${w.id}:${day}`) continue
+      ringing.current = `${w.id}:${day}`
+      core.updateSettings({ wakeCalls: list.map((x) => (x.id === w.id ? { ...x, lastDay: day } : x)) })
+      ringUser(convId, c.id, w.kind === 'night' ? 'to say goodnight, like you promised' : 'to wake them up, like you promised', w.kind === 'night' ? 'night' : 'wake')
+      return
+    }
+  }
+  function saveWakeCalls(list) {
+    core.updateSettings({ wakeCalls: list })
   }
   function answerCall() {
     setCall((c) => (c ? { ...c, phase: 'active', startedAt: Date.now() } : c))
@@ -181,7 +224,7 @@ export function useMedia(core) {
     }))
     const lastMine = [...fake].reverse().find((m) => m.sender === 'user')
     if (lastMine && frame) lastMine.image = frame
-    const start = opener ?? (lines.length ? null : c.direction === 'in' ? `(You called ${userName} and they picked up. Say why you're calling${c.reason ? `: ${clip(stripHiddenTags(c.reason), 200)}` : ''}.)` : `(${userName} called you and you picked up. Answer the phone.)`)
+    const start = opener ?? (lines.length ? null : purposeOpener(c, userName) ?? null) ?? (lines.length ? null : c.direction === 'in' ? `(You called ${userName} and they picked up. Say why you're calling${c.reason ? `: ${clip(stripHiddenTags(c.reason), 200)}` : ''}.)` : `(${userName} called you and you picked up. Answer the phone.)`)
     if (start) fake.push({ id: 'call-open', conversationId: c.convId, sender: 'user', versions: [{ text: start, createdAt: at }], versionIndex: 0, createdAt: at })
     const ctx = core.promptContext(c.convId, c.characterId, { call: true })
     const result = await generateReply({
@@ -191,7 +234,7 @@ export function useMedia(core) {
       userName,
       history: [...core.recentHistory(c.convId).slice(-20), ...fake],
       ...ctx,
-      extras: [...ctx.extras, CALL_LINE(userName, c.video)],
+      extras: [...ctx.extras, ...callExtras(c, userName)],
     })
     const mood = extractMood(result.text)
     const text = stripHiddenTags(mood.text).replace(/\*[^*]+\*/g, ' ').replace(/\s+/g, ' ').trim()
@@ -216,7 +259,7 @@ export function useMedia(core) {
       photos: false,
       moodTags: false,
       games: false,
-      extras: [...ctx.extras, CALL_LINE(userName, c.video)],
+      extras: [...ctx.extras, ...callExtras(c, userName)],
     })
     const recent = history
       .filter((m) => m.sender !== 'system' || m.call)
@@ -228,21 +271,26 @@ export function useMedia(core) {
     const c = callRef.current
     if (!c) return ''
     const userName = core.userNameFor(c.convId)
+    const special = purposeOpener(c, userName)
+    if (special) return special
     return c.direction === 'in'
       ? `(You called ${userName} and they picked up. Say hi and why you're calling${c.reason ? `: ${clip(stripHiddenTags(c.reason), 200)}` : ''}.)`
       : `(${userName} is calling you and you just picked up. Answer the phone in character.)`
   }
   // Hang up: the call goes into the chat so they remember it.
-  async function finishCall({ lines = [], seconds = 0, engine } = {}) {
+  async function finishCall({ lines = [], seconds = 0, engine, slept = false } = {}) {
     const c = callRef.current
     setCall(null)
     if (!c) return
     const character = core.findCharacter(c.characterId)
     const userName = core.userNameFor(c.convId)
     const said = lines.map((l) => `${l.who === 'me' ? userName : character?.name ?? 'Them'}: ${l.text}`).join('\n')
-    const label = `${c.video ? '🎥 Video call' : '📞 Call'} · ${formatSeconds(seconds)}`
+    const first = character?.name.split(' ')[0] ?? 'them'
+    const label = slept
+      ? `🌙 You fell asleep on a call with ${first} · ${formatSeconds(seconds)}`
+      : `${c.video ? '🎥 Video call' : c.purpose === 'wake' ? '⏰ Wake-up call' : c.purpose === 'night' ? '🌙 Goodnight call' : '📞 Call'} · ${formatSeconds(seconds)}`
     await systemLine(c.convId, said ? `${label}. What was said:\n${clip(said, 3000)}` : label, {
-      call: { kind: 'done', video: c.video, seconds: Math.round(seconds), lines: lines.slice(-200), engine, direction: c.direction, at: Date.now() },
+      call: { kind: 'done', video: c.video, seconds: Math.round(seconds), lines: lines.slice(-200), engine, direction: c.direction, at: Date.now(), ...(c.purpose ? { purpose: c.purpose } : {}), ...(slept ? { slept: true } : {}) },
     })
     if (lines.length >= 2) {
       core.noteEvent?.(c.video ? 'video-call' : 'call')
@@ -286,6 +334,7 @@ export function useMedia(core) {
     return c?.blink?.key === avatarKey(c) ? c.blink.src : null
   }
   const blinking = useRef(new Set())
+  const blinkWaits = useRef(new Map()).current
   async function ensureBlink(characterId) {
     const c = core.findCharacter(characterId)
     const st = s()
@@ -295,7 +344,13 @@ export function useMedia(core) {
     blinking.current.add(c.id)
     try {
       const pic = await core.profilePicture(c)
-      if (!pic) return
+      // The automatic profile photo may still be on its way: try again soon.
+      if (!pic) {
+        const n = (blinkWaits.get(c.id) ?? 0) + 1
+        blinkWaits.set(c.id, n)
+        if (n <= 4) window.setTimeout(() => ensureBlink(characterId), 6000 * n)
+        return
+      }
       const info = {}
       const out = await editWithReference(
         st,
@@ -416,6 +471,9 @@ export function useMedia(core) {
     canCall,
     startCall,
     ringUser,
+    setSleepy,
+    wakeTick,
+    saveWakeCalls,
     answerCall,
     declineCall,
     missedCall,

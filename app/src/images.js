@@ -1,7 +1,7 @@
 // Image generation for the Storybook and "Imagine". Results are turned into
 // Blobs and stored in IndexedDB, so pictures survive closing the app (links
 // from most providers expire within hours).
-import { IMAGE_PROVIDERS, imagePrompt, demoImage, randomSeed, withProxy } from './main.js'
+import { IMAGE_PROVIDERS, imagePrompt, demoImage, randomSeed, withProxy, GEMINI_SAFETY } from './main.js'
 import { noteGen } from './gen.js'
 export { noteGen, genAt } from './gen.js'
 
@@ -238,6 +238,7 @@ async function gemini(prompt, key) {
       body: JSON.stringify({
         contents: [{ parts: [{ text: prompt }] }],
         generationConfig: { responseModalities: ['IMAGE', 'TEXT'], ...(shape.aspect !== '1:1' ? { imageConfig: { aspectRatio: shape.aspect } } : {}) },
+        safetySettings: GEMINI_SAFETY,
       }),
       signal: AbortSignal.timeout(TIMEOUT),
     })
@@ -498,6 +499,7 @@ async function geminiWithReference(prompt, ref, key) {
       body: JSON.stringify({
         contents: [{ parts: [...parts.map((p) => ({ inline_data: { mime_type: p.mime, data: p.data } })), { text: prompt }] }],
         generationConfig: { responseModalities: ['IMAGE', 'TEXT'], ...(withAspect ? { imageConfig: { aspectRatio: shape.aspect } } : {}) },
+        safetySettings: GEMINI_SAFETY,
       }),
       signal: AbortSignal.timeout(TIMEOUT),
     })

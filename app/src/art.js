@@ -7,7 +7,8 @@ import { getDb, makeId, messageText, stripHiddenTags, completeOnce, clip, isReal
 import { makeImage, makePhoto, shrinkImage, imageRecordSrc, genWith } from './images.js'
 
 export const WALLPAPER_DEFAULTS = { blur: 0, dim: 25 }
-const COMIC_STYLE = 'Comic book panel in a clean modern graphic-novel style: bold ink outlines, flat colours, expressive faces, clear staging'
+// Comics are photo comics: each panel is a photorealistic film still.
+const COMIC_STYLE = 'Photo comic panel: a photorealistic film still from a live-action movie, real people and real places, natural cinematic light, expressive faces, clear staging. Not a drawing, illustration, cartoon or render'
 const NO_TEXT = 'No text, no letters, no speech bubbles, no captions anywhere in the picture.'
 
 const json = (out) => JSON.parse(out.slice(out.indexOf('{'), out.lastIndexOf('}') + 1))
@@ -98,7 +99,7 @@ export function useArt(core) {
       }
     }
     if (!place) place = recent ? `the setting of this moment: ${clip(recent.split('\n').slice(-3).join(' '), 300)}` : 'a quiet city at dusk'
-    const prompt = `Phone wallpaper, ${place}. Atmospheric, soft light, gentle depth of field, low contrast so text stays readable, no people, no text.`
+    const prompt = `Phone wallpaper, a photorealistic photograph: ${place}. Real camera photo, atmospheric natural light, gentle depth of field, low contrast so text stays readable, no people, no text. Not an illustration or painting.`
     const r = await makeImage(s(), prompt, 0, { raw: true, shape: 'portrait' })
     if (r.demo) throw new Error(`Couldn't paint a wallpaper. Image services didn't answer. ${(r.errors ?? []).slice(-2).join(' · ')}`.trim())
     const rec = await putImage({
@@ -146,7 +147,7 @@ export function useArt(core) {
     const r = look?.refs?.length
       ? await makePhoto(s(), prompt, {
           reference: look.refs,
-          referencePrompt: `Draw this as a comic book panel with bold ink outlines and flat colours. The people in the reference pictures appear in it: keep their faces, hair and features recognisable (${look.who}). ${panel.scene} ${NO_TEXT}`,
+          referencePrompt: `Make this a photorealistic film still for a photo comic, like a frame from a live-action movie. The people in the reference pictures appear in it: keep their faces, hair and features recognisable (${look.who}). ${panel.scene} ${NO_TEXT}`,
           shape: 'square',
           raw: true,
         })

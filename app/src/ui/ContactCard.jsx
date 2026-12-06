@@ -1,7 +1,9 @@
-// A character's contact card: cover, photo with the relationship ring, phone
-// number, birthday, socials, the relationship meter and label, how they have
-// changed (with roll back), and everything they've shared with you.
-import { useEffect, useMemo, useState } from 'react'
+// A character's profile: who they are and everything about them, editable in
+// place. Cover, photo with the relationship ring, phone number, birthday,
+// where they live, their persona and voice, routine, the relationship meter
+// and label, how they have changed (with roll back), and everything they've
+// shared with you. There is no separate edit page: changes save on their own.
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useApp } from '../store.js'
 import { Avatar, IconBack, ViewableImage, isRealPerson } from '../main.js'
 import { LABELS, bondLevel, bondUnlocks, DEFAULT_BOND } from '../life.js'
@@ -12,6 +14,12 @@ import { cachedWeather, usesFahrenheit, weatherAt } from '../weather.js'
 import { WrappedWindow } from './Wrapped.jsx'
 import { DiaryWindow, MoodWindow, NotesWindow, LivesButtons, TodaySection, SecretsSection, LifeSection } from './Lives.jsx'
 import { CastSection, LinksSection } from './Cast.jsx'
+import { StickerSection } from './Studio.jsx'
+import { PhotoPicker } from './PhotoPicker.jsx'
+import { PlacePicker } from './WorldWindows.jsx'
+import { ConsentChoice } from './ConsentChoice.jsx'
+import { ShareCardWindow } from './ShareCard.jsx'
+import { useLiveDraft, PersonaFields, RepliesFields, VoiceFields, ScheduleEditor, TextingFields, ZoneField, ImportedFrom } from './ProfileFields.jsx'
 
 // Three thin arcs around a photo: closeness, trust and tension.
 export function BondRing({ bond, size = 48, children, onClick, testId, hidden }) {
@@ -64,16 +72,23 @@ function birthdayLine(iso) {
   return `${label} · ${days === 0 ? 'today 🎂' : days === 1 ? 'tomorrow' : `in ${days} days`}`
 }
 
-export function ContactCard({ id }) {
+export function ContactCard({ id, editing = false }) {
   const app = useApp()
-  const c = app.characters.find((x) => x.id === id)
-  const conv = c ? app.mainConvOf(c.id) : null
-  const bond = conv ? app.bondOf(conv.id, c.id) : DEFAULT_BOND
+  const stored = app.characters.find((x) => x.id === id)
+  // One page for seeing and changing someone: every field is live and saves itself.
+  const [c, patch, savedAt] = useLiveDraft(stored ?? null, (p) => app.patchCharacter(id, p))
+  const conv = stored ? app.mainConvOf(stored.id) : null
+  const bond = conv ? app.bondOf(conv.id, stored.id) : DEFAULT_BOND
   const [confirm, setConfirm] = useState(null)
   const [growing, setGrowing] = useState(false)
   const [wrapped, setWrapped] = useState(false)
   const [lifeWin, setLifeWin] = useState(null)
+  const [picker, setPicker] = useState(false)
+  const [confirmDelete, setConfirmDelete] = useState(false)
+  const [sharing, setSharing] = useState(false)
   const [, setWeatherIn] = useState(0)
+  const [showSaved, setShowSaved] = useState(false)
+  const whoRef = useRef(null)
   useEffect(() => {
     if (!app.settings.weather || c?.place?.lat == null) return
     let alive = true
@@ -84,17 +99,27 @@ export function ContactCard({ id }) {
       alive = false
     }
   }, [c?.place?.lat, c?.place?.lon, app.settings.weather, app.settings.tempUnit])
+  useEffect(() => {
+    if (!savedAt) return
+    setShowSaved(true)
+    const t = window.setTimeout(() => setShowSaved(false), 1600)
+    return () => window.clearTimeout(t)
+  }, [savedAt])
+  // Coming from an "Edit" button: start at the part you change.
+  useEffect(() => {
+    if (editing) window.setTimeout(() => whoRef.current?.scrollIntoView({ block: 'start' }), 60)
+  }, [])
   const shared = useMemo(() => {
-    if (!c) return { photos: [], songs: [], places: [] }
-    const mine = app.messages.filter((m) => m.characterId === c.id)
+    if (!stored) return { photos: [], songs: [], places: [] }
+    const mine = app.messages.filter((m) => m.characterId === stored.id)
     const v = (m) => m.versions?.[m.versionIndex ?? 0] ?? {}
     return {
-      photos: app.images.filter((i) => i.from === c.id && i.src).sort((a, b) => b.createdAt - a.createdAt),
+      photos: app.images.filter((i) => i.from === stored.id && i.src).sort((a, b) => b.createdAt - a.createdAt),
       songs: [...new Map(mine.filter((m) => v(m).song).map((m) => [`${v(m).song.artist}|${v(m).song.title}`, v(m).song])).values()].reverse(),
       places: [...new Map(mine.filter((m) => v(m).location).map((m) => [v(m).location.name, v(m).location])).values()].reverse(),
     }
-  }, [c, app.messages, app.images])
-  if (!c)
+  }, [stored, app.messages, app.images])
+  if (!stored || !c)
     return (
       <div className="screen">
         <header className="topbar">
@@ -106,27 +131,38 @@ export function ContactCard({ id }) {
       </div>
     )
   const real = isRealPerson(c)
-  const first = c.name.split(' ')[0]
-  const av = (size, press) => <Avatar id={c.id} name={c.name} description={c.description} category={c.category} gender={c.gender} override={c.avatarOverride} size={size} press={press} />
+  const first = (c.name.trim() || stored.name).split(' ')[0]
   const unlocks = bondUnlocks(bond)
   const log = [...(bond.log ?? [])].reverse().slice(0, 6)
   const history = [...(c.growthHistory ?? [])].reverse()
+  const grow = (e) => {
+    e.target.style.height = 'auto'
+    e.target.style.height = `${e.target.scrollHeight}px`
+  }
   return (
     <div className="screen contact-screen" data-testid="contact-card">
-      <div className="cc-cover" style={{ '--cc-h': hash(c.name) % 360 }}>
+      <div className="cc-cover" style={{ '--cc-h': hash(stored.name) % 360 }}>
         <button className="icon-btn cc-back" aria-label="Back" onClick={app.back}>
           <IconBack />
         </button>
-        <button type="button" className="cc-edit" onClick={() => app.go({ name: 'edit', id: c.id })} data-testid="cc-edit">
-          Edit
+        <span className={`cc-saved ${showSaved ? 'on' : ''}`} data-testid="cc-saved" aria-live="polite">
+          ✓ Saved
+        </span>
+        <button type="button" className={`cc-fav ${c.favorite ? 'on' : ''}`} aria-label={c.favorite ? 'Remove from favorites' : 'Add to favorites'} onClick={() => patch({ favorite: !c.favorite })} data-testid="cc-fav">
+          {c.favorite ? '★' : '☆'}
         </button>
       </div>
       <div className="cc-body">
         <div className="cc-head">
-          <BondRing bond={bond} size={112} testId="cc-ring">
-            {av(96, 'view')}
-          </BondRing>
-          <h1>{c.name}</h1>
+          <span className="cc-photo-wrap">
+            <BondRing bond={bond} size={112} testId="cc-ring">
+              <Avatar id={c.id} name={c.name || stored.name} description={c.description} category={c.category} gender={c.gender} override={c.avatarOverride} size={96} press="view" testId="profile-photo" />
+            </BondRing>
+            <button type="button" className="cc-photo-btn" aria-label="Change photo" onClick={() => setPicker(true)} data-testid="change-photo">
+              📷
+            </button>
+          </span>
+          <input className="cc-name" value={c.name} onChange={(e) => patch({ name: e.target.value })} aria-label="Name" spellCheck={false} data-testid="cc-name" />
           <p className="cc-sub">
             {c.label && <span className="cc-label">{LABELS.find(([k]) => k === c.label)?.[1]}</span>}
             <span>{bondLevel(bond)}</span>
@@ -136,7 +172,17 @@ export function ContactCard({ id }) {
               💭 {c.status.text}
             </p>
           )}
-          {c.description && <p className="cc-desc">{c.description}</p>}
+          <textarea
+            className="cc-desc"
+            rows={2}
+            value={c.description ?? ''}
+            placeholder={`Who ${first} is, in a line`}
+            onChange={(e) => (patch({ description: e.target.value }), grow(e))}
+            onFocus={grow}
+            aria-label="Description"
+            data-testid="cc-desc"
+          />
+          <small className="cc-tip">Tap anything to change it. It saves on its own.</small>
         </div>
         <div className="cc-actions">
           <button type="button" onClick={() => app.startChat([c.id])} data-testid="cc-message">
@@ -185,21 +231,32 @@ export function ContactCard({ id }) {
               </b>
             </div>
           )}
-          {c.birthday && (
-            <div>
-              <small>Birthday</small>
-              <b>{birthdayLine(c.birthday)}</b>
-            </div>
-          )}
+          <label className="cc-inline">
+            <small>Birthday</small>
+            <input type="date" value={c.birthday ?? ''} onChange={(e) => patch({ birthday: e.target.value })} data-testid="char-birthday" />
+            {c.birthday && <span className="cc-inline-note">{birthdayLine(c.birthday)}</span>}
+          </label>
           {!real && (
             <div>
               <small>Socials</small>
               <b className="cc-handles">
-                <span>📸 {handle(c.name)}</span>
+                <span>📸 {handle(c.name || stored.name)}</span>
                 <span>𝕏 {handle(first)}</span>
               </b>
             </div>
           )}
+          <details className="fold cc-where">
+            <summary>{c.place?.label ? 'Change where they live' : 'Where they live and their time zone'}</summary>
+            <PlacePicker label="Where they live" value={c.place} onChange={(pl) => patch({ place: pl ?? undefined })} testId="char-place" placeholder="A city, for their weather and time zone" />
+            <ZoneField c={c} patch={patch} />
+          </details>
+        </section>
+
+        <section className="cc-section cc-who" ref={whoRef} data-testid="cc-who">
+          <h2>Who {first} is</h2>
+          <PersonaFields c={c} patch={patch} />
+          <h3>Replies</h3>
+          <RepliesFields c={c} patch={patch} />
         </section>
 
         <section className="cc-section" data-testid="cc-relationship">
@@ -310,6 +367,22 @@ export function ContactCard({ id }) {
         <CastSection c={c} first={first} />
         <LinksSection c={c} first={first} />
         <StyleSection c={c} first={first} />
+        <StickerSection c={c} first={first} />
+
+        <section className="cc-section" data-testid="cc-voice">
+          <h2>{first}&apos;s voice</h2>
+          <VoiceFields c={c} patch={patch} />
+        </section>
+
+        <section className="cc-section" data-testid="cc-routine">
+          <h2>{first}&apos;s day</h2>
+          <ScheduleEditor c={c} patch={patch} heading={false} />
+        </section>
+
+        <section className="cc-section" data-testid="cc-texting">
+          <h2>Texting you</h2>
+          <TextingFields c={c} patch={patch} />
+        </section>
 
         <LookSection c={c} first={first} sharedPhotos={shared.photos} />
 
@@ -323,8 +396,8 @@ export function ContactCard({ id }) {
             )}
             {shared.photos.length > 0 && (
               <div className="cc-photos">
-                {shared.photos.slice(0, 9).map((p) => (
-                  <ViewableImage key={p.id} src={p.src} name={`${first}-photo`} alt={p.prompt ?? ''} className="cc-photo" />
+                {shared.photos.slice(0, 9).map((ph) => (
+                  <ViewableImage key={ph.id} src={ph.src} name={`${first}-photo`} alt={ph.prompt ?? ''} className="cc-photo" />
                 ))}
               </div>
             )}
@@ -334,14 +407,56 @@ export function ContactCard({ id }) {
                 {s.artist ? ` · ${s.artist}` : ''}
               </a>
             ))}
-            {shared.places.slice(0, 5).map((p) => (
-              <a key={p.name} className="cc-link" href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.name)}`} target="_blank" rel="noreferrer">
-                📍 {p.name}
+            {shared.places.slice(0, 5).map((pl) => (
+              <a key={pl.name} className="cc-link" href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(pl.name)}`} target="_blank" rel="noreferrer">
+                📍 {pl.name}
               </a>
             ))}
           </section>
         )}
+
+        {(real || c.realPerson === false || c.imported) && (
+          <section className="cc-section">
+            {(real || c.realPerson === false) && <ConsentChoice character={c} onChange={patch} />}
+            <ImportedFrom c={c} />
+          </section>
+        )}
+
+        <button type="button" className="cc-share-card" onClick={() => setSharing(true)} data-testid="cc-share-card">
+          <span aria-hidden="true">🎴</span>
+          <span>
+            <b>Share {first} as a card</b>
+            <small>A picture with them inside, for another phone or a roleplay app</small>
+          </span>
+        </button>
+
+        <div className="cc-danger">
+          {stored.premade ? (
+            <button type="button" className="text-action" onClick={() => app.resetCharacter(stored.id)} data-testid="cc-reset">
+              ↺ Reset {first} to how they started
+            </button>
+          ) : (
+            <button type="button" className="text-action danger-text" onClick={() => setConfirmDelete(true)} data-testid="cc-delete">
+              Delete contact
+            </button>
+          )}
+        </div>
       </div>
+      {picker && <PhotoPicker character={c} onPick={patch} onClose={() => setPicker(false)} />}
+      {sharing && <ShareCardWindow c={stored} onClose={() => setSharing(false)} />}
+      {confirmDelete && (
+        <Confirm
+          title={`Delete ${stored.name}?`}
+          text="Their chats stay, but the contact is gone."
+          confirmLabel="Delete"
+          danger
+          onCancel={() => setConfirmDelete(false)}
+          onConfirm={() => {
+            app.deleteCharacter(stored.id)
+            app.back()
+          }}
+        />
+      )}
       {confirm && (
         <Confirm
           title={confirm.id ? 'Roll back?' : 'Reset to original?'}

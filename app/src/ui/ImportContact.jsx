@@ -5,6 +5,8 @@ import { useApp } from '../store.js'
 import { IconBack, completeOnce, draftFromText, hasUsableModel, attemptLabel, Avatar, fileToDataUrl, getDb, makeId, isSexualNote } from '../main.js'
 import { NoteList } from './Memory.jsx'
 import { readSources, PLATFORMS, CHAT_GUIDES, linkDetails, autoRoles, threadsWith, buildCorpus, readScreenshots } from '../importers.js'
+import { lorebookEntries } from '../cards.js'
+import { takeIncomingCard, readCardLink } from '../sharelink.js'
 import { transcribeLink, transcribeFile, canTranscribe, isYouTube } from '../transcribe.js'
 import { autoResearch, photoToDataUrl } from '../research.js'
 import { Floating } from './Floating.jsx'
@@ -59,7 +61,20 @@ function importNotes(list) {
 
 function cardToDraft(card) {
   const base = draftFromText(card.name)
+  // A card made in this app brings the whole character back.
+  const x = card.extra
+  const lore = card.book ? lorebookEntries(card.book, card.name) : []
+  if (x)
+    return {
+      ...base,
+      ...Object.fromEntries(Object.entries(x).filter(([k]) => !['v', 'realPerson'].includes(k))),
+      name: card.name,
+      persona: x.persona || base.persona,
+      ...(lore.length ? { _lore: lore } : {}),
+      ...(x.realPerson ? { _real: true } : {}),
+    }
   return {
+    ...(lore.length ? { _lore: lore } : {}),
     ...base,
     name: card.name,
     description: (card.description || card.personality || '').slice(0, 300),
@@ -183,6 +198,21 @@ export function ImportContact() {
       live = false
     }
   }, [])
+  // A character shared as a link or QR code: straight to the review step.
+  useEffect(() => {
+    if (!restored) return
+    const packed = takeIncomingCard()
+    if (!packed) return
+    try {
+      const card = readCardLink(packed)
+      const d = cardToDraft(card)
+      setName(card.name)
+      finish(d, { real: !!d._real, reason: 'card' })
+      app.showToast(`🎴 ${card.name} was shared with you. Check them over, then save.`, 4000)
+    } catch {
+      app.setNotice("That character link couldn't be read. Ask for the card file instead.")
+    }
+  }, [restored])
   const heavy = { sources, roles, rolesTouched, draft, research, photoChoices }
   const heavyRef = useRef(heavy)
   heavyRef.current = heavy
@@ -361,7 +391,8 @@ export function ImportContact() {
     const onlyCard = card && !researchResult && sources.every((s) => s.kind === 'card' || s.kind === 'photo') && !pasted.trim()
     if (onlyCard || (!hasUsableModel(app.settings) && card)) {
       setRunning('')
-      return finish(cardToDraft(card), { real: false })
+      const d = cardToDraft(card)
+      return finish(d, { real: !!d._real, reason: 'card' })
     }
     if (!hasUsableModel(app.settings)) {
       setRunning('')
@@ -419,7 +450,9 @@ export function ImportContact() {
         .join('\n\n')
       const length = ['short', 'medium', 'long'].includes(json.length) ? json.length : 'medium'
       const fromRealChats = sources.some((s) => s.kind === 'chat' && s.selected && REAL_PLATFORMS.has(s.platform)) || sources.some((s) => s.kind === 'email')
-      const real = researchResult?.real === true || fromRealChats || (researchResult?.real !== false && json.kind === 'real_person')
+      // Made up unless there is evidence: their real chats, or a web search that found the person.
+      // The AI's own guess from the material never counts.
+      const real = researchResult?.real === true || fromRealChats
       // What they know: saved as their memory for every chat, so it can be edited later in Memory.
       // Real people get nothing sexual (orientation stays if they said it).
       const memory = {
@@ -439,6 +472,7 @@ export function ImportContact() {
           memory,
           length,
           maxTokens: length === 'short' ? 90 : length === 'long' ? 500 : 220,
+          ...(card?.book ? { _lore: lorebookEntries(card.book, card.name) } : {}),
         },
         { links: withDetails, real, research: researchResult },
       )
@@ -476,7 +510,7 @@ export function ImportContact() {
     }
   }
 
-  async function finish(base, { links: usedLinks = [], real = false, research: r = research } = {}) {
+  async function finish({ _real, ...base }, { links: usedLinks = [], real = false, reason, research: r = research } = {}) {
     const uploaded = photos.map((p) => ({ url: p.photo, label: 'Your photo', verified: true }))
     const found = r?.photos ?? photoChoices
     const choices = [...uploaded, ...found.filter((c) => !uploaded.some((u) => u.url === c.url))]
@@ -487,6 +521,7 @@ export function ImportContact() {
       ...base,
       imported: true,
       realPerson: !!real,
+      realReason: real ? reason ?? (r?.real === true ? 'research' : 'chats') : undefined,
       importedAt: Date.now(),
       importSources: [
         ...(r?.sources ?? []),
@@ -495,7 +530,7 @@ export function ImportContact() {
         ...(pasted.trim() ? ['Pasted text'] : []),
       ],
       avatarOverride: avatar,
-      avatarSource: pick ? (pick.label === 'Your photo' ? 'upload' : 'web') : undefined,
+      avatarSource: pick ? (pick.label === 'Your photo' ? 'upload' : 'web') : base.avatarSource,
       photoFrom: pick?.url,
     })
     window.setTimeout(() => document.querySelector('[data-testid=import-result]')?.scrollIntoView({ behavior: 'smooth' }), 60)
@@ -507,7 +542,17 @@ export function ImportContact() {
   }
 
   async function save(chat) {
-    const id = await app.saveCharacter(draft, true, { stay: true })
+    const { _lore: lore, ...character } = draft
+    const id = await app.saveCharacter(character, true, { stay: true })
+    // A card's lorebook joins the world book (without doubling up).
+    if (lore?.length) {
+      const have = app.settings.worldBook ?? []
+      const fresh = lore.filter((e) => !have.some((h) => h.text === e.text))
+      if (fresh.length) {
+        await app.saveWorldBook([...have, ...fresh])
+        app.showToast(`${fresh.length} world book ${fresh.length === 1 ? 'entry' : 'entries'} added from the card`)
+      }
+    }
     await clearImportDraft()
     try {
       sessionStorage.removeItem('import-step')

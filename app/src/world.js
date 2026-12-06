@@ -5,6 +5,8 @@ import { completeOnce, stripHiddenTags, makeId, hasUsableModel, clip, messageTex
 import { holidayPrompt, regionOf, seasonLine } from './seasons.js'
 import { cachedWeather, weatherAt, weatherLine, usesFahrenheit } from './weather.js'
 import { zoneOf, zoneOffset, timeIn } from './schedule.js'
+import { warmNews, newsExtra, freshNews, markNewsUsed, newsFor } from './news.js'
+import { canSearchWeb } from './research.js'
 
 export const SKIPS = [
   { id: 'later', icon: '🕐', label: 'Later that day', phrase: 'a few hours later, the same day' },
@@ -144,6 +146,11 @@ export function useWorld(core) {
       else if (d > 0) out.push(`Coming up for you and ${user}: ${cd.title} on ${fmtDay(cd.at)} (${countdownLabel(cd)}). Bring it up now and then, more often and more excitedly as it gets close.`)
       else out.push(`${cd.title} was ${countdownLabel(cd)}. You can talk about how it went.`)
     }
+    // What's happening: real news they'd care about, found once a day.
+    if (c && st.news !== false) {
+      const line = newsExtra(c.id, user)
+      if (line) out.push(line)
+    }
     if (c?.status?.text && Date.now() - (c.status.at ?? 0) < 8 * 3600_000) out.push(`The status under your name says "${c.status.text}". Change it with [[STATUS: …]] when that stops being true.`)
     return out
   }
@@ -212,13 +219,58 @@ export function useWorld(core) {
     })
   }
 
+  // ----- what's happening -----
+  // They text you about something real that happened today.
+  async function bringUpNews(convId, characterId) {
+    const c = core.findCharacter(characterId ?? members(convId)[0]?.id)
+    if (!c) return
+    const first = c.name.split(' ')[0]
+    let items = freshNews(c.id)
+    if (!items.length) {
+      core.showToast(`Looking up what ${first} would care about…`)
+      await warmNews(s(), c, { force: true })
+      items = freshNews(c.id)
+    }
+    if (!items.length) return core.showToast(`Couldn't look up the news. It needs a Gemini, OpenAI or Anthropic key.`)
+    const pick = items[Math.floor(Math.random() * Math.min(items.length, 3))]
+    markNewsUsed(c.id, pick.headline)
+    core.noteEvent?.('news')
+    await core.generateFor(convId, c.id, {
+      mode: 'spontaneous',
+      direction: `Text ${core.userNameFor(convId)} about something real you just saw: ${pick.headline}${pick.when ? ` (${pick.when})` : ''}. React the way you would (excited, annoyed, amused, gossipy), with your own opinion, in your own words. Not a news report.`,
+      keep: true,
+    })
+  }
+
+  // Today's news is looked up in a quiet moment (the app open a while, no
+  // texts for a minute), one character at a time, never while a reply is
+  // being written.
+  const news = { openedAt: Date.now(), lastTry: 0 }
+  function newsTick() {
+    const st = s()
+    const now = Date.now()
+    if (st.news === false || !canSearchWeb(st) || document.visibilityState !== 'visible') return
+    if (now - news.openedAt < 120e3 || now - news.lastTry < 60e3) return
+    const convs = core.conversationsRef.current.filter((cv) => !cv.archived && cv.characterIds.length === 1)
+    if (convs.some((cv) => now - (cv.updatedAt ?? 0) < 60e3)) return
+    const next = convs
+      .filter((cv) => now - (cv.updatedAt ?? 0) < 3 * DAY)
+      .sort((a, b) => b.updatedAt - a.updatedAt)
+      .map((cv) => core.findCharacter(cv.characterIds[0]))
+      .find((c) => c && !c.blocked && !newsFor(c.id))
+    if (!next) return
+    news.lastTry = now
+    warmNews(st, next)
+  }
+
   // Old countdowns tidy themselves away; called from the store's clock.
   async function tick() {
+    newsTick()
     for (const conv of [...core.conversationsRef.current]) {
       const old = (conv.countdowns ?? []).filter((cd) => daysUntil(cd.at) < -3)
       if (old.length) await core.patchConversation(conv.id, { countdowns: conv.countdowns.filter((cd) => !old.includes(cd)) })
     }
   }
 
-  return { countdownsOf, addCountdown, removeCountdown, warmWeather, promptExtras, timeSkip, plotTwist, worldTick: tick }
+  return { countdownsOf, addCountdown, removeCountdown, warmWeather, promptExtras, timeSkip, plotTwist, bringUpNews, worldTick: tick }
 }

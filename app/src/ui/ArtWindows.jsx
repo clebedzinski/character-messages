@@ -52,7 +52,7 @@ export function WallpaperWindow({ conversation, onClose }) {
   )
   return (
     <Floating title="Wallpaper" onClose={onClose} testId="wallpaper-window">
-      <p className="float-text">Just for this chat. Pick a picture, blur a photo from the chat, or let the AI paint where the story is right now.</p>
+      <p className="float-text">Just for this chat. Pick a picture, blur a photo from the chat, or let the AI shoot a photo of where the story is right now.</p>
       <div className="wp-actions">
         <button type="button" className={`wp-tile wp-none ${!wp?.imageId ? 'on' : ''}`} onClick={() => app.setWallpaper(conv.id, null)} data-testid="wp-none">
           None
@@ -73,7 +73,7 @@ export function WallpaperWindow({ conversation, onClose }) {
           />
         </label>
         <button type="button" className="wp-tile wp-paint" disabled={!!busy} onClick={() => run('paint', () => app.paintWallpaper(conv.id))} data-testid="wp-paint">
-          {busy === 'paint' ? 'Painting…' : '🎨 Paint the scene'}
+          {busy === 'paint' ? 'Shooting…' : '📷 Photo of the scene'}
         </button>
       </div>
       {error && <p className="hint danger-text">{error}</p>}
@@ -133,7 +133,7 @@ export function ComicMaker({ convId, fromId, onClose }) {
   }
   return (
     <Floating title="Make a comic" onClose={onClose} testId="comic-maker">
-      <p className="float-text">Turns {fromId ? 'the messages from here on' : 'the latest messages'} into a comic strip with speech bubbles. It shows up in the Storybook.</p>
+      <p className="float-text">Turns {fromId ? 'the messages from here on' : 'the latest messages'} into a photo comic: real-looking film stills with speech bubbles. It shows up in the Storybook.</p>
       <div className="chip-wrap">
         {SIZES.map((n) => (
           <button key={n} type="button" className={`chip ${size === n ? 'on' : ''}`} onClick={() => setSize(n)} disabled={!!job} data-testid={`comic-size-${n}`}>
@@ -159,7 +159,7 @@ export function ComicMaker({ convId, fromId, onClose }) {
           </>
         ) : (
           <button type="button" className="primary" disabled={slice.length < 2} onClick={draw} data-testid="comic-draw">
-            💬 Draw comic
+            💬 Make photo comic
           </button>
         )}
       </div>
@@ -271,8 +271,9 @@ export function ComicShelf({ convId }) {
 const cleanPrompt = (p = '') =>
   clip(
     p
-      .replace(/^an image of\s+/i, '')
-      .replace(/^(Photorealistic smartphone photo( of)?|Phone wallpaper,|Comic book panel[^.]*\.|Book chapter illustration:)\s*/i, '')
+      .replace(/^(an image|a photo) of\s+/i, '')
+      .replace(/\s*Photorealistic: a real camera photograph[^]*$/i, '')
+      .replace(/^(Photorealistic smartphone photo( of)?|Phone wallpaper(, a photorealistic photograph:|,)|Photo comic panel[^.]*\.|Comic book panel[^.]*\.|Book chapter (cover photo|illustration):)\s*/i, '')
       .replace(/\s+/g, ' ')
       .trim(),
     160,

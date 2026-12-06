@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { useApp } from '../store.js'
 import { restoreFromDrive } from '../sync.js'
 import { describeCounts } from '../backup.js'
+import { PasswordWindow } from './Backup.jsx'
 
 function when(t) {
   if (!t) return 'never'
@@ -21,21 +22,32 @@ export function DriveSync({ Toggle }) {
   const [clientId, setClientId] = useState(d.clientId ?? '')
   const [restoring, setRestoring] = useState('')
   const [error, setError] = useState('')
+  const [asking, setAsking] = useState(null)
   const set = (p) => app.updateSettings({ drive: { ...(app.settings.drive ?? {}), ...p } })
   const busy = sync.busy || !!restoring
 
-  async function restore() {
-    if (!window.confirm('Replace everything on this device with the copy in Google Drive? Chats that are only on this device will be lost.')) return
+  async function restore(password) {
+    if (!password && !window.confirm('Replace everything on this device with the copy in Google Drive? Chats that are only on this device will be lost.')) return
     setError('')
     try {
       if (!sync.signedIn && !(await app.syncConnect())) return
-      const counts = await restoreFromDrive(setRestoring)
+      const counts = await restoreFromDrive(setRestoring, password)
+      setAsking(null)
       setRestoring(`Restored ${describeCounts(counts)}. Reloading…`)
       window.setTimeout(() => location.reload(), 400)
     } catch (err) {
       setRestoring('')
+      if (err?.kind === 'locked') return setAsking({ kind: 'restore', error: password ? err.message : '' })
       setError(err instanceof Error ? err.message : String(err))
     }
+  }
+  async function unlock(pw) {
+    if (asking?.kind === 'restore') return restore(pw)
+    const r = await app.syncUnlock(pw)
+    if (r) {
+      setAsking(null)
+      app.refreshBackupLock?.()
+    } else setAsking({ kind: 'sync', error: "That password doesn't open the copy in Google Drive." })
   }
 
   if (!d.enabled)
@@ -88,6 +100,21 @@ export function DriveSync({ Toggle }) {
               : `✓ Synced ${when(d.lastSyncAt)}${d.lastFrom ? ` · last changes from ${d.lastFrom}` : ''}`)}
       </p>
       {!sync.busy && !restoring && remote && describeCounts(remote) && <p className="hint">In Drive: {describeCounts(remote)}</p>}
+      {sync.errorKind === 'locked' && !sync.busy && (
+        <button type="button" className="chip" onClick={() => setAsking({ kind: 'sync', error: '' })} data-testid="drive-unlock">
+          🔒 Type the backup password
+        </button>
+      )}
+      {asking && (
+        <PasswordWindow
+          title="The copy in Drive is locked"
+          text="It was locked with a backup password on another device. Type it once and this device uses it too."
+          error={asking.error}
+          busy={sync.busy || !!restoring}
+          onClose={() => setAsking(null)}
+          onSubmit={unlock}
+        />
+      )}
       {!sync.signedIn && !sync.busy && <p className="hint">Google sign-ins last an hour. Sync now signs you in again.</p>}
       <div className="model-tools">
         <button type="button" className="primary" disabled={busy} onClick={() => (sync.signedIn ? app.syncNow() : app.syncConnect())} data-testid="drive-sync-now">

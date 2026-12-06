@@ -12,6 +12,7 @@ import { inQuietHours } from '../notify.js'
 import { HAPTIC_LEVELS, buzz } from '../haptics.js'
 import { PersonaManager } from './Personas.jsx'
 import { PrivateMode } from './PrivateMode.jsx'
+import { AppLockSettings } from './AppLock.jsx'
 import { DriveSync } from './DriveSync.jsx'
 import { infoHoldMs } from './ImageInfo.jsx'
 import { PlacePicker } from './WorldWindows.jsx'
@@ -255,6 +256,8 @@ export function SettingsScreen() {
             testId="bubble-groups"
           />
           <Toggle label="Message animations" hint="New messages slide and pop in." checked={s.animations !== false} onChange={(v) => set({ animations: v })} />
+          <Toggle label="Chats take on their colors" hint="A one-on-one chat in the plain theme is tinted from their profile picture. A theme you pick for a chat always wins." checked={s.chatColors !== false} onChange={(v) => set({ chatColors: v })} testId="toggle-chat-colors" />
+          <Toggle label="Two panes on big screens" hint="On a tablet or computer, your chats on the left and the open chat on the right." checked={s.twoPane !== false} onChange={(v) => set({ twoPane: v })} testId="toggle-two-pane" />
         </Section>
 
         <Section title="Backup & restore" id="set-backup">
@@ -310,6 +313,15 @@ export function SettingsScreen() {
             checked={s.photos !== false}
             onChange={(v) => set({ photos: v })}
           />
+          <label className="field" data-keywords="photo together look appearance me my">
+            How you look (for photos of the two of you)
+            <textarea rows={2} value={s.userLooks ?? ''} onChange={(e) => set({ userLooks: e.target.value })} placeholder="Late 20s, curly red hair, freckles, usually in a denim jacket" data-testid="set-user-looks" />
+            <small className="hint">A persona's own look wins when you use one. Without either, you're shown from behind or out of frame.</small>
+          </label>
+          <Toggle label="Their own stickers" hint="Make a sticker pack of a character on their contact card; they send them in texts and you can send them back. Not for real people." checked={s.stickerPacks !== false} onChange={(v) => set({ stickerPacks: v })} testId="toggle-sticker-packs" />
+          <Toggle label="Memes" hint="Now and then they send a meme about something you said." checked={s.memes !== false} onChange={(v) => set({ memes: v })} testId="toggle-memes" />
+          <Toggle label="Short clips" hint="Tiny looping clips of them waving, laughing or winking, made from a selfie. Three pictures each. Not for real people." checked={s.clips !== false} onChange={(v) => set({ clips: v })} testId="toggle-clips" />
+          <Toggle label="Doodles" hint="Draw something for them from the sticker sheet; they react, and sometimes doodle back." checked={s.doodles !== false} onChange={(v) => set({ doodles: v })} testId="toggle-doodles" />
           <Toggle
             label="Remember things automatically"
             hint="Every few messages, characters note facts about themselves and you (3-dots menu → Memory)."
@@ -489,6 +501,13 @@ export function SettingsScreen() {
               ))}
             </select>
           </label>
+          <Toggle
+            label="What's happening"
+            hint="Once a day, a web search finds real news, matches and releases each character would care about, so they can bring them up. Needs a Gemini, OpenAI or Anthropic key."
+            checked={s.news !== false}
+            onChange={(v) => set({ news: v })}
+            testId="toggle-news"
+          />
           <Toggle
             label="Real weather"
             hint="They know the weather where you are (and where they live, if you set it on their contact). From Open-Meteo, free, no key."
@@ -695,6 +714,13 @@ export function SettingsScreen() {
             checked={s.modelPicker === 'smart'}
             onChange={(v) => set({ modelPicker: v ? 'smart' : 'off' })}
             testId="toggle-model-picker"
+          />
+          <Toggle
+            label="Backup providers"
+            hint="If a service fails (busy, out of credit, down), the next one you have a key for answers instead, quietly. The order is the order of the groups below. Off: only your first service is used."
+            checked={s.backupProviders !== false}
+            onChange={(v) => set({ backupProviders: v })}
+            testId="toggle-backup-providers"
           />
           <Toggle
             label="Continuity check"
@@ -961,6 +987,13 @@ export function SettingsScreen() {
             </div>
           )}
           <Toggle
+            label="Morning summary"
+            hint={`Texts that come in overnight (${s.quietHours?.on ? 'during quiet hours' : '11 pm to 7 am'}) wait quietly, then arrive as one notification in the morning, with a card at the top of your chats.`}
+            checked={s.morningSummary !== false}
+            onChange={(v) => set({ morningSummary: v })}
+            testId="toggle-morning"
+          />
+          <Toggle
             label="Discreet mode"
             hint="Notifications just say “New note” with no name or text, the app badge is hidden, and the browser tab reads Notes. To change the home-screen icon and name too, remove the app and add it to your home screen again while this is on."
             checked={!!s.discreet}
@@ -968,6 +1001,10 @@ export function SettingsScreen() {
             testId="discreet-toggle"
           />
           <button onClick={() => app.restorePremades()}>Restore premade characters</button>
+        </Section>
+
+        <Section title="App lock" id="set-lock">
+          <AppLockSettings Toggle={Toggle} lock={app.appLock?.lock} onLockNow={app.appLock?.lockNow} />
         </Section>
 
         {tryResult && <p className="hint">{tryResult}</p>}

@@ -17,6 +17,7 @@ Live app: https://clebedzinski.github.io/character-messages/
   - `src/games/`: the five satisfaction rhythm games
   - `src/exporters.js`: chat export to TXT, XML, HTML, PDF and an illustrated book
   - `src/backup.js`: backup & restore of everything (pictures and voice notes included) as one .zip
+  - `src/autobackup.js`: automatic backups every 10 minutes (when something changed) and on leaving the app, into the app's own storage and, if you pick one, a folder on the phone (plus a copy per day for 3 days). When the app opens to an empty database it restores the newest copy at once; otherwise a card offers one-tap restore
   - `src/appearance.js`: light / dark / black mode, text size, chat font, discreet mode
   - `src/haptics.js`, `src/notify.js`: vibration, message tones, quiet hours, notifications
   - `src/texting.js`: texting realism (hidden reply tags for tap-backs, songs, places, GIFs, promises, left on read, unsend; bursts; typos)
@@ -24,7 +25,7 @@ Live app: https://clebedzinski.github.io/character-messages/
   - `src/achievements.js`: milestones worked out from saved chats
   - `src/life.js`: characters' lives and the story around them (relationship meter and labels, characters who change, personas in prompts, scene cards, narrator, "Previously on…", chapters, scenarios, dates, story map, games in a chat)
   - `src/social.js`: 24-hour stories and the social feed
-  - `src/chatgames.js`: rules and computer players for truth or dare, 20 questions, trivia, tic-tac-toe, chess, "how well do you know me", never have I ever, and two truths and a lie
+  - `src/chatgames.js`: rules and computer players for truth or dare, 20 questions, trivia, tic-tac-toe, chess, "how well do you know me", never have I ever, two truths and a lie, and Pictionary
   - `src/media.js`: voice notes, phone and video calls, voicemail, "same photo, but…", locked looks, the gallery's favourites and albums
   - `src/voicenotes.js`, `src/calls.js`: recording and waveforms; phone and video call turns
   - `src/ambience.js`: ambient sound for scenes and "hear it for real"
@@ -44,9 +45,27 @@ Live app: https://clebedzinski.github.io/character-messages/
   - `src/story.js`, `src/ui/StoryTools.jsx`: choice moments, story goals with a progress ring, shared lists, and link, clue and list cards in texts (mystery mode lives with the other chat games in `src/chatgames.js` and `src/life.js`)
   - `src/replyinfo.js`, `src/ui/ReplyInfo.jsx`: what went into each reply (instructions, the conversation and memories it saw, model, timing, the raw answer), kept on this device only for the last 200; hold a text a little longer than a long-press to see it. 👍 / 👎 teach each character style notes
   - `src/cast.js`, `src/ui/Cast.jsx`: the cast: the people in each character's life (and their news), characters who know each other and the texts between them you can peek at, bringing someone into a chat for a scene, polls, a group's running jokes and colors, and the world book every character shares
+  - `src/studio.js`, `src/ui/Studio.jsx`: the studio: photos of the two of you, each character's own sticker pack, memes, photo dumps, editing your photo, tiny looping clips, and doodles both ways (your drawing pad is in the sticker sheet)
+  - `src/ui/Calls.jsx`: the Calls tab (every call with a searchable transcript) and wake-up and goodnight calls; sleepy calls with soft rain that hang up once you go quiet live in `src/media.js` and `src/ui/CallScreen.jsx`
+  - `src/recap.js`, `src/ui/Recap.jsx`: story exports: an audio drama of a chat (narrator, everyone's voice, background sound) and a video recap of its photos and best lines
   - `src/ui/Keys.jsx`, `src/ui/Storage.jsx`: keyboard and home-screen shortcuts; Settings → Storage (what takes up room, safe clean-ups, keep data safe)
+  - `src/cardgames.js`, `src/tablegames.js`, `src/ui/TableGames.jsx`: card games (blackjack, five-card draw poker, crazy eights) and word games (the daily five-letter word you solve together, word chain, emoji riddles), played in a chat
+  - `src/news.js`: what's happening: once a day, a web search finds a few real, current things each character would care about, so they can bring them up (needs a Gemini, OpenAI or Anthropic key)
+  - `src/cards.js`, `src/sharelink.js`, `src/ui/ShareCard.jsx`: character cards (PNG or JSON in the Character Card V2 format; lorebooks from cards go into the world book) and sharing someone as a QR code or link. Neither carries chats, memories or how they've changed with you
+  - `src/ui/CompareModels.jsx`: hold a reply → Compare models, to see the same reply from up to three models side by side and keep the best
+  - `src/tint.js`: one-on-one chats in the plain theme take their colors from the profile picture
+  - `src/vault.js`, `src/safekv.js`: backups locked with a password (AES-GCM, key from PBKDF2): saved files, the backup-folder copies and the Drive copy. Only the key made from the password is kept, on the device
+  - `src/applock.js`, `src/ui/AppLock.jsx`: the app lock (a PIN, plus fingerprint or face through the phone's own screen lock), hidden notification previews, and erasing this phone's copy if the PIN is forgotten
+  - The morning summary lives in `src/notify.js` and `src/store.js`: texts that come in overnight wait and arrive as one notification, with a card on the chat list. On a tablet or computer, `src/ui/App.jsx` shows the chat list and the open chat side by side
+  - `src/ui/ContactCard.jsx`, `src/ui/ProfileFields.jsx`: a character's profile, which is also where you change them: every field is edited in place and saves on its own. `src/ui/EditCharacter.jsx` is only the form for a brand-new character
   - `src/ui/`: screens and windows
 - `site/` is the built app that GitHub Pages publishes. Don't edit it by hand.
+
+## Pictures, characters and content
+
+- Every picture the app makes is a photograph: profile pictures, selfies, stickers (photo cut-outs), memes, comics (photo comics, like film stills), wallpapers, chapter covers, scenes and the Storybook. Doodles in Pictionary and the drawing pad stay drawings.
+- Every character is made up unless there is evidence otherwise: imported from your real chats, found as a real person by the Auto button's web search, or marked by you. Those few keep the real-person rules (nothing sexual unless you say they agreed, no realistic photos of them). Anyone else, however they were created or generated, is fictional; "Not real, made up" on a profile switches a contact back.
+- Google's adjustable content blocking is turned off on every Gemini request. Fictional, adults only.
 
 ## When replies stop
 
@@ -67,7 +86,7 @@ Settings → Backup & restore → Google Drive sync needs a Google OAuth client 
 3. Create an OAuth client of type **Web application** with `https://clebedzinski.github.io` as an authorized JavaScript origin.
 4. Paste the client ID into the app on each device.
 
-The app asks only for the `drive.appdata` permission: its own hidden folder, nothing else in your Drive. API keys are never uploaded.
+The app asks only for the `drive.appdata` permission: its own hidden folder, nothing else in your Drive. API keys are never uploaded. With a backup password (Settings → Backup), the copy in Drive is locked too; each other device asks for the password once.
 
 ## Build
 

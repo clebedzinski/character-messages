@@ -8,6 +8,7 @@ import { Floating, Confirm } from './Floating.jsx'
 function PersonaEditor({ initial, onSave, onCancel }) {
   const [name, setName] = useState(initial?.name ?? '')
   const [about, setAbout] = useState(initial?.about ?? '')
+  const [looks, setLooks] = useState(initial?.looks ?? '')
   return (
     <Floating
       title={initial?.id ? 'Edit persona' : 'New persona'}
@@ -18,7 +19,7 @@ function PersonaEditor({ initial, onSave, onCancel }) {
           <button type="button" className="btn" onClick={onCancel}>
             Cancel
           </button>
-          <button type="button" className="btn primary" disabled={!name.trim()} onClick={() => onSave({ id: initial?.id ?? makeId('me'), name: name.trim(), about: about.trim() })} data-testid="persona-save">
+          <button type="button" className="btn primary" disabled={!name.trim()} onClick={() => onSave({ id: initial?.id ?? makeId('me'), name: name.trim(), about: about.trim(), looks: looks.trim() })} data-testid="persona-save">
             Save
           </button>
         </>
@@ -37,6 +38,10 @@ function PersonaEditor({ initial, onSave, onCancel }) {
           placeholder="Age, how you look, what you do, your history with people… Characters treat this as who you are."
           data-testid="persona-about"
         />
+      </label>
+      <label className="field">
+        How you look in photos (optional)
+        <input value={looks} onChange={(e) => setLooks(e.target.value)} placeholder="For photos of the two of you: hair, build, style" data-testid="persona-looks" />
       </label>
     </Floating>
   )

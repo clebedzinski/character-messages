@@ -52,7 +52,26 @@ export function extractTextingTags(raw) {
   let people, poll
   ;[text, people] = takeAll(text, '(?:PERSON|NEW_PERSON)')
   ;[text, poll] = take(text, 'POLL')
+  let sticker, meme, dump, editPhoto, clip, doodle
+  ;[text, sticker] = take(text, 'STICKER')
+  ;[text, meme] = take(text, 'MEME')
+  ;[text, dump] = take(text, '(?:PHOTO_DUMP|DUMP)')
+  ;[text, editPhoto] = take(text, '(?:EDIT_PHOTO|EDIT_YOUR_PHOTO)')
+  ;[text, clip] = take(text, '(?:CLIP|VIDEO_CLIP)')
+  ;[text, doodle] = take(text, '(?:DOODLE|DRAWING)')
   const out = { text }
+  if (typeof sticker === 'string' && sticker.trim()) out.sticker = sticker.trim().toLowerCase().slice(0, 20)
+  if (typeof meme === 'string') {
+    const [top, bottom, picture] = pipe(meme)
+    if ((top || bottom) && picture) out.meme = { top: (top ?? '').slice(0, 80), bottom: (bottom ?? '').slice(0, 80), picture: picture.slice(0, 200) }
+  }
+  if (typeof dump === 'string') {
+    const items = pipe(dump).filter(Boolean).map((x) => x.slice(0, 200)).slice(0, 6)
+    if (items.length >= 2) out.dump = items
+  }
+  if (typeof editPhoto === 'string' && editPhoto.trim()) out.editPhoto = editPhoto.trim().slice(0, 200)
+  if (typeof clip === 'string' && clip.trim()) out.clip = clip.trim().slice(0, 60)
+  if (typeof doodle === 'string' && doodle.trim()) out.doodle = doodle.trim().slice(0, 120)
   const folks = people
     .map(pipe)
     .filter(([name, role]) => name && role && name.length <= 40)

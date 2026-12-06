@@ -3,6 +3,7 @@
 // out unless you ask for them.
 import { zipSync, unzipSync, strToU8, strFromU8 } from 'fflate'
 import { getDb } from './main.js'
+import { lockBlob, isLockedBytes, unlockBytes } from './vault.js'
 
 const SETTINGS_KEY = 'messages-settings-v1'
 export const STORES = ['characters', 'conversations', 'messages', 'images', 'meta', 'avatarBlobs', 'audio']
@@ -62,7 +63,8 @@ function withoutDevice(settings) {
 }
 
 // extra: more fields for the manifest (Drive sync adds the device and deletions).
-export async function createBackup({ includeKeys = false, extra = {} } = {}) {
+// lock: encrypt it with this device's backup password, when one is set.
+export async function createBackup({ includeKeys = false, extra = {}, lock = false } = {}) {
   const db = await getDb()
   const files = {}
   const counter = { n: 0 }
@@ -97,7 +99,9 @@ export async function createBackup({ includeKeys = false, extra = {} } = {}) {
   files['backup.json'] = strToU8(JSON.stringify(manifest))
   const bytes = zipSync(files, { level: 6 })
   const day = new Date(now).toISOString().slice(0, 10)
-  return { blob: new Blob([bytes], { type: 'application/zip' }), name: `messages-backup-${day}.zip`, counts: manifest.counts }
+  const plain = new Blob([bytes], { type: 'application/zip' })
+  const out = lock ? await lockBlob(plain) : { blob: plain, locked: false }
+  return { blob: out.blob, locked: out.locked, name: `messages-backup-${day}.zip`, counts: manifest.counts }
 }
 
 export function saveBlob(blob, name) {
@@ -124,8 +128,12 @@ export async function shareFile(blob, name) {
 }
 
 // Reads a backup without touching anything, so the screen can show what is inside.
-export async function readBackup(file) {
-  const bytes = new Uint8Array(await file.arrayBuffer())
+// A backup locked with a password opens with this device's key, or with
+// opts.password (a LockedBackupError says when one is needed).
+export async function readBackup(file, opts = {}) {
+  let bytes = new Uint8Array(await file.arrayBuffer())
+  const locked = isLockedBytes(bytes)
+  if (locked) bytes = await unlockBytes(bytes, opts)
   let zip
   try {
     zip = unzipSync(bytes)
@@ -136,7 +144,7 @@ export async function readBackup(file) {
   if (!raw) throw new Error('That file is not a Messages backup.')
   const manifest = JSON.parse(strFromU8(raw))
   if (manifest.app !== 'character-messages') throw new Error('That file is not a Messages backup.')
-  return { manifest, zip }
+  return { manifest, zip, locked }
 }
 
 // mode 'replace' wipes this device first; 'merge' keeps what is here and adds

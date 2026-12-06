@@ -88,14 +88,14 @@ function firstModel(settings, provider, avoid = /image|tts|audio|embed|lite/i) {
   return settings.models?.find((m) => m.provider === provider && m.enabled && !avoid.test(m.id))?.id
 }
 
-async function geminiSearch(settings, name, hint) {
+async function geminiSearch(settings, prompt) {
   const key = settings.keys?.gemini?.trim()
   if (!key) return null
   for (const model of [...new Set([firstModel(settings, 'gemini'), 'gemini-2.5-flash'].filter(Boolean))]) {
     const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-      body: JSON.stringify({ contents: [{ parts: [{ text: RESEARCH_PROMPT(name, hint) }] }], tools: [{ google_search: {} }] }),
+      body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], tools: [{ google_search: {} }] }),
       signal: AbortSignal.timeout(90000),
     })
     if (res.status === 404 || res.status === 400) continue
@@ -107,14 +107,14 @@ async function geminiSearch(settings, name, hint) {
   return null
 }
 
-async function openaiSearch(settings, name, hint) {
+async function openaiSearch(settings, prompt) {
   const key = settings.keys?.openai?.trim()
   const model = firstModel(settings, 'openai')
   if (!key || !model) return null
   const res = await fetch('https://api.openai.com/v1/responses', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
-    body: JSON.stringify({ model, tools: [{ type: 'web_search' }], input: RESEARCH_PROMPT(name, hint) }),
+    body: JSON.stringify({ model, tools: [{ type: 'web_search' }], input: prompt }),
     signal: AbortSignal.timeout(120000),
   })
   if (!res.ok) return null
@@ -128,7 +128,7 @@ async function openaiSearch(settings, name, hint) {
   )
 }
 
-async function anthropicSearch(settings, name, hint) {
+async function anthropicSearch(settings, prompt) {
   const key = settings.keys?.anthropic?.trim()
   const model = firstModel(settings, 'anthropic')
   if (!key || !model) return null
@@ -144,13 +144,28 @@ async function anthropicSearch(settings, name, hint) {
       model,
       max_tokens: 3000,
       tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 6 }],
-      messages: [{ role: 'user', content: RESEARCH_PROMPT(name, hint) }],
+      messages: [{ role: 'user', content: prompt }],
     }),
     signal: AbortSignal.timeout(120000),
   })
   if (!res.ok) return null
   const json = await res.json()
   return (json.content ?? []).filter((c) => c.type === 'text').map((c) => c.text).join('')
+}
+
+// One web search with whichever service you have a key for (Gemini with
+// Google Search, OpenAI or Anthropic web search). Null when none can search.
+export const canSearchWeb = (settings) => ['gemini', 'openai', 'anthropic'].some((p) => settings.keys?.[p]?.trim())
+export async function searchWeb(settings, prompt) {
+  for (const fn of [geminiSearch, openaiSearch, anthropicSearch]) {
+    try {
+      const web = await fn(settings, prompt)
+      if (web?.trim()) return web
+    } catch {
+      /* the next service */
+    }
+  }
+  return null
 }
 
 function handlesFromText(text) {
@@ -212,15 +227,7 @@ export async function autoResearch(settings, name, onStatus) {
   }
   const hint = wiki ? `${wiki.title}${wiki.description ? `, ${wiki.description}` : ''}` : ''
   onStatus?.('Searching the web…')
-  let web = null
-  for (const fn of [geminiSearch, openaiSearch, anthropicSearch]) {
-    try {
-      web = await fn(settings, name, hint)
-    } catch {
-      web = null
-    }
-    if (web?.trim()) break
-  }
+  let web = await searchWeb(settings, RESEARCH_PROMPT(name, hint))
   if (!web?.trim()) {
     onStatus?.('Asking the AI what it knows…')
     try {

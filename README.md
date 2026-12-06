@@ -17,6 +17,7 @@ Live app: https://clebedzinski.github.io/character-messages/
   - `src/games/`: the five satisfaction rhythm games
   - `src/exporters.js`: chat export to TXT, XML, HTML, PDF and an illustrated book
   - `src/backup.js`: backup & restore of everything (pictures and voice notes included) as one .zip
+  - `src/autobackup.js`: automatic backups every 10 minutes (when something changed) and on leaving the app, into the app's own storage and, if you pick one, a folder on the phone (plus a copy per day for 3 days). When the app opens to an empty database it restores the newest copy at once; otherwise a card offers one-tap restore
   - `src/appearance.js`: light / dark / black mode, text size, chat font, discreet mode
   - `src/haptics.js`, `src/notify.js`: vibration, message tones, quiet hours, notifications
   - `src/texting.js`: texting realism (hidden reply tags for tap-backs, songs, places, GIFs, promises, left on read, unsend; bursts; typos)
@@ -48,8 +49,15 @@ Live app: https://clebedzinski.github.io/character-messages/
   - `src/ui/Calls.jsx`: the Calls tab (every call with a searchable transcript) and wake-up and goodnight calls; sleepy calls with soft rain that hang up once you go quiet live in `src/media.js` and `src/ui/CallScreen.jsx`
   - `src/recap.js`, `src/ui/Recap.jsx`: story exports: an audio drama of a chat (narrator, everyone's voice, background sound) and a video recap of its photos and best lines
   - `src/ui/Keys.jsx`, `src/ui/Storage.jsx`: keyboard and home-screen shortcuts; Settings → Storage (what takes up room, safe clean-ups, keep data safe)
+  - `src/ui/ContactCard.jsx`, `src/ui/ProfileFields.jsx`: a character's profile, which is also where you change them: every field is edited in place and saves on its own. `src/ui/EditCharacter.jsx` is only the form for a brand-new character
   - `src/ui/`: screens and windows
 - `site/` is the built app that GitHub Pages publishes. Don't edit it by hand.
+
+## Pictures, characters and content
+
+- Every picture the app makes is a photograph: profile pictures, selfies, stickers (photo cut-outs), memes, comics (photo comics, like film stills), wallpapers, chapter covers, scenes and the Storybook. Doodles in Pictionary and the drawing pad stay drawings.
+- Every character is made up unless there is evidence otherwise: imported from your real chats, found as a real person by the Auto button's web search, or marked by you. Those few keep the real-person rules (nothing sexual unless you say they agreed, no realistic photos of them). Anyone else, however they were created or generated, is fictional; "Not real, made up" on a profile switches a contact back.
+- Google's adjustable content blocking is turned off on every Gemini request. Fictional, adults only.
 
 ## When replies stop
 

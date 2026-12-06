@@ -17,6 +17,7 @@ import { LinkCard, ClueChip, ListChips } from './StoryTools.jsx'
 import { OutfitPick } from './Lives.jsx'
 import { PollCard } from './Cast.jsx'
 import { MemeCard, DumpGrid, ClipView, DoodleView } from './Studio.jsx'
+import { CompareModels } from './CompareModels.jsx'
 
 // "Replied to their story": a small thumbnail of the story above your text.
 function StoryReplyThumb({ reply, mine }) {
@@ -546,6 +547,9 @@ export function MessageBubble({ message, mine, speaker, showSpeaker, highlight, 
                 <button type="button" onClick={act(() => openReplyInfo(message.id, message.versionIndex))} data-testid="menu-reply-info">
                   <span>🔍</span> How it was written
                 </button>
+                <button type="button" onClick={act(() => setDialog({ kind: 'compare' }))} data-testid="menu-compare">
+                  <span>⚖️</span> Compare models
+                </button>
               </>
             )}
             <button type="button" className="danger-text" onClick={act(() => app.deleteMessage(message.id))}>
@@ -632,6 +636,7 @@ export function MessageBubble({ message, mine, speaker, showSpeaker, highlight, 
           }}
         />
       )}
+      {dialog?.kind === 'compare' && <CompareModels messageId={message.id} name={speaker?.split(' ')[0] ?? 'them'} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'teach' && <TeachDown messageId={message.id} name={speaker?.split(' ')[0] ?? 'them'} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'comic' && <ComicMaker convId={message.conversationId} fromId={message.id} onClose={() => setDialog(null)} />}
     </div>

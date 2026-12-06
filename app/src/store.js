@@ -66,6 +66,7 @@ import { useArt } from './art.js'
 import { loadAudio } from './voicenotes.js'
 import { useSync, noteDeleted } from './sync.js'
 import { replyRecord, saveReplyInfo, holdPending, takePending, loadReplyIndex } from './replyinfo.js'
+import { modelKey, localEntry } from './main.js'
 import { keepsNonSexual, isRealPerson, isSexualNote, BUNDLED_AVATARS, bundledAvatarUrl, buildSystemPrompt, buildHistoryMessages, getAvatarBlob, dbWasFresh, isPremadeId, isOwnMessage } from './main.js'
 import { useAutoBackup, restoreIfEmpty, takeRestoreNote } from './autobackup.js'
 
@@ -2343,6 +2344,87 @@ ${
     }
   }
 
+  // Batch 10: the same moment answered by up to 3 models side by side.
+  // Nothing is saved until you pick one; then it becomes a new version of
+  // the text, like a swipe.
+  function compareChoices() {
+    const st = settingsRef.current
+    const seen = new Set()
+    const out = []
+    for (const m of st.models ?? []) {
+      if (!m.enabled || !st.keys?.[m.provider]?.trim()) continue
+      out.push({ key: modelKey(m), id: m.id, provider: m.provider, first: !seen.has(m.provider) })
+      seen.add(m.provider)
+    }
+    const local = localEntry(st)
+    if (local) out.push({ key: modelKey(local), id: local.id, provider: 'local', first: true })
+    return out
+  }
+  async function compareModels(messageId, keys, onOne) {
+    const m = findMessage(messageId)
+    const character = m?.characterId ? findCharacter(m.characterId) : null
+    if (!m || !character) return []
+    const ctx = promptContext(m.conversationId, m.characterId)
+    const one = async (key) => {
+      const st = settingsRef.current
+      const isLocal = key.startsWith('local::')
+      const settings = {
+        ...st,
+        models: (st.models ?? []).map((x) => ({ ...x, enabled: !isLocal && modelKey(x) === key })),
+        localModel: isLocal ? st.localModel : '',
+        localOnly: isLocal,
+        backupProviders: false,
+        modelPicker: 'off',
+      }
+      const t0 = Date.now()
+      try {
+        const result = await generateReply({
+          settings,
+          character,
+          characters: charactersRef.current,
+          userName: userNameFor(m.conversationId),
+          history: recentHistory(m.conversationId, m.createdAt),
+          mode: 'regen',
+          priorVersions: m.versions.map((v) => v.text),
+          regen: makeRegenPlan(),
+          ...ctx,
+          maxAttempts: 3,
+        })
+        const final = await finalizeReply(m.conversationId, result.text)
+        const r = { key, ok: !!final.text, text: final.text, final, result, ms: Date.now() - t0 }
+        onOne?.(r)
+        return r
+      } catch (err) {
+        const r = { key, ok: false, error: err instanceof Error ? err.message : String(err), ms: Date.now() - t0 }
+        onOne?.(r)
+        return r
+      }
+    }
+    return Promise.all(keys.slice(0, 3).map(one))
+  }
+  async function pickCompared(messageId, r) {
+    const m = findMessage(messageId)
+    if (!m || !r?.ok) return
+    const { final, result } = r
+    const record = replyRecord(result, promptContext(m.conversationId, m.characterId), { mode: 'compare' })
+    const next = withNewVersion(m, {
+      text: final.text,
+      createdAt: Date.now(),
+      attempt: result.attempts,
+      modelId: result.modelId,
+      mood: final.mood,
+      events: final.events,
+      compared: true,
+      ...(final.photo ? { photo: { ...final.photo, status: 'developing' } } : {}),
+      ...cardsOf(final),
+    })
+    await putMessage(next, isLastMessage(next))
+    saveReplyInfo(next.id, next.versionIndex, record)
+    if (final.photo) developPhoto(next.id, next.versionIndex)
+    if (final.gif) resolveGif(next.id, next.versionIndex)
+    commitSettings({ ...settingsRef.current, comparePicks: { ...(settingsRef.current.comparePicks ?? {}), [r.key]: (settingsRef.current.comparePicks?.[r.key] ?? 0) + 1 } })
+  }
+
   async function redirect(messageId, note) {
     const m = findMessage(messageId)
     if (!m?.characterId) return
@@ -3722,6 +3804,9 @@ ${
     ...media,
     ...art,
     ...sync,
+    compareChoices,
+    compareModels,
+    pickCompared,
     reloadData,
     noteEvent,
     lastRecall,

@@ -5,6 +5,7 @@ import { useApp } from '../store.js'
 import { IconBack, completeOnce, draftFromText, hasUsableModel, attemptLabel, Avatar, fileToDataUrl, getDb, makeId, isSexualNote } from '../main.js'
 import { NoteList } from './Memory.jsx'
 import { readSources, PLATFORMS, CHAT_GUIDES, linkDetails, autoRoles, threadsWith, buildCorpus, readScreenshots } from '../importers.js'
+import { lorebookEntries } from '../cards.js'
 import { transcribeLink, transcribeFile, canTranscribe, isYouTube } from '../transcribe.js'
 import { autoResearch, photoToDataUrl } from '../research.js'
 import { Floating } from './Floating.jsx'
@@ -59,7 +60,20 @@ function importNotes(list) {
 
 function cardToDraft(card) {
   const base = draftFromText(card.name)
+  // A card made in this app brings the whole character back.
+  const x = card.extra
+  const lore = card.book ? lorebookEntries(card.book, card.name) : []
+  if (x)
+    return {
+      ...base,
+      ...Object.fromEntries(Object.entries(x).filter(([k]) => !['v', 'realPerson'].includes(k))),
+      name: card.name,
+      persona: x.persona || base.persona,
+      ...(lore.length ? { _lore: lore } : {}),
+      ...(x.realPerson ? { _real: true } : {}),
+    }
   return {
+    ...(lore.length ? { _lore: lore } : {}),
     ...base,
     name: card.name,
     description: (card.description || card.personality || '').slice(0, 300),
@@ -361,7 +375,8 @@ export function ImportContact() {
     const onlyCard = card && !researchResult && sources.every((s) => s.kind === 'card' || s.kind === 'photo') && !pasted.trim()
     if (onlyCard || (!hasUsableModel(app.settings) && card)) {
       setRunning('')
-      return finish(cardToDraft(card), { real: false })
+      const d = cardToDraft(card)
+      return finish(d, { real: !!d._real, reason: 'card' })
     }
     if (!hasUsableModel(app.settings)) {
       setRunning('')
@@ -441,6 +456,7 @@ export function ImportContact() {
           memory,
           length,
           maxTokens: length === 'short' ? 90 : length === 'long' ? 500 : 220,
+          ...(card?.book ? { _lore: lorebookEntries(card.book, card.name) } : {}),
         },
         { links: withDetails, real, research: researchResult },
       )
@@ -478,7 +494,7 @@ export function ImportContact() {
     }
   }
 
-  async function finish(base, { links: usedLinks = [], real = false, research: r = research } = {}) {
+  async function finish({ _real, ...base }, { links: usedLinks = [], real = false, reason, research: r = research } = {}) {
     const uploaded = photos.map((p) => ({ url: p.photo, label: 'Your photo', verified: true }))
     const found = r?.photos ?? photoChoices
     const choices = [...uploaded, ...found.filter((c) => !uploaded.some((u) => u.url === c.url))]
@@ -489,7 +505,7 @@ export function ImportContact() {
       ...base,
       imported: true,
       realPerson: !!real,
-      realReason: real ? (r?.real === true ? 'research' : 'chats') : undefined,
+      realReason: real ? reason ?? (r?.real === true ? 'research' : 'chats') : undefined,
       importedAt: Date.now(),
       importSources: [
         ...(r?.sources ?? []),
@@ -498,7 +514,7 @@ export function ImportContact() {
         ...(pasted.trim() ? ['Pasted text'] : []),
       ],
       avatarOverride: avatar,
-      avatarSource: pick ? (pick.label === 'Your photo' ? 'upload' : 'web') : undefined,
+      avatarSource: pick ? (pick.label === 'Your photo' ? 'upload' : 'web') : base.avatarSource,
       photoFrom: pick?.url,
     })
     window.setTimeout(() => document.querySelector('[data-testid=import-result]')?.scrollIntoView({ behavior: 'smooth' }), 60)
@@ -510,7 +526,17 @@ export function ImportContact() {
   }
 
   async function save(chat) {
-    const id = await app.saveCharacter(draft, true, { stay: true })
+    const { _lore: lore, ...character } = draft
+    const id = await app.saveCharacter(character, true, { stay: true })
+    // A card's lorebook joins the world book (without doubling up).
+    if (lore?.length) {
+      const have = app.settings.worldBook ?? []
+      const fresh = lore.filter((e) => !have.some((h) => h.text === e.text))
+      if (fresh.length) {
+        await app.saveWorldBook([...have, ...fresh])
+        app.showToast(`${fresh.length} world book ${fresh.length === 1 ? 'entry' : 'entries'} added from the card`)
+      }
+    }
     await clearImportDraft()
     try {
       sessionStorage.removeItem('import-step')

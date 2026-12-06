@@ -18,6 +18,7 @@ import { StickerSection } from './Studio.jsx'
 import { PhotoPicker } from './PhotoPicker.jsx'
 import { PlacePicker } from './WorldWindows.jsx'
 import { ConsentChoice } from './ConsentChoice.jsx'
+import { ShareCardWindow } from './ShareCard.jsx'
 import { useLiveDraft, PersonaFields, RepliesFields, VoiceFields, ScheduleEditor, TextingFields, ZoneField, ImportedFrom } from './ProfileFields.jsx'
 
 // Three thin arcs around a photo: closeness, trust and tension.
@@ -84,6 +85,7 @@ export function ContactCard({ id, editing = false }) {
   const [lifeWin, setLifeWin] = useState(null)
   const [picker, setPicker] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const [sharing, setSharing] = useState(false)
   const [, setWeatherIn] = useState(0)
   const [showSaved, setShowSaved] = useState(false)
   const whoRef = useRef(null)
@@ -420,6 +422,14 @@ export function ContactCard({ id, editing = false }) {
           </section>
         )}
 
+        <button type="button" className="cc-share-card" onClick={() => setSharing(true)} data-testid="cc-share-card">
+          <span aria-hidden="true">🎴</span>
+          <span>
+            <b>Share {first} as a card</b>
+            <small>A picture with them inside, for another phone or a roleplay app</small>
+          </span>
+        </button>
+
         <div className="cc-danger">
           {stored.premade ? (
             <button type="button" className="text-action" onClick={() => app.resetCharacter(stored.id)} data-testid="cc-reset">
@@ -433,6 +443,7 @@ export function ContactCard({ id, editing = false }) {
         </div>
       </div>
       {picker && <PhotoPicker character={c} onPick={patch} onClose={() => setPicker(false)} />}
+      {sharing && <ShareCardWindow c={stored} onClose={() => setSharing(false)} />}
       {confirmDelete && (
         <Confirm
           title={`Delete ${stored.name}?`}

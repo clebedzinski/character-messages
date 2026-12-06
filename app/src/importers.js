@@ -356,6 +356,10 @@ function cardFrom(json) {
     scenario: String(d.scenario ?? d.world_scenario ?? ''),
     greeting: String(d.first_mes ?? d.greeting ?? d.char_greeting ?? ''),
     examples: String(d.mes_example ?? d.example_dialogue ?? d.definition ?? ''),
+    // The card's lorebook, for the world book.
+    book: d.character_book && typeof d.character_book === 'object' ? d.character_book : null,
+    // Everything this app knows, when the card was made here.
+    extra: d.extensions?.messages_app && typeof d.extensions.messages_app === 'object' ? d.extensions.messages_app : null,
   }
 }
 async function pngCard(file) {

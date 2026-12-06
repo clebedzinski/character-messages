@@ -3561,6 +3561,7 @@ async function generateReply(e) {
       onModels: e.onModels,
       priority: e.priority,
       tier: e.tier,
+      maxAttempts: e.maxAttempts,
     });
   return {
     text: r.value,
@@ -4798,6 +4799,7 @@ function NewChat() {
     ],
   });
 }
+export { modelKey, localEntry };
 export {
   GEMINI_SAFETY,
   isOwnMessage,

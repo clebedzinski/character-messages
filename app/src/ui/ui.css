@@ -1809,3 +1809,14 @@ html[data-theme='dark'] .sticker.pack img, html[data-theme='black'] .sticker.pac
 .recap-result video { width: min(100%, 260px); aspect-ratio: 9 / 16; justify-self: center; border-radius: 14px; background: #000; }
 .recap-script { max-height: 30vh; overflow-y: auto; font-size: 14px; }
 .recap-script p { margin: 4px 0; }
+
+/* Batch 10: memory budget */
+.budget-bar { display: flex; height: 14px; border-radius: 7px; overflow: hidden; gap: 2px; background: var(--surface-2); }
+.budget-bar i { display: block; min-width: 3px; }
+.budget-total { margin: 6px 0 2px; font-size: 14px; }
+.budget-parts { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.budget-parts li { display: grid; grid-template-columns: 12px 1fr auto 36px; gap: 8px; align-items: baseline; font-size: 13.5px; }
+.budget-parts .dot { width: 10px; height: 10px; border-radius: 50%; align-self: center; }
+.budget-parts li > small { color: var(--muted); text-align: right; }
+.budget-parts details small { display: block; color: var(--muted); font-size: 12px; }
+.budget-parts summary { color: var(--blue); font-size: 12.5px; }

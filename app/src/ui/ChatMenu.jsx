@@ -1,6 +1,7 @@
 // The ⋮ menu at the top right of a chat, and every window it opens.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useApp } from '../store.js'
+import { MemoryBudgetWindow } from './Budget.jsx'
 import { Avatar, IconMore, messageText, stripHiddenTags, conversationTitle, isRealPerson } from '../main.js'
 import { Floating, Confirm, PromptDialog, PointMenu } from './Floating.jsx'
 import { THEMES, themeById } from '../themes.js'
@@ -125,6 +126,7 @@ export function ChatMenu({ conversation, members, messages }) {
             })}
             <div className="menu-sep" />
             {item('🧠', 'Memory', () => setWin('memory'), { testId: 'menu-memory' })}
+            {item('🧮', 'Memory budget', () => setWin('budget'), { testId: 'menu-budget' })}
             <div className="menu-sep" />
             {item('🎭', persona ? `You as ${persona.name}` : 'You as…', () => setWin('persona'), { testId: 'menu-persona' })}
             {item('🎬', 'New scenario', () => setWin('scenario'), { testId: 'menu-scenario' })}
@@ -153,6 +155,7 @@ export function ChatMenu({ conversation, members, messages }) {
       )}
 
       {win === 'memory' && <MemoryWindow conversation={conversation} members={members} onClose={close} />}
+      {win === 'budget' && <MemoryBudgetWindow conversation={conversation} members={members} onClose={close} />}
       {win === 'persona' && <PersonaWindow conversation={conversation} onClose={close} />}
       {win === 'scenario' && <ScenarioWindow conversation={conversation} onClose={close} />}
       {win === 'date' && <DateWindow conversation={conversation} members={members} onClose={close} />}

@@ -120,6 +120,7 @@ export function ConversationList() {
       </header>
       <div className="list" data-testid="conv-list">
         <BackupReminder />
+        {!showArchived && <MorningCard />}
         {!showArchived && <HolidayChip />}
         {!showArchived && <StoriesRow />}
         {!showArchived && (folders.length > 0 || unreadCount > 0) && (
@@ -441,3 +442,41 @@ function ConversationRow({ conv, characters, onMenu }) {
   )
 }
 
+// The morning summary on the chat list: who texted overnight, until those
+// chats are read or you put it away.
+function MorningCard() {
+  const app = useApp()
+  const card = app.morning
+  if (!card || Date.now() - card.at > 14 * 3600e3) return null
+  const rows = card.groups.filter((g) => (app.conversations.find((c) => c.id === g.convId)?.unread ?? 0) > 0)
+  if (!rows.length) return null
+  const texts = rows.reduce((n, g) => n + g.count, 0)
+  return (
+    <div className="morning-card" data-testid="morning-card">
+      <div className="morning-head">
+        <b>☀️ While you were asleep</b>
+        <span>
+          {texts} text{texts === 1 ? '' : 's'} from {rows.length === 1 ? rows[0].name.split(' ')[0] : `${rows.length} people`}
+        </span>
+        <button type="button" className="text-action dim" onClick={app.dismissMorning} data-testid="morning-dismiss">
+          Got it
+        </button>
+      </div>
+      {rows.slice(0, 5).map((g) => {
+        const ch = app.characters.find((c) => c.id === g.characterId)
+        return (
+          <button key={g.convId} type="button" className="morning-row" onClick={() => app.go({ name: 'chat', id: g.convId, tab: 'chat' })} data-testid="morning-row">
+            {ch && <Avatar id={ch.id} name={ch.name} description={ch.description} category={ch.category} gender={ch.gender} override={ch.avatarOverride} size={32} />}
+            <span className="morning-text">
+              <b>
+                {g.name}
+                {g.count > 1 && <small> · {g.count}</small>}
+              </b>
+              <span>{g.text}</span>
+            </span>
+          </button>
+        )
+      })}
+    </div>
+  )
+}

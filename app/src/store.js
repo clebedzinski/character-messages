@@ -49,7 +49,7 @@ import { applyAppearance, applyDiscreet, watchSystemTheme } from './appearance.j
 import { setHapticsLevel } from './haptics.js'
 import { GAMES } from './games/engine.js'
 import { availability, replyPlan, spontaneousChance, defaultSchedule, generateSchedule, niceTime, zoneOf, zoneOffset, shiftSchedule } from './schedule.js'
-import { messageTone, systemNotification, askPermission, setBadge, inQuietHours, VIBES } from './notify.js'
+import { messageTone, systemNotification, askPermission, setBadge, inQuietHours, VIBES, inNight, holdForMorning, readMorning, writeMorning, morningGroups } from './notify.js'
 import { buzz } from './haptics.js'
 import { extractTextingTags, splitBurst, burstGap, typoRate, makeTypo, textingInstructions } from './texting.js'
 import { findGif } from './gifs.js'
@@ -1079,6 +1079,13 @@ export function AppProvider({ children }) {
     if (visible && currentChatId() === convId) return
     // Muted chats stay quiet: no banner, no sound, no notification. The unread count still shows.
     if (conv?.muted) return
+    // Morning summary: texts that come in overnight while you're away (or
+    // that turn up from the night when the app opens) wait for one morning
+    // notification instead.
+    if (s.morningSummary !== false && (inNight(s) ? !visible : Date.now() - msg.createdAt > 15 * 60e3 && inNight(s, new Date(msg.createdAt)))) {
+      holdForMorning({ convId, characterId, name: c.name, text: clip(text, 120), at: msg.createdAt })
+      return
+    }
     const quiet = inQuietHours(s)
     const tone = c.notifySound || s.notifySound || 'classic'
     const vibe = (VIBES[c.notifyVibe || s.notifyVibe || 'default'] ?? VIBES.default).pattern
@@ -1102,6 +1109,44 @@ export function AppProvider({ children }) {
           ? { convId, title: 'Messages', body: 'New message', at: msg.createdAt, silent: quiet, vibrate: vibe, generic: true }
           : { convId, title: c.name, body: text, icon, count: unread, at: msg.createdAt, silent: quiet, vibrate: vibe },
     )
+  }
+
+  // The morning summary: once the night is over, everything held comes as
+  // one notification (or a card on the chat list when the app is open).
+  const [morning, setMorning] = useState(() => readMorning().card ?? null)
+  async function morningTick() {
+    const s = settingsRef.current
+    const m = readMorning()
+    if (!m.items?.length || inNight(s)) return
+    const groups = morningGroups(m.items)
+    const card = { at: Date.now(), groups }
+    writeMorning({ items: [], card })
+    setMorning(card)
+    if (document.visibilityState === 'visible' || s.morningSummary === false) return
+    const people = groups.length
+    const texts = groups.reduce((n, g) => n + g.count, 0)
+    const lines = groups.slice(0, 4).map((g) => `${g.name}${g.count > 1 ? ` (${g.count})` : ''}: ${g.text}`)
+    if (groups.length > 4) lines.push(`+${groups.length - 4} more`)
+    const discreet = !!s.discreet
+    const hidden = hidesPreviews()
+    const vibe = (VIBES[s.notifyVibe || 'default'] ?? VIBES.default).pattern
+    await systemNotification({
+      convId: people === 1 ? groups[0].convId : '',
+      title: discreet ? 'Notes' : hidden ? 'Messages' : '☀️ While you were asleep',
+      body: discreet ? 'You have new notes' : hidden ? `${people === 1 ? 'Someone' : `${people} people`} texted you overnight` : lines.join('\n'),
+      at: Date.now(),
+      vibrate: vibe,
+      generic: true,
+      tag: 'morning',
+      icon: discreet ? './notes-192.png' : undefined,
+      actions: [{ action: 'open', title: 'Open' }],
+      count: texts,
+    })
+  }
+  function dismissMorning() {
+    const m = readMorning()
+    writeMorning({ ...m, card: null })
+    setMorning(null)
   }
 
   // Your text goes out; each person answers on their own clock.
@@ -2013,6 +2058,7 @@ ${
   const lifeBusy = useRef(false)
   async function lifeTick() {
     mediaRef.current?.wakeTick()
+    morningTick().catch(() => {})
     if (lifeBusy.current) return
     lifeBusy.current = true
     try {
@@ -3801,6 +3847,8 @@ ${
 
   const value = {
     appLock,
+    morning,
+    dismissMorning,
     ...autoBackup,
     ...life,
     ...world,

@@ -987,6 +987,13 @@ export function SettingsScreen() {
             </div>
           )}
           <Toggle
+            label="Morning summary"
+            hint={`Texts that come in overnight (${s.quietHours?.on ? 'during quiet hours' : '11 pm to 7 am'}) wait quietly, then arrive as one notification in the morning, with a card at the top of your chats.`}
+            checked={s.morningSummary !== false}
+            onChange={(v) => set({ morningSummary: v })}
+            testId="toggle-morning"
+          />
+          <Toggle
             label="Discreet mode"
             hint="Notifications just say “New note” with no name or text, the app badge is hidden, and the browser tab reads Notes. To change the home-screen icon and name too, remove the app and add it to your home screen again while this is on."
             checked={!!s.discreet}

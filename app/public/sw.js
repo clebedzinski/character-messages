@@ -87,7 +87,7 @@ self.addEventListener('notificationclick', (event) => {
         if (type === 'open-chat') await client.focus?.()
         return
       }
-      if (type === 'open-chat') await self.clients.openWindow(`${base}#/chat/${encodeURIComponent(convId ?? '')}`)
+      if (type === 'open-chat') await self.clients.openWindow(convId ? `${base}#/chat/${encodeURIComponent(convId)}` : `${base}#/list`)
     })(),
   )
 })

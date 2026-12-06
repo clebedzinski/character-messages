@@ -1919,3 +1919,16 @@ button.pcard:disabled { opacity: 0.45; cursor: default; }
 .app-lock-forgot-box input { font: inherit; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--outline, rgba(127,127,127,.4)); background: transparent; color: inherit; }
 .app-lock-forgot-box .row-actions { display: flex; justify-content: flex-end; gap: 8px; }
 .app-lock-settings { display: flex; flex-direction: column; gap: 6px; }
+
+/* Batch 10: morning summary */
+.morning-card { margin: 6px 12px 8px; padding: 10px 12px 8px; border-radius: 20px; background: var(--tonal); color: var(--tonal-ink); display: flex; flex-direction: column; gap: 2px; animation: fade-in 0.2s ease; }
+.morning-head { display: flex; align-items: baseline; gap: 8px; padding: 0 2px 4px; }
+.morning-head b { font-size: 15px; font-weight: 600; }
+.morning-head span { flex: 1; font-size: 12.5px; opacity: 0.85; }
+.morning-head .text-action { color: var(--tonal-ink); }
+.morning-row { display: flex; align-items: center; gap: 10px; padding: 6px 4px; border: 0; background: none; color: inherit; text-align: left; border-radius: 12px; cursor: pointer; font: inherit; }
+.morning-row:hover { background: color-mix(in srgb, currentColor 8%, transparent); }
+.morning-text { display: flex; flex-direction: column; min-width: 0; font-size: 13px; }
+.morning-text b { font-weight: 600; }
+.morning-text b small { font-weight: 400; opacity: 0.8; }
+.morning-text > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: 0.9; }

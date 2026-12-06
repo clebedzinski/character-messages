@@ -21,6 +21,7 @@ import { ImageInfoLayer } from './ImageInfo.jsx'
 import { ReplyInfoLayer } from './ReplyInfo.jsx'
 import { ScreenEffectLayer } from './Effects.jsx'
 import { useShortcuts } from './Keys.jsx'
+import { LockScreen } from './AppLock.jsx'
 
 function Router() {
   const app = useApp()
@@ -35,8 +36,10 @@ function Router() {
   const wide = useWide() && app.settings.twoPane !== false
   if (!ready) return <Splash />
   const twoPane = wide && (route.name === 'list' || route.name === 'chat')
+  const lock = app.appLock
   return (
     <>
+      {lock?.locked && <LockScreen lock={lock.lock} onUnlock={lock.unlock} discreet={!!app.settings.discreet} />}
       {banner && <HeadsUp banner={banner} />}
       <CallLayer />
       {notice && <FloatingNotice key={notice} text={notice} onDone={app.dismissNotice} onDiagnostics={() => app.go({ name: 'diagnostics' })} />}

@@ -12,6 +12,7 @@ import { inQuietHours } from '../notify.js'
 import { HAPTIC_LEVELS, buzz } from '../haptics.js'
 import { PersonaManager } from './Personas.jsx'
 import { PrivateMode } from './PrivateMode.jsx'
+import { AppLockSettings } from './AppLock.jsx'
 import { DriveSync } from './DriveSync.jsx'
 import { infoHoldMs } from './ImageInfo.jsx'
 import { PlacePicker } from './WorldWindows.jsx'
@@ -993,6 +994,10 @@ export function SettingsScreen() {
             testId="discreet-toggle"
           />
           <button onClick={() => app.restorePremades()}>Restore premade characters</button>
+        </Section>
+
+        <Section title="App lock" id="set-lock">
+          <AppLockSettings Toggle={Toggle} lock={app.appLock?.lock} onLockNow={app.appLock?.lockNow} />
         </Section>
 
         {tryResult && <p className="hint">{tryResult}</p>}

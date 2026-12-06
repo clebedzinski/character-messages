@@ -1898,3 +1898,24 @@ button.pcard:disabled { opacity: 0.45; cursor: default; }
 .pane-single { display: flex; flex-direction: column; flex: 1; min-height: 0; width: min(760px, 100%); margin: 0 auto; position: relative; }
 .two-pane .row.active { background: var(--tonal, #d3e3fd); }
 .pane-main .bubble, .pane-single .bubble { max-width: min(100%, 620px); }
+
+/* Batch 10: app lock */
+.app-lock { position: fixed; inset: 0; z-index: 1000; background: var(--bg, #fff); color: var(--ink, #111); display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: calc(48px + env(safe-area-inset-top)) 24px calc(24px + env(safe-area-inset-bottom)); gap: 16px; overflow: auto; animation: fade-in 0.12s ease; }
+.app-lock-top { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; }
+.app-lock-top h2 { margin: 6px 0 0; font-size: 22px; font-weight: 500; }
+.app-lock-msg { margin: 0; color: var(--muted); font-size: 14px; min-height: 20px; }
+.pin-dots { display: flex; gap: 14px; margin-top: 8px; }
+.pin-dots span { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--muted); transition: background 0.1s; }
+.pin-dots span.on { background: var(--ink, #111); border-color: var(--ink, #111); }
+.pin-dots.shake { animation: pin-shake 0.4s ease; }
+@keyframes pin-shake { 0%, 100% { transform: translateX(0); } 20% { transform: translateX(-10px); } 40% { transform: translateX(10px); } 60% { transform: translateX(-6px); } 80% { transform: translateX(6px); } }
+.pin-pad { display: grid; grid-template-columns: repeat(3, 76px); gap: 14px 28px; justify-content: center; }
+.pin-key { width: 76px; height: 76px; border-radius: 50%; border: 0; background: var(--surface); color: inherit; font-size: 30px; font-weight: 400; display: grid; place-items: center; cursor: pointer; }
+.pin-key.small { background: transparent; font-size: 24px; }
+.pin-key:active { filter: brightness(0.9); }
+.pin-key:disabled { opacity: 0.4; }
+.app-lock-forgot { margin-bottom: 4px; }
+.app-lock-forgot-box { max-width: 380px; display: flex; flex-direction: column; gap: 10px; font-size: 14px; }
+.app-lock-forgot-box input { font: inherit; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--outline, rgba(127,127,127,.4)); background: transparent; color: inherit; }
+.app-lock-forgot-box .row-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.app-lock-settings { display: flex; flex-direction: column; gap: 6px; }

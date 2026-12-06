@@ -69,6 +69,7 @@ import { replyRecord, saveReplyInfo, holdPending, takePending, loadReplyIndex } 
 import { modelKey, localEntry } from './main.js'
 import { keepsNonSexual, isRealPerson, isSexualNote, BUNDLED_AVATARS, bundledAvatarUrl, buildSystemPrompt, buildHistoryMessages, getAvatarBlob, dbWasFresh, isPremadeId, isOwnMessage } from './main.js'
 import { useAutoBackup, restoreIfEmpty, takeRestoreNote } from './autobackup.js'
+import { useAppLock, hidesPreviews } from './applock.js'
 
 export const AppContext = createContext(null)
 export function useApp() {
@@ -1092,10 +1093,14 @@ export function AppProvider({ children }) {
     }
     const unread = conv?.unread ?? 1
     const icon = c.avatarOverride?.startsWith('data:') || c.avatarOverride?.startsWith('http') ? c.avatarOverride : BUNDLED_AVATARS.has(c.id) ? new URL(bundledAvatarUrl(c.id, '/character-messages/'), location.href).href : undefined
+    // With the app lock's hidden previews: no name, no text, no photo.
+    const hidden = hidesPreviews()
     await systemNotification(
       discreet
         ? { convId, title: 'Notes', body: 'You have a new note', icon: './notes-192.png', at: msg.createdAt, silent: quiet, vibrate: vibe, generic: true }
-        : { convId, title: c.name, body: text, icon, count: unread, at: msg.createdAt, silent: quiet, vibrate: vibe },
+        : hidden
+          ? { convId, title: 'Messages', body: 'New message', at: msg.createdAt, silent: quiet, vibrate: vibe, generic: true }
+          : { convId, title: c.name, body: text, icon, count: unread, at: msg.createdAt, silent: quiet, vibrate: vibe },
     )
   }
 
@@ -3792,7 +3797,10 @@ ${
     hasData: () => messagesRef.current.some(isOwnMessage) || charactersRef.current.some((c) => !isPremadeId(c.id)),
   })
 
+  const appLock = useAppLock()
+
   const value = {
+    appLock,
     ...autoBackup,
     ...life,
     ...world,

@@ -2995,7 +2995,7 @@ function buildHistoryMessages(e) {
     t.length ||
       t.push({
         role: `user`,
-        content: `${e.userName}: ${e.character.greeting}`,
+        content: `${e.userName}: ${e.character.greeting || `Hi`}`,
       }),
     t
   );

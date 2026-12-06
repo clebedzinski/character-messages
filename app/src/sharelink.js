@@ -5,6 +5,7 @@
 import { deflateSync, inflateSync, strToU8, strFromU8 } from 'fflate'
 import qrcode from 'qrcode-generator'
 import { isRealPerson } from './main.js'
+import { introLines, packIntro, unpackIntro, introPatch } from './intro.js'
 
 const FIELDS = [
   ['n', 'name'],
@@ -19,9 +20,9 @@ const FIELDS = [
   ['l', 'length'],
   ['tz', 'timeZone'],
 ]
-const LABELS = { g: 'their first message', s: 'texting style notes', a: 'their looks', tz: 'time zone', b: 'birthday', l: 'message length', p: 'part of who they are' }
+const LABELS = { i: 'the introduction', g: 'their first message', s: 'texting style notes', a: 'their looks', tz: 'time zone', b: 'birthday', l: 'message length', p: 'part of who they are' }
 // What goes first when it doesn't fit, in this order.
-const DROP = ['s', 'g', 'a', 'tz', 'b', 'l']
+const DROP = ['s', 'i', 'g', 'a', 'tz', 'b', 'l']
 // Characters in the packed part: a QR code of about version 25, which a
 // phone reads easily off another screen.
 export const LINK_MAX = 1100
@@ -42,6 +43,9 @@ export function appBase() {
 export function cardLink(c, base = appBase()) {
   const o = { v: 1 }
   for (const [k, f] of FIELDS) if (typeof c[f] === 'string' && c[f].trim()) o[k] = c[f].trim()
+  // An introduction with more than their one opening text rides along too.
+  const intro = introLines(c)
+  if (intro.length > 1 || intro[0]?.from === 'me') o.i = packIntro(intro)
   if (isRealPerson(c)) o.r = 1
   const dropped = []
   let packed = pack(o)
@@ -67,6 +71,7 @@ export function readCardLink(packed) {
   if (!o?.n) throw new Error('That link has no character in it.')
   const extra = { v: 1 }
   for (const [k, f] of FIELDS) if (k !== 'n' && typeof o[k] === 'string') extra[f] = o[k].slice(0, 20000)
+  if (typeof o.i === 'string' && o.i.trim()) Object.assign(extra, introPatch(unpackIntro(o.i.slice(0, 20000))))
   if (o.r) extra.realPerson = true
   return { name: String(o.n).slice(0, 80), description: extra.description ?? '', personality: '', scenario: '', greeting: extra.greeting ?? '', examples: '', book: null, extra }
 }

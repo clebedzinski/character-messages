@@ -480,7 +480,7 @@ export function MessageBubble({ message, mine, speaker, showSpeaker, highlight, 
               <>
                 <button
                   type="button"
-                  className={picOpen ? 'open' : ''}
+                  className={`mm-wide ${picOpen ? 'open' : ''}`}
                   onClick={(e) => {
                     e.stopPropagation()
                     setPicOpen((v) => !v)
@@ -499,32 +499,41 @@ export function MessageBubble({ message, mine, speaker, showSpeaker, highlight, 
             <button type="button" onClick={act(() => app.startReply(message.id))} data-testid="menu-reply">
               <span>↩️</span> Reply
             </button>
-            <button type="button" onClick={act(async () => app.showToast((await copyText(text || message.forward?.text || '')) ? 'Copied' : 'Could not copy'))}>
+            <button type="button" onClick={act(async () => app.showToast((await copyText(text || message.forward?.text || '')) ? 'Copied' : 'Could not copy'))} data-testid="menu-copy">
               <span>📋</span> Copy
             </button>
-            <button type="button" onClick={act(() => setDialog({ kind: 'forward' }))}>
+            <button type="button" onClick={act(() => setDialog({ kind: 'forward' }))} data-testid="menu-forward">
               <span>↪️</span> Forward
             </button>
-            <button type="button" onClick={act(() => app.reread(message.id))}>
-              <span>🔊</span> Play voice
-            </button>
-            <button type="button" onClick={act(() => setDialog({ kind: 'branch' }))}>
-              <span>🌿</span> New chat from here
-            </button>
-            <button type="button" onClick={act(() => setDialog({ kind: 'edit' }))}>
+            <button type="button" onClick={act(() => setDialog({ kind: 'edit' }))} data-testid="menu-edit">
               <span>✏️</span> Edit
             </button>
-            <button type="button" onClick={act(() => app.togglePin(message.id))}>
-              <span>📌</span> {message.pinned ? 'Unpin' : 'Pin'}
-            </button>
-            <button type="button" onClick={act(() => app.toggleStar(message.id))}>
+            <button type="button" onClick={act(() => app.toggleStar(message.id))} data-testid="menu-star">
               <span>⭐</span> {message.starred ? 'Unstar' : 'Star'}
             </button>
-            <button type="button" onClick={act(() => app.imagine(message.id))}>
+            <button type="button" onClick={act(() => app.togglePin(message.id))} data-testid="menu-pin">
+              <span>📌</span> {message.pinned ? 'Unpin' : 'Pin'}
+            </button>
+            <button type="button" onClick={act(() => app.reread(message.id))} data-testid="menu-play-voice">
+              <span>🔊</span> Play voice
+            </button>
+            <div className="mm-label">Story from here</div>
+            <button type="button" onClick={act(() => app.imagine(message.id))} data-testid="menu-imagine">
               <span>🎨</span> Imagine
             </button>
             <button type="button" onClick={act(() => setDialog({ kind: 'comic' }))} data-testid="menu-comic">
               <span>💬</span> Comic from here
+            </button>
+            {!mine && (
+              <button type="button" onClick={act(() => setDialog({ kind: 'redirect' }))} data-testid="menu-redirect">
+                <span>🧭</span> Redirect
+              </button>
+            )}
+            <button type="button" onClick={act(() => setDialog({ kind: 'rewind' }))} data-testid="menu-rewind">
+              <span>⏪</span> Rewind to here
+            </button>
+            <button type="button" onClick={act(() => setDialog({ kind: 'branch' }))} data-testid="menu-branch">
+              <span>🌿</span> New chat from here
             </button>
             {!mine && version?.photo?.status === 'sent' && (
               <button type="button" onClick={act(() => setDialog({ kind: 'shot' }))} data-testid="menu-different-shot">
@@ -536,16 +545,14 @@ export function MessageBubble({ message, mine, speaker, showSpeaker, highlight, 
                 <span>✨</span> Ask them to edit it
               </button>
             )}
-            <button type="button" onClick={act(() => setDialog({ kind: 'rewind' }))}>
-              <span>⏪</span> Rewind to here
-            </button>
             <button
               type="button"
-              className={senseOpen ? 'open' : ''}
+              className={`mm-wide ${senseOpen ? 'open' : ''}`}
               onClick={(e) => {
                 e.stopPropagation()
                 setSenseOpen((v) => !v)
               }}
+              data-testid="menu-sensory"
             >
               <span>🧠</span> Sensory Controls <b className="chev">{senseOpen ? '▾' : '▸'}</b>
             </button>
@@ -558,13 +565,9 @@ export function MessageBubble({ message, mine, speaker, showSpeaker, highlight, 
                 ))}
               </div>
             )}
-            {!mine && (
-              <button type="button" onClick={act(() => setDialog({ kind: 'redirect' }))}>
-                <span>🧭</span> Redirect
-              </button>
-            )}
             {!mine && message.sender === 'character' && (
               <>
+                <div className="mm-label">This reply</div>
                 <div className="menu-pair">
                   <button type="button" className={message.rating?.value === 'up' ? 'on' : ''} onClick={act(() => app.rateReply(message.id, 'up'))} data-testid="menu-rate-up">
                     <span>👍</span> Good one
@@ -581,7 +584,8 @@ export function MessageBubble({ message, mine, speaker, showSpeaker, highlight, 
                 </button>
               </>
             )}
-            <button type="button" className="danger-text" onClick={act(() => app.deleteMessage(message.id))}>
+            <div className="menu-sep mm-wide" />
+            <button type="button" className="danger-text mm-wide" onClick={act(() => app.deleteMessage(message.id))} data-testid="menu-delete">
               <span>🗑️</span> Delete
             </button>
           </div>

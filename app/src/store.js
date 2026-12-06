@@ -71,6 +71,7 @@ import { keepsNonSexual, isRealPerson, isSexualNote, BUNDLED_AVATARS, bundledAva
 import { useAutoBackup, restoreIfEmpty, takeRestoreNote } from './autobackup.js'
 import { useDriveBackup } from './drivebackup.js'
 import { useAppLock, hidesPreviews } from './applock.js'
+import { introLines, fillNames } from './intro.js'
 
 export const AppContext = createContext(null)
 export function useApp() {
@@ -3200,19 +3201,25 @@ ${
     const now = Date.now()
     return { id: makeId('c'), title, characterIds, updatedAt: now, createdAt: now, unread: 0, preview: '', ...extra }
   }
-  async function addGreeting(convId, characterIds, at = Date.now()) {
-    if (characterIds.length !== 1) return
+  // A new one-on-one chat starts with the character's introduction: their
+  // texts and yours, in order, a little apart and ending now. Returns their
+  // id when it ends with your text, so they answer it.
+  async function addIntro(convId, characterIds, at = Date.now()) {
+    if (characterIds.length !== 1) return null
     const c = findCharacter(characterIds[0])
-    if (!c?.greeting) return
-    await putMessage({
-      id: makeId('m'),
-      conversationId: convId,
-      sender: 'character',
-      characterId: c.id,
-      versions: [{ text: c.greeting, createdAt: at }],
-      versionIndex: 0,
-      createdAt: at,
-    })
+    const lines = introLines(c)
+    if (!lines.length) return null
+    const userName = personaFor(convId)?.name || settingsRef.current.displayName || 'you'
+    for (let i = 0; i < lines.length; i++) {
+      const t = at - (lines.length - 1 - i) * 25e3
+      const text = fillNames(lines[i].text, userName, c.name)
+      const base = { id: makeId('m'), conversationId: convId, versions: [{ text, createdAt: t }], versionIndex: 0, createdAt: t, intro: true }
+      await putMessage(lines[i].from === 'me' ? { ...base, sender: 'user' } : { ...base, sender: 'character', characterId: c.id })
+    }
+    return lines.at(-1).from === 'me' ? c.id : null
+  }
+  function answerIntro(convId, characterId) {
+    if (characterId) generateFor(convId, characterId, { mode: 'reply', token: tokenRef.current })
   }
   async function startChat(ids, title = '') {
     if (ids.length === 1) {
@@ -3226,8 +3233,9 @@ ${
     }
     const conv = newConversation(ids, title)
     await putConversation(conv)
-    await addGreeting(conv.id, ids, conv.createdAt)
+    const answers = await addIntro(conv.id, ids, conv.createdAt)
     go({ name: 'chat', id: conv.id, tab: 'chat' })
+    answerIntro(conv.id, answers)
   }
   // Starts another saved history with the same people.
   async function newHistory(convId, title = '') {
@@ -3235,8 +3243,9 @@ ${
     if (!src) return
     const conv = newConversation([...src.characterIds], title, { theme: src.theme })
     await putConversation(conv)
-    await addGreeting(conv.id, conv.characterIds, conv.createdAt)
+    const answers = await addIntro(conv.id, conv.characterIds, conv.createdAt)
     go({ name: 'chat', id: conv.id, tab: 'chat' })
+    answerIntro(conv.id, answers)
   }
   async function copyMessagesInto(srcConvId, destConvId, upTo) {
     const db = await getDb()
@@ -3361,7 +3370,7 @@ ${
     const conv = findConversation(convId)
     if (!conv) return
     await deleteMessagesWhere((m) => m.conversationId === convId)
-    if (conv.characterIds.length === 1) await addGreeting(convId, conv.characterIds)
+    if (conv.characterIds.length === 1 && introLines(findCharacter(conv.characterIds[0])).length) answerIntro(convId, await addIntro(convId, conv.characterIds))
     else await putConversation({ ...conv, preview: '', updatedAt: Date.now() })
   }
   async function setSubscribed(convId, on) {

@@ -12,6 +12,8 @@ import { autoResearch, photoToDataUrl } from '../research.js'
 import { Floating } from './Floating.jsx'
 import { ConsentChoice } from './ConsentChoice.jsx'
 import { PhotoPicker } from './PhotoPicker.jsx'
+import { IntroEditor } from './ProfileFields.jsx'
+import { readIntro, introDraft, introPatch } from '../intro.js'
 
 const SYSTEM = `You study material about one person (or an existing fictional character) and write a contact for a private roleplay texting app that talks exactly like them.
 Ground everything in the material. Capture their real voice: vocabulary, slang, spelling, punctuation, emoji habits, message length, humour, wit, how they banter, tease and react, and how they talk to the user. Fill gaps plausibly but never contradict the material.
@@ -32,7 +34,7 @@ Return JSON with these keys:
 - kind: one of real_person, fictional_character, original
 - gender: one of female, male, nonbinary, creature, object
 - description: one or two vivid sentences about who they are
-- greeting: the first text they would send the user right now, in their exact voice
+- intro: how a new chat with the user opens, as an array of 1 to 4 texts in order, each {"from": "them" or "me", "text": "..."}. Usually just them texting first; when the material shows how the two of them usually start talking, follow that back and forth. Each text in its sender's exact voice
 - persona: a detailed second-person brief that starts "You are <name>." Cover who they are and their life, personality, values, how they feel about the user and their shared history, inside jokes, and how they handle conflict, flirting, boredom and excitement.
 - speaking_style: precise rules for how they write and talk (capitalisation, punctuation, spelling quirks, slang, emoji, typical length, how they open and close conversations, catchphrases, verbal tics)
 - humor: their sense of humour and wit, with concrete examples of the kind of jokes and comebacks they make
@@ -467,7 +469,7 @@ export function ImportContact() {
           name: finalName,
           gender: ['female', 'male', 'nonbinary', 'creature', 'object'].includes(json.gender) ? json.gender : researchResult?.gender || base.gender,
           description: json.description || base.description,
-          greeting: json.greeting || base.greeting,
+          ...readIntro(json.intro, json.greeting || base.greeting),
           persona,
           memory,
           length,
@@ -970,7 +972,7 @@ export function ImportContact() {
                   </select>
                 </label>
                 {field('description', 'Description', 3)}
-                {field('greeting', 'Greeting', 3)}
+                <IntroEditor lines={introDraft(draft)} onChange={(lines) => setDraft((d) => ({ ...d, ...introPatch(lines) }))} name={draft.name} testId="import-intro" />
                 {field('persona', 'Persona', 14)}
                 {memoryNotes('self', `What ${firstName} remembers about themselves`, `Something true about ${firstName}`, 'import-mem-self')}
                 {memoryNotes('looks', `How ${firstName} looks`, "e.g. Hazel eyes, 5'7\"", 'import-mem-looks')}

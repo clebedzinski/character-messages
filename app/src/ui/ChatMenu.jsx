@@ -48,10 +48,30 @@ export function ChatMenu({ conversation, members, messages }) {
   }, [convId])
   const persona = app.personaFor(convId)
 
+  // Which folding group of the ⋮ menu is open; remembered so the one used last opens again.
+  const [group, setGroup] = useState(() => {
+    try {
+      return localStorage.getItem('chat-menu-group') || ''
+    } catch {
+      return ''
+    }
+  })
+  function toggleGroup(id) {
+    const next = group === id ? '' : id
+    setGroup(next)
+    try {
+      localStorage.setItem('chat-menu-group', next)
+    } catch {
+      /* optional */
+    }
+  }
+
   function item(icon, label, onClick, extra = {}) {
     return (
       <button
+        key={extra.testId ?? label}
         type="button"
+        role="menuitem"
         data-testid={extra.testId}
         className={extra.className}
         onClick={(e) => {
@@ -65,12 +85,132 @@ export function ChatMenu({ conversation, members, messages }) {
       </button>
     )
   }
+  function tile(icon, label, onClick, testId, count) {
+    return (
+      <button
+        type="button"
+        role="menuitem"
+        data-testid={testId}
+        onClick={(e) => {
+          e.stopPropagation()
+          setOpen(null)
+          onClick()
+        }}
+      >
+        <span>{icon}</span>
+        <small>{label}</small>
+        {count > 0 && <i className="cm-count">{count}</i>}
+      </button>
+    )
+  }
 
   function jump(messageId, term) {
     close()
     app.go({ name: 'chat', id: convId, tab: 'chat' })
     app.setFocus({ messageId, term, at: Date.now() })
   }
+
+  const ambienceOn = !!(conversation.ambience ?? app.settings.ambience === 'auto')
+  const cameoHere = conversation.cameo && members.some((m) => m.id === conversation.cameo.id)
+  // The ⋮ menu, folded into groups so it stays short: what you do most sits on top.
+  const groups = open
+    ? [
+        {
+          id: 'story',
+          icon: '🎬',
+          label: 'Story',
+          hint: 'Scenarios, twists, time skips…',
+          items: [
+            item('🎬', 'New scenario', () => setWin('scenario'), { testId: 'menu-scenario' }),
+            app.settings.storyChoices !== false && item('🔀', 'What now?', () => app.askChoices(convId), { testId: 'menu-what-now' }),
+            item('🌀', 'Plot twist', () => setWin('twist'), { testId: 'menu-plot-twist' }),
+            item('⏩', 'Time skip', () => setWin('skip'), { testId: 'menu-time-skip' }),
+            item('🎯', conversation.goal ? `Goal · ${conversation.goal.done ? 'done' : `${conversation.goal.progress}%`}` : 'Story goal', () => setWin('goal'), { testId: 'menu-goal' }),
+            item('🗺️', 'Story map', () => setWin('map'), { testId: 'menu-map' }),
+            item('📜', 'Narrator', () => app.toggleNarrator(convId), { state: !!conversation.narrator, testId: 'menu-narrator' }),
+            cameoHere
+              ? item('👋', 'Send them off', () => app.sendOff(convId), { testId: 'menu-send-off' })
+              : item('🚪', 'Bring someone in', () => setWin('bring-in'), { testId: 'menu-bring-in' }),
+            item('🎭', persona ? `You as ${persona.name}` : 'You as…', () => setWin('persona'), { testId: 'menu-persona' }),
+            item('📚', 'World book', () => setWin('world-book'), { testId: 'menu-world-book' }),
+          ],
+        },
+        {
+          id: 'together',
+          icon: '🎲',
+          label: 'Together',
+          hint: 'Games, dates, polls, lists…',
+          items: [
+            item('🎲', 'Play a game', () => setWin('games'), { testId: 'menu-games' }),
+            item('💘', conversation.activeDate ? 'On a date…' : 'Plan a date', () => setWin('date'), { testId: 'menu-date' }),
+            single && !isRealPerson(single) && app.settings.photos !== false && item('📸', 'Photo of us', () => app.askTogether(convId), { testId: 'menu-together' }),
+            item('📊', 'Poll', () => setWin('poll'), { testId: 'menu-poll' }),
+            item('📝', 'Shared lists', () => setWin('lists'), { testId: 'menu-lists' }),
+            item('⏳', 'Countdowns', () => setWin('countdowns'), { testId: 'menu-countdowns' }),
+            single && !single.blocked && item('⏰', 'Wake-up call', () => setWin('wake'), { testId: 'menu-wake-call' }),
+            single && !single.blocked && app.settings.news !== false && item('📰', "What's happening", () => app.bringUpNews(convId, single.id), { testId: 'menu-news' }),
+          ],
+        },
+        single && {
+          id: 'life',
+          icon: '📔',
+          label: `${single.name.split(' ')[0]}'s life`,
+          hint: 'Diary, mood calendar, Wrapped',
+          items: [
+            item('📔', 'Their diary', () => setWin('diary'), { testId: 'menu-diary' }),
+            item('📅', 'Mood calendar', () => setWin('moods'), { testId: 'menu-moods' }),
+            item('🎁', 'Wrapped', () => setWin('wrapped'), { testId: 'menu-wrapped' }),
+          ],
+        },
+        {
+          id: 'look',
+          icon: '🎨',
+          label: 'Look & sound',
+          hint: 'Theme, wallpaper, sounds…',
+          items: [
+            item('🎨', 'Chat theme', () => setWin('theme'), { testId: 'menu-theme' }),
+            item('🖼️', 'Wallpaper', () => setWin('wallpaper'), { testId: 'menu-wallpaper' }),
+            item('🔊', 'Read replies aloud', () => app.updateSettings({ ttsEnabled: !app.settings.ttsEnabled }), { state: app.settings.ttsEnabled, testId: 'menu-read-aloud' }),
+            members.length === 1 && item('🎧', 'Hands-free', app.toggleVoiceSession, { state: !!app.voiceSession, testId: 'menu-handsfree' }),
+            (app.settings.ambience ?? 'menu') !== 'off' &&
+              item('🌧️', 'Ambient sound', () => app.patchConversation(convId, { ambience: !ambienceOn }), { state: ambienceOn, testId: 'menu-ambience' }),
+          ],
+        },
+        {
+          id: 'replies',
+          icon: '🤖',
+          label: 'How they reply',
+          hint: 'Texting pace, banter, memory…',
+          items: [
+            item('📱', 'Simulated texting', () => app.setSimulatedTexting(!app.settings.simulatedTexting), { state: !!app.settings.simulatedTexting, testId: 'menu-simulated' }),
+            item('💬', 'Auto banter', () => app.updateSettings({ autoBanter: !app.settings.autoBanter }), { state: app.settings.autoBanter, testId: 'menu-banter' }),
+            item('🧮', 'Memory budget', () => setWin('budget'), { testId: 'menu-budget' }),
+          ],
+        },
+        {
+          id: 'details',
+          icon: '👥',
+          label: 'Chat details',
+          hint: members.length > 1 ? 'People, rename, export…' : 'Rename, export, block…',
+          items: [
+            item('👥', members.length > 1 ? 'Add or remove people' : 'Add people', () => setWin('people'), { testId: 'open-people' }),
+            item('✏️', 'Rename', () => setWin('rename'), { testId: 'menu-rename' }),
+            item('📤', 'Export chat', () => setWin('export'), { testId: 'menu-export' }),
+            conversation.unsubscribed
+              ? item('🔔', 'Resubscribe', () => app.send(convId, 'START'), { testId: 'menu-unsubscribe' })
+              : item('🔕', 'Unsubscribe', () => app.unsubscribe(convId), { testId: 'menu-unsubscribe' }),
+            single
+              ? item('⛔', single.blocked ? `Unblock ${single.name.split(' ')[0]}` : `Block ${single.name.split(' ')[0]}`, () => (single.blocked ? app.toggleBlock(single.id) : setWin('block')), { testId: 'menu-block' })
+              : item('⛔', 'Block…', () => setWin('block-group'), { testId: 'menu-block' }),
+            item('🧹', 'Clear chat', () => setWin('clear'), { testId: 'clear-chat' }),
+          ],
+        },
+      ]
+        .filter(Boolean)
+        .map((g) => ({ ...g, items: g.items.filter(Boolean) }))
+    : []
+  const pinnedCount = open ? messages.filter((m) => m.pinned).length : 0
+  const starredCount = open ? messages.filter((m) => m.starred).length : 0
 
   return (
     <>
@@ -87,70 +227,44 @@ export function ChatMenu({ conversation, members, messages }) {
         <IconMore />
       </button>
       {open && (
-        <PointMenu x={open.x} y={open.y} width={248} onClose={() => setOpen(null)} className="chat-menu">
+        <PointMenu x={open.x} y={open.y} width={268} onClose={() => setOpen(null)} className="chat-menu">
           <div data-testid="chat-menu">
-            {item('⚙️', 'Main settings', () => app.go({ name: 'settings' }))}
-            {item('📤', 'Export chat', () => setWin('export'), { testId: 'menu-export' })}
-            {item('👥', 'Add/Remove people', () => setWin('people'), { testId: 'open-people' })}
-            {item('📌', 'Pinned messages', () => setWin('pinned'), { testId: 'menu-pinned' })}
-            {item('⭐', 'Starred', () => setWin('starred'), { testId: 'menu-starred' })}
-            {item('🔍', 'Search', () => setWin('search'), { testId: 'menu-search' })}
-            {item('🎨', 'Chat theme', () => setWin('theme'), { testId: 'menu-theme' })}
-            {item('🖼️', 'Wallpaper', () => setWin('wallpaper'), { testId: 'menu-wallpaper' })}
+            <div className="cm-quick">
+              {tile('🔍', 'Search', () => setWin('search'), 'menu-search')}
+              {tile('📌', 'Pinned', () => setWin('pinned'), 'menu-pinned', pinnedCount)}
+              {tile('⭐', 'Starred', () => setWin('starred'), 'menu-starred', starredCount)}
+              {tile('🧠', 'Memory', () => setWin('memory'), 'menu-memory')}
+            </div>
+            {groups.map((g) => {
+              const on = group === g.id
+              return (
+                <div key={g.id} className={`cm-group ${on ? 'open' : ''}`}>
+                  <button
+                    type="button"
+                    className="cm-group-head"
+                    aria-expanded={on}
+                    data-testid={`menu-group-${g.id}`}
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      toggleGroup(g.id)
+                    }}
+                  >
+                    <span>{g.icon}</span>
+                    <span className="cm-group-text">
+                      <b>{g.label}</b>
+                      {!on && <small>{g.hint}</small>}
+                    </span>
+                    <b className="chev">{on ? '▾' : '▸'}</b>
+                  </button>
+                  {on && <div className="cm-items">{g.items}</div>}
+                </div>
+              )
+            })}
+            <div className="menu-sep" />
             {item('🗄️', 'Archive', () => app.archiveConversation(convId), { testId: 'menu-archive' })}
-            {item('🗑️', 'Trash', () => setWin('trash'), { testId: 'menu-trash', className: 'danger-text' })}
-            {conversation.unsubscribed
-              ? item('🔔', 'Resubscribe', () => app.send(convId, 'START'), { testId: 'menu-unsubscribe' })
-              : item('🔕', 'Unsubscribe', () => app.unsubscribe(convId), { testId: 'menu-unsubscribe' })}
-            {single
-              ? item('⛔', single.blocked ? 'Unblock' : 'Block', () => (single.blocked ? app.toggleBlock(single.id) : setWin('block')), {
-                  testId: 'menu-block',
-                })
-              : item('⛔', 'Block…', () => setWin('block-group'), { testId: 'menu-block' })}
+            {item('🗑️', 'Delete chat', () => setWin('trash'), { testId: 'menu-trash', className: 'danger-text' })}
             <div className="menu-sep" />
-            {item('✏️', 'Rename', () => setWin('rename'))}
-            {item('🧹', 'Clear chat', () => setWin('clear'), { testId: 'clear-chat' })}
-            {item('💬', 'Auto banter', () => app.updateSettings({ autoBanter: !app.settings.autoBanter }), { state: app.settings.autoBanter })}
-            {item('🔊', 'Automatically read aloud', () => app.updateSettings({ ttsEnabled: !app.settings.ttsEnabled }), {
-              state: app.settings.ttsEnabled,
-            })}
-            {members.length === 1 && item('🎧', 'Hands-free', app.toggleVoiceSession, { state: !!app.voiceSession, testId: 'menu-handsfree' })}
-            {(app.settings.ambience ?? 'menu') !== 'off' &&
-              item('🌧️', 'Ambient sound', () => app.patchConversation(convId, { ambience: !(conversation.ambience ?? app.settings.ambience === 'auto') }), {
-                state: !!(conversation.ambience ?? app.settings.ambience === 'auto'),
-                testId: 'menu-ambience',
-              })}
-            {item('📱', 'Simulated texting', () => app.setSimulatedTexting(!app.settings.simulatedTexting), {
-              state: !!app.settings.simulatedTexting,
-              testId: 'menu-simulated',
-            })}
-            <div className="menu-sep" />
-            {item('🧠', 'Memory', () => setWin('memory'), { testId: 'menu-memory' })}
-            {item('🧮', 'Memory budget', () => setWin('budget'), { testId: 'menu-budget' })}
-            <div className="menu-sep" />
-            {item('🎭', persona ? `You as ${persona.name}` : 'You as…', () => setWin('persona'), { testId: 'menu-persona' })}
-            {item('🎬', 'New scenario', () => setWin('scenario'), { testId: 'menu-scenario' })}
-            {item('💘', conversation.activeDate ? 'On a date…' : 'Plan a date', () => setWin('date'), { testId: 'menu-date' })}
-            {item('🎲', 'Play a game', () => setWin('games'), { testId: 'menu-games' })}
-            {item('📜', 'Narrator', () => app.toggleNarrator(convId), { state: !!conversation.narrator, testId: 'menu-narrator' })}
-            {item('🗺️', 'Story map', () => setWin('map'), { testId: 'menu-map' })}
-            {item('⏩', 'Time skip', () => setWin('skip'), { testId: 'menu-time-skip' })}
-            {item('🌀', 'Plot twist', () => setWin('twist'), { testId: 'menu-plot-twist' })}
-            {single && !single.blocked && app.settings.news !== false && item('📰', "What's happening", () => app.bringUpNews(convId, single.id), { testId: 'menu-news' })}
-            {item('⏳', 'Countdowns', () => setWin('countdowns'), { testId: 'menu-countdowns' })}
-            {app.settings.storyChoices !== false && item('🔀', 'What now?', () => app.askChoices(convId), { testId: 'menu-what-now' })}
-            {item('🎯', conversation.goal ? `Goal · ${conversation.goal.done ? 'done' : `${conversation.goal.progress}%`}` : 'Story goal', () => setWin('goal'), { testId: 'menu-goal' })}
-            {item('📝', 'Shared lists', () => setWin('lists'), { testId: 'menu-lists' })}
-            {conversation.cameo && members.some((m) => m.id === conversation.cameo.id)
-              ? item('👋', 'Send them off', () => app.sendOff(convId), { testId: 'menu-send-off' })
-              : item('🚪', 'Bring someone in', () => setWin('bring-in'), { testId: 'menu-bring-in' })}
-            {item('📊', 'Poll', () => setWin('poll'), { testId: 'menu-poll' })}
-            {single && !isRealPerson(single) && app.settings.photos !== false && item('📸', 'Photo of us', () => app.askTogether(convId), { testId: 'menu-together' })}
-            {item('📚', 'World book', () => setWin('world-book'), { testId: 'menu-world-book' })}
-            {single && !single.blocked && item('⏰', 'Wake-up call', () => setWin('wake'), { testId: 'menu-wake-call' })}
-            {single && item('🎁', 'Wrapped', () => setWin('wrapped'), { testId: 'menu-wrapped' })}
-            {single && item('📔', 'Their diary', () => setWin('diary'), { testId: 'menu-diary' })}
-            {single && item('📅', 'Mood calendar', () => setWin('moods'), { testId: 'menu-moods' })}
+            {item('⚙️', 'Settings', () => app.go({ name: 'settings' }), { testId: 'menu-settings' })}
           </div>
         </PointMenu>
       )}

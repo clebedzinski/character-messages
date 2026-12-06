@@ -10,6 +10,7 @@ import { VOICE_ENGINES, activeEngine, listEngineVoices, voiceFor, speak, canMake
 import { VoiceDesigner } from './MediaWindows.jsx'
 import { SoundPicker, VibePicker } from './SoundPickers.jsx'
 import { DAYS, defaultSchedule, describeSchedule, availability, generateSchedule, timeIn } from '../schedule.js'
+import { INTRO_MAX_LINES, introDraft, introPatch } from '../intro.js'
 
 let ZONES = null
 export function allZones() {
@@ -65,7 +66,7 @@ export function useLiveDraft(stored, save, delay = 600) {
   return [draft, patch, savedAt]
 }
 
-// Persona, tuner, greeting and gender.
+// Persona, tuner, introduction and gender.
 export function PersonaFields({ c, patch, withDescription = false }) {
   const [tuning, setTuning] = useState(false)
   const [undoPersona, setUndoPersona] = useState(null)
@@ -101,10 +102,7 @@ export function PersonaFields({ c, patch, withDescription = false }) {
           }}
         />
       )}
-      <label className="field">
-        Greeting
-        <textarea value={c.greeting} onChange={(e) => patch({ greeting: e.target.value })} />
-      </label>
+      <IntroEditor lines={introDraft(c)} onChange={(lines) => patch(introPatch(lines))} name={c.name} />
       <label className="field">
         Gender
         <select value={c.gender} onChange={(e) => patch({ gender: e.target.value })}>
@@ -116,6 +114,67 @@ export function PersonaFields({ c, patch, withDescription = false }) {
         </select>
       </label>
     </>
+  )
+}
+
+// The introduction: how a new chat starts, as their texts and yours in order.
+export function IntroEditor({ lines, onChange, name, testId = 'intro-editor' }) {
+  const first = (name || '').trim().split(' ')[0] || 'Them'
+  const set = (i, p) => onChange(lines.map((l, j) => (j === i ? { ...l, ...p } : l)))
+  const move = (i, d) => {
+    const j = i + d
+    if (j < 0 || j >= lines.length) return
+    const next = [...lines]
+    ;[next[i], next[j]] = [next[j], next[i]]
+    onChange(next)
+  }
+  const add = (from) => onChange([...lines, { from, text: '' }])
+  const full = lines.length >= INTRO_MAX_LINES
+  return (
+    <div className="field intro-editor" data-testid={testId} data-keywords="greeting first message opening introduction">
+      Introduction
+      <small className="hint">How a new chat with {first} starts: their texts and yours, in order. Tap a name to switch who sends it.</small>
+      {lines.length === 0 && <p className="intro-empty">No introduction, so a new chat starts empty.</p>}
+      {lines.length > 0 && (
+        <ol className="intro-lines">
+          {lines.map((l, i) => (
+            <li key={i} className={`intro-line ${l.from}`} data-testid="intro-line" data-from={l.from}>
+              <span className="intro-head">
+                <button type="button" className="intro-who" onClick={() => set(i, { from: l.from === 'me' ? 'them' : 'me' })} aria-label={`Sent by ${l.from === 'me' ? 'you' : first}. Tap to switch.`} data-testid="intro-who">
+                  {l.from === 'me' ? 'You' : first}
+                </button>
+                <span className="intro-tools">
+                  <button type="button" aria-label="Move up" disabled={i === 0} onClick={() => move(i, -1)}>
+                    ↑
+                  </button>
+                  <button type="button" aria-label="Move down" disabled={i === lines.length - 1} onClick={() => move(i, 1)}>
+                    ↓
+                  </button>
+                  <button type="button" aria-label="Remove" onClick={() => onChange(lines.filter((_, j) => j !== i))} data-testid="intro-remove">
+                    ✕
+                  </button>
+                </span>
+              </span>
+              <textarea rows={2} value={l.text} onChange={(e) => set(i, { text: e.target.value })} placeholder={l.from === 'me' ? 'What you text' : `What ${first} texts`} data-testid="intro-text" />
+            </li>
+          ))}
+        </ol>
+      )}
+      <span className="intro-add">
+        <button type="button" className="chip" disabled={full} onClick={() => add('them')} data-testid="intro-add-them">
+          + {first} texts
+        </button>
+        <button type="button" className="chip" disabled={full} onClick={() => add('me')} data-testid="intro-add-me">
+          + You text
+        </button>
+      </span>
+      {lines.at(-1)?.from === 'me' && lines.at(-1)?.text.trim() && (
+        <small className="hint" data-testid="intro-answers">
+          It ends with your text, so {first} answers it when a new chat starts.
+        </small>
+      )}
+      {lines.some((l) => /\{\{\s*(user|char)\s*\}\}/i.test(l.text)) && <small className="hint">{'{{user}}'} becomes your name and {'{{char}}'} becomes theirs.</small>}
+    </div>
   )
 }
 

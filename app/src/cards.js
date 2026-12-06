@@ -52,7 +52,7 @@ export function embedCard(pngBytes, json) {
 // ---------- the card ----------
 // Who they are, never what came from your chats (memories, how they've
 // changed with you, chat history).
-const KEEP = ['persona', 'description', 'greeting', 'gender', 'category', 'length', 'maxTokens', 'schedule', 'typos', 'birthday', 'place', 'timeZone', 'aiVoices', 'voiceURI', 'pitch', 'rate', 'look', 'appearance', 'styleNotes']
+const KEEP = ['persona', 'description', 'greeting', 'intro', 'gender', 'category', 'length', 'maxTokens', 'schedule', 'typos', 'birthday', 'place', 'timeZone', 'aiVoices', 'voiceURI', 'pitch', 'rate', 'look', 'appearance', 'styleNotes']
 export function cardJson(c, { worldBook = [] } = {}) {
   const first = c.name.split(' ')[0].toLowerCase()
   const lore = worldBook.filter((e) => `${e.title ?? ''} ${(e.keys ?? []).join(' ')} ${e.text ?? ''}`.toLowerCase().includes(first))

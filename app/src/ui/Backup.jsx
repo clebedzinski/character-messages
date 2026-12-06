@@ -445,7 +445,7 @@ function RestoreWelcome() {
           className="text-action"
           onClick={() => {
             try {
-              sessionStorage.setItem('settings-jump', 'set-backup')
+              sessionStorage.setItem('settings-jump', 'set-drive-backup')
             } catch {}
             app.go({ name: 'settings' })
           }}

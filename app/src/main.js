@@ -9,6 +9,7 @@ import {
   StrictMode,
 } from "react";
 import { jsx, jsxs, Fragment } from "react/jsx-runtime";
+import { createPortal } from "react-dom";
 import { diag, setQueueProbe } from "./diagnostics.js";
 import { localChat, LOCAL_PREFIX } from "./local.js";
 import { noteGen, genAt, openGen, pictureAction, pictureCaps } from "./gen.js";
@@ -289,7 +290,9 @@ function ImageMenu({ x: e, y: t, src: n, name: r, onClose: i, actions: extra = [
       },
       key,
     );
-  return jsxs(Fragment, {
+  // On the page itself: inside a chat bubble (which slides), a fixed menu
+  // would be placed relative to the bubble and land off screen.
+  return createPortal(jsxs(Fragment, {
     children: [
       jsx(`button`, {
         type: `button`,
@@ -319,7 +322,7 @@ function ImageMenu({ x: e, y: t, src: n, name: r, onClose: i, actions: extra = [
         ],
       }),
     ],
-  });
+  }), document.body);
 }
 function ViewableImage({ src: e, name: t, alt: n, className: r, actions: extra }) {
   let { open: i } = useImageViewer(),

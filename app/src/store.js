@@ -69,6 +69,7 @@ import { replyRecord, saveReplyInfo, holdPending, takePending, loadReplyIndex } 
 import { modelKey, localEntry } from './main.js'
 import { keepsNonSexual, isRealPerson, isSexualNote, BUNDLED_AVATARS, bundledAvatarUrl, buildSystemPrompt, buildHistoryMessages, getAvatarBlob, dbWasFresh, isPremadeId, isOwnMessage } from './main.js'
 import { useAutoBackup, restoreIfEmpty, takeRestoreNote } from './autobackup.js'
+import { useDriveBackup } from './drivebackup.js'
 import { useAppLock, hidesPreviews } from './applock.js'
 
 export const AppContext = createContext(null)
@@ -4054,6 +4055,12 @@ ${
     dataVersion,
     hasData: () => messagesRef.current.some(isOwnMessage) || charactersRef.current.some((c) => !isPremadeId(c.id)),
   })
+  // Backups to a folder in your Google Drive, through a script you set up once.
+  const driveBackup = useDriveBackup({
+    ready,
+    dataVersion,
+    hasData: () => messagesRef.current.some(isOwnMessage) || charactersRef.current.some((c) => !isPremadeId(c.id)),
+  })
 
   const appLock = useAppLock()
 
@@ -4066,6 +4073,7 @@ ${
     morning,
     dismissMorning,
     ...autoBackup,
+    ...driveBackup,
     ...life,
     ...world,
     ...story,

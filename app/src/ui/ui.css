@@ -1946,3 +1946,15 @@ button.pcard:disabled { opacity: 0.45; cursor: default; }
 .pic-choose figure { margin: 0; text-align: center; }
 .pic-choose img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 14px; background: var(--surface-2); }
 .pic-choose figcaption { margin-top: 4px; font-size: 13px; color: var(--muted); }
+
+/* Back up to Google Drive (the script you paste once) */
+.dbk-steps { margin: 8px 0 10px; padding-left: 22px; display: grid; gap: 12px; font-size: 14px; }
+.dbk-steps li > span { display: block; }
+.dbk-steps li > span + span { margin-top: 6px; }
+.dbk-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.dbk-row input { flex: 1 1 200px; min-width: 0; font: inherit; font-size: 14px; padding: 9px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface-2); color: inherit; }
+.dbk-row a.chip { text-decoration: none; }
+.dbk-script { max-height: 260px; overflow: auto; font-size: 11.5px; line-height: 1.4; padding: 10px; border-radius: 10px; background: var(--surface-2); white-space: pre; user-select: text; }
+.dbk-list { display: grid; gap: 8px; margin-top: 8px; }
+.dbk-copy-row { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; padding: 10px 14px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface-2); color: inherit; font: inherit; }
+.dbk-copy-row small { color: var(--muted); }

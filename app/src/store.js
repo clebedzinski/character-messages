@@ -67,7 +67,7 @@ import { loadAudio } from './voicenotes.js'
 import { useSync, noteDeleted } from './sync.js'
 import { replyRecord, saveReplyInfo, holdPending, takePending, loadReplyIndex } from './replyinfo.js'
 import { modelKey, localEntry } from './main.js'
-import { keepsNonSexual, isRealPerson, isSexualNote, BUNDLED_AVATARS, bundledAvatarUrl, buildSystemPrompt, buildHistoryMessages, getAvatarBlob, dbWasFresh, isPremadeId, isOwnMessage } from './main.js'
+import { replyCapWords, keepsNonSexual, isRealPerson, isSexualNote, BUNDLED_AVATARS, bundledAvatarUrl, buildSystemPrompt, buildHistoryMessages, getAvatarBlob, dbWasFresh, isPremadeId, isOwnMessage } from './main.js'
 import { useAutoBackup, restoreIfEmpty, takeRestoreNote } from './autobackup.js'
 import { useDriveBackup } from './drivebackup.js'
 import { useAppLock, hidesPreviews } from './applock.js'
@@ -448,7 +448,7 @@ export function AppProvider({ children }) {
     const userName = userNameFor(convId)
     const ctx = promptContext(convId, characterId)
     const history = recentHistory(convId)
-    const system = buildSystemPrompt({ character, others: charactersRef.current, userName, history, autoRemove: ctx.autoRemove, participants: ctx.participants, pinned: ctx.pinned, memory: ctx.memory, photos: st.photos, moodTags: st.moodTags, games: st.games !== false, extras: ctx.extras })
+    const system = buildSystemPrompt({ character, capWords: replyCapWords(character, st), others: charactersRef.current, userName, history, autoRemove: ctx.autoRemove, participants: ctx.participants, pinned: ctx.pinned, memory: ctx.memory, photos: st.photos, moodTags: st.moodTags, games: st.games !== false, extras: ctx.extras })
     const chat = buildHistoryMessages({ character, characters: charactersRef.current, userName, history })
       .map((m) => (typeof m.content === 'string' ? m.content : ''))
       .join('\n')

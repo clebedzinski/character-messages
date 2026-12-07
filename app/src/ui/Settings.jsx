@@ -1,7 +1,7 @@
 // Main settings. AI models are grouped per provider and fold away.
 import { useEffect, useRef, useState } from 'react'
 import { useApp } from '../store.js'
-import { IconBack, IconCheck, IconKey, PROVIDERS, PROVIDER_LABELS, IMAGE_PROVIDERS, modelTier } from '../main.js'
+import { IconBack, IconCheck, IconKey, PROVIDERS, PROVIDER_LABELS, IMAGE_PROVIDERS, modelTier, REPLY_CAPS } from '../main.js'
 import { VOICE_ENGINES, DEFAULT_VOICE_MODELS, activeEngine, speak, engineReady } from '../voice.js'
 import { GAMES } from '../games/engine.js'
 import { GameOverlay } from '../games/GameOverlay.jsx'
@@ -412,6 +412,17 @@ export function SettingsScreen() {
             onChange={(v) => app.setSimulatedTexting(v)}
           />
           <Toggle label="Mood emojis" hint="Characters tag how they feel, shown in Histories and the chat header." checked={s.moodTags !== false} onChange={(v) => set({ moodTags: v })} />
+          <label className="field" data-keywords="reply length long short tokens words limit cap max maximum">
+            Longest reply
+            <select value={s.replyCapWords ?? 0} onChange={(e) => set({ replyCapWords: Number(e.target.value) })} data-testid="set-reply-cap">
+              {REPLY_CAPS.map((w) => (
+                <option key={w} value={w}>
+                  {w ? `About ${w} words` : 'No limit'}
+                </option>
+              ))}
+            </select>
+            <small className="hint">The length of each text comes from who they are, the story and their mood: one word, or a long rush when the moment calls for it. This is the only limit, and a character can have their own on their profile.</small>
+          </label>
           <Toggle
             label="Texting extras"
             hint="Tap-backs on your texts, songs they're listening to, where they are, GIFs, promises to text you later, leaving you on read when upset, and unsending."

@@ -47,7 +47,7 @@ Return JSON with these keys:
 - looks: array of up to 12 lasting features a photo would show: height, build and body size, eye colour, hair colour and texture, skin, face, tattoos, scars, piercings, glasses, usual style. Plain statements without their name, e.g. "Hazel eyes". For a real person, only what the material or photo shows; for a fictional or original character, fill gaps with details that fit
 - body: array of up to 12 lasting facts about their body and how they look after it: skincare, shaving and grooming, hair care, nails, scent, hygiene, fitness, diet and sleep habits, health facts they mention, and their sexual orientation if the material shows it. For a fictional or original character, also sexual tendencies and preferences the material shows; never for a real person. e.g. "Never skips sunscreen"
 - appearance: one sentence about how they look
-- length: their usual message length, one of short, medium, long`
+- texting_habit: how long their texts usually are, one of brief, chatty, varies. Their length still follows the moment; this is only their habit`
 }
 
 // Facts from the build, as memory notes (marked as coming from the import).
@@ -450,7 +450,7 @@ export function ImportContact() {
       ]
         .filter(Boolean)
         .join('\n\n')
-      const length = ['short', 'medium', 'long'].includes(json.length) ? json.length : 'medium'
+      const textHabit = { brief: 'brief', short: 'brief', chatty: 'chatty', long: 'chatty' }[String(json.texting_habit ?? json.length ?? '').toLowerCase()] ?? ''
       const fromRealChats = sources.some((s) => s.kind === 'chat' && s.selected && REAL_PLATFORMS.has(s.platform)) || sources.some((s) => s.kind === 'email')
       // Made up unless there is evidence: their real chats, or a web search that found the person.
       // The AI's own guess from the material never counts.
@@ -472,8 +472,7 @@ export function ImportContact() {
           ...readIntro(json.intro, json.greeting || base.greeting),
           persona,
           memory,
-          length,
-          maxTokens: length === 'short' ? 90 : length === 'long' ? 500 : 220,
+          textHabit,
           ...(card?.book ? { _lore: lorebookEntries(card.book, card.name) } : {}),
         },
         { links: withDetails, real, research: researchResult },

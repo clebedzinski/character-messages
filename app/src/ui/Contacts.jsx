@@ -2,7 +2,7 @@
 import { useMemo, useRef, useState } from 'react'
 import { buzz } from '../haptics.js'
 import { useApp } from '../store.js'
-import { Avatar, IconBack, IconPencil } from '../main.js'
+import { Avatar, IconBack, IconPencil, textHabit } from '../main.js'
 import { Floating } from './Floating.jsx'
 
 export const SORTS = [
@@ -50,9 +50,8 @@ const GENDERS = [
   ['object', 'Object'],
 ]
 const LENGTHS = [
-  ['short', 'Short replies'],
-  ['medium', 'Medium replies'],
-  ['long', 'Long replies'],
+  ['brief', 'Brief texters'],
+  ['chatty', 'Chatty texters'],
 ]
 const CATEGORY_LABELS = { story: 'Story', original: 'Original', star: 'Stars', anime: 'Anime', custom: 'Custom', imported: 'Imported' }
 
@@ -126,7 +125,7 @@ function passes(c, s, filters) {
   if (groups.status && !groups.status.every((v) => status[v]?.())) return false
   if (groups.gender && !groups.gender.includes(c.gender)) return false
   if (groups.cat && !groups.cat.includes(c.imported ? 'imported' : c.category)) return false
-  if (groups.len && !groups.len.includes(c.length ?? 'medium')) return false
+  if (groups.len && !groups.len.includes(textHabit(c))) return false
   return true
 }
 

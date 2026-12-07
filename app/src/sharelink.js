@@ -18,11 +18,12 @@ const FIELDS = [
   ['a', 'appearance'],
   ['s', 'styleNotes'],
   ['l', 'length'],
+  ['h', 'textHabit'],
   ['tz', 'timeZone'],
 ]
-const LABELS = { i: 'the introduction', g: 'their first message', s: 'texting style notes', a: 'their looks', tz: 'time zone', b: 'birthday', l: 'message length', p: 'part of who they are' }
+const LABELS = { h: 'texting habit', i: 'the introduction', g: 'their first message', s: 'texting style notes', a: 'their looks', tz: 'time zone', b: 'birthday', l: 'message length', p: 'part of who they are' }
 // What goes first when it doesn't fit, in this order.
-const DROP = ['s', 'i', 'g', 'a', 'tz', 'b', 'l']
+const DROP = ['s', 'i', 'g', 'a', 'tz', 'b', 'l', 'h']
 // Characters in the packed part: a QR code of about version 25, which a
 // phone reads easily off another screen.
 export const LINK_MAX = 1100

@@ -71,6 +71,10 @@ Live app: https://clebedzinski.github.io/character-messages/
 - **Settings** opens on an index of every section, in six groups: You & the app, Chats, Story & world, AI, Your data, Help. The search box finds any single setting.
 - **A contact's profile**: About them (who they are, the introduction, replies, looks, voice), their life (today, their day, life, secrets, people) and You two (relationship, how they've changed, texting, style, stickers, what you've shared).
 
+## How long their texts are
+
+No text has a fixed length. Each one follows who the character is, what is happening in the story and how they feel: a one-word reply, or a long rush when the moment calls for it. A profile can set a **texting habit** (usually brief or usually chatty) as a nudge. The only limit is the one you set: **Settings → Texting → Longest reply** (no limit by default), and a character can have their own under Replies on their profile. When there is a limit, the AI is told it, so texts aren't cut off mid-sentence.
+
 ## Pictures, characters and content
 
 - Every picture the app makes is a photograph: profile pictures, selfies, stickers (photo cut-outs), memes, comics (photo comics, like film stills), wallpapers, chapter covers, scenes and the Storybook. Doodles in Pictionary and the drawing pad stay drawings.

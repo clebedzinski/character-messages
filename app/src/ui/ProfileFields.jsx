@@ -5,7 +5,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { TunerWindow } from './Tuner.jsx'
 import { useApp } from '../store.js'
-import { listVoices, isRealPerson } from '../main.js'
+import { listVoices, isRealPerson, REPLY_CAPS, textHabit } from '../main.js'
 import { VOICE_ENGINES, activeEngine, listEngineVoices, voiceFor, speak, canMakeSounds } from '../voice.js'
 import { VoiceDesigner } from './MediaWindows.jsx'
 import { SoundPicker, VibePicker } from './SoundPickers.jsx'
@@ -178,20 +178,41 @@ export function IntroEditor({ lines, onChange, name, testId = 'intro-editor' }) 
   )
 }
 
-// How long their replies are.
+// How long their replies are: up to them, the story and their mood. A
+// texting habit nudges it; the only hard limit is a cap you set.
 export function RepliesFields({ c, patch }) {
+  const app = useApp()
+  const first = (c.name || '').trim().split(' ')[0] || 'They'
+  const habit = textHabit(c)
+  const appCap = Number(app.settings.replyCapWords) || 0
+  const own = c.replyCapWords == null || c.replyCapWords === '' ? '' : String(c.replyCapWords)
   return (
     <>
-      <div className="segmented">
-        {['short', 'medium', 'long'].map((len) => (
-          <button key={len} type="button" className={c.length === len ? 'on' : ''} onClick={() => patch({ length: len, maxTokens: len === 'short' ? 80 : len === 'long' ? 500 : 200 })}>
-            {len}
-          </button>
-        ))}
+      <p className="hint">The length of each text comes from who {first} is, what is happening in the story and how they feel.</p>
+      <div className="field" data-keywords="length short long brief chatty texting habit">
+        Texting habit
+        <div className="seg" role="radiogroup" data-testid="text-habit">
+          {[
+            ['', 'Up to them'],
+            ['brief', 'Usually brief'],
+            ['chatty', 'Usually chatty'],
+          ].map(([v, label]) => (
+            <button key={v || 'any'} type="button" role="radio" aria-checked={habit === v} className={habit === v ? 'on' : ''} onClick={() => patch({ textHabit: v })}>
+              {label}
+            </button>
+          ))}
+        </div>
       </div>
-      <label className="field">
-        Tokens {c.maxTokens}
-        <input type="range" min={40} max={1200} step={10} value={c.maxTokens} onChange={(e) => patch({ maxTokens: Number(e.target.value) })} />
+      <label className="field" data-keywords="reply length limit cap max words tokens">
+        Longest reply
+        <select value={own} onChange={(e) => patch({ replyCapWords: e.target.value === '' ? undefined : Number(e.target.value) })} data-testid="char-reply-cap">
+          <option value="">Same as Settings ({appCap ? `about ${appCap} words` : 'no limit'})</option>
+          {REPLY_CAPS.map((w) => (
+            <option key={w} value={String(w)}>
+              {w ? `About ${w} words` : 'No limit'}
+            </option>
+          ))}
+        </select>
       </label>
     </>
   )

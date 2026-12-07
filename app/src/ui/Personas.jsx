@@ -61,7 +61,7 @@ export function PersonaManager() {
   }
   return (
     <div className="personas" data-testid="personas" data-keywords="persona personas backstory versions of you">
-      <p className="hint">Several versions of you. Pick one per chat from the ⋮ menu (🎭 You as…). Characters see its name and backstory.</p>
+      <p className="hint">Several versions of you. Pick one per chat from the ⋮ menu (🎬 Story → 🎭 You as…). Characters see its name and backstory.</p>
       <div className="persona-row default">
         <span className="persona-dot">🙂</span>
         <span className="persona-copy">

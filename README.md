@@ -58,9 +58,22 @@ Live app: https://clebedzinski.github.io/character-messages/
   - `src/vault.js`, `src/safekv.js`: backups locked with a password (AES-GCM, key from PBKDF2): saved files, the backup-folder copies and the Drive copy. Only the key made from the password is kept, on the device
   - `src/applock.js`, `src/ui/AppLock.jsx`: the app lock (a PIN, plus fingerprint or face through the phone's own screen lock), hidden notification previews, and erasing this phone's copy if the PIN is forgotten
   - The morning summary lives in `src/notify.js` and `src/store.js`: texts that come in overnight wait and arrive as one notification, with a card on the chat list. On a tablet or computer, `src/ui/App.jsx` shows the chat list and the open chat side by side
+  - `src/intro.js`: a character's introduction, the opening exchange a new chat starts with (their texts and yours, in order; when it ends with yours, they answer it). Older single greetings read as a one-line introduction, and `greeting` is kept as the first thing they say for cards and share links
   - `src/ui/ContactCard.jsx`, `src/ui/ProfileFields.jsx`: a character's profile, which is also where you change them: every field is edited in place and saves on its own. `src/ui/EditCharacter.jsx` is only the form for a brand-new character
   - `src/ui/`: screens and windows
 - `site/` is the built app that GitHub Pages publishes. Don't edit it by hand.
+
+## Where things are
+
+- **A chat's ⋮ menu**: Search, Pinned, Starred and Memory along the top, then folding groups: **Story** (scenarios, what now, plot twists, time skips, goals, the story map, the narrator, bringing someone in, You as…, the world book), **Together** (games, dates, photo of us, polls, shared lists, countdowns, wake-up calls, what's happening), **their life** (diary, mood calendar, Wrapped), **Look & sound**, **How they reply** and **Chat details** (people, rename, export, unsubscribe, block, clear). Archive, Delete chat and Settings stay in view. The group you used last opens again.
+- **Holding a text**: Reply, Copy, Forward, Edit, Star, Pin, Play voice; then **Story from here** (Imagine, Comic, Redirect, Rewind, New chat from here, photo requests, Sensory Controls); then **This reply** for theirs (👍/👎, How it was written, Compare models); Delete last. A picture in the text adds a Picture section at the top.
+- **The letter at the top of the chat list**: Contacts, Photos, Calls, Feed · Archived, Achievements, Your year · Settings.
+- **Settings** opens on an index of every section, in six groups: You & the app, Chats, Story & world, AI, Your data, Help. The search box finds any single setting.
+- **A contact's profile**: About them (who they are, the introduction, replies, looks, voice), their life (today, their day, life, secrets, people) and You two (relationship, how they've changed, texting, style, stickers, what you've shared).
+
+## How long their texts are
+
+No text has a fixed length. Each one follows who the character is, what is happening in the story and how they feel: a one-word reply, or a long rush when the moment calls for it. A profile can set a **texting habit** (usually brief or usually chatty) as a nudge. The only limit is the one you set: **Settings → Texting → Longest reply** (no limit by default), and a character can have their own under Replies on their profile. When there is a limit, the AI is told it, so texts aren't cut off mid-sentence.
 
 ## Pictures, characters and content
 

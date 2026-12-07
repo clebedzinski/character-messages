@@ -1,7 +1,7 @@
 // Main settings. AI models are grouped per provider and fold away.
 import { useEffect, useRef, useState } from 'react'
 import { useApp } from '../store.js'
-import { IconBack, IconCheck, IconKey, PROVIDERS, PROVIDER_LABELS, IMAGE_PROVIDERS, modelTier } from '../main.js'
+import { IconBack, IconCheck, IconKey, PROVIDERS, PROVIDER_LABELS, IMAGE_PROVIDERS, modelTier, REPLY_CAPS } from '../main.js'
 import { VOICE_ENGINES, DEFAULT_VOICE_MODELS, activeEngine, speak, engineReady } from '../voice.js'
 import { GAMES } from '../games/engine.js'
 import { GameOverlay } from '../games/GameOverlay.jsx'
@@ -37,6 +37,61 @@ const REGIONS = [
   ['BR', 'Brazil'],
   ['ZA', 'South Africa'],
   ['XX', 'Somewhere else'],
+]
+
+// The index at the top of Settings, in the same groups as the page below it.
+const SETTINGS_INDEX = [
+  [
+    'You & the app',
+    [
+      ['set-you', '👤', 'You'],
+      ['set-look', '🎨', 'Look & feel'],
+      ['set-notify', '🔔', 'Notifications'],
+      ['set-lock', '🔒', 'App lock'],
+    ],
+  ],
+  [
+    'Chats',
+    [
+      ['set-chat', '👆', 'Gestures'],
+      ['set-texting', '💬', 'Texting'],
+      ['set-photos', '📸', 'Photos & stickers'],
+      ['set-voice-calls', '📞', 'Voice & calls'],
+    ],
+  ],
+  [
+    'Story & world',
+    [
+      ['set-story', '📖', 'Story'],
+      ['set-world', '🌦️', 'Real world'],
+      ['set-games', '🎮', 'Games'],
+    ],
+  ],
+  [
+    'AI',
+    [
+      ['set-keys', '🔑', 'API keys'],
+      ['models', '🧠', 'Models'],
+      ['set-memory', '🗂️', 'Memory'],
+      ['set-private', '🛡️', 'Private mode'],
+      ['set-voice', '🗣️', 'Voices'],
+      ['set-images', '🖼️', 'Images'],
+    ],
+  ],
+  [
+    'Your data',
+    [
+      ['set-backup', '💾', 'Backup'],
+      ['set-storage', '📦', 'Storage'],
+    ],
+  ],
+  [
+    'Help',
+    [
+      ['set-keys-help', '⌨️', 'Shortcuts'],
+      ['set-advanced', '🛠️', 'Advanced'],
+    ],
+  ],
 ]
 
 function Section({ title, children, id }) {
@@ -157,28 +212,26 @@ export function SettingsScreen() {
       <div className="settings-body" ref={bodyRef}>
         <input className="settings-search" type="search" placeholder="Search settings" value={query} onChange={(e) => setQuery(e.target.value)} data-testid="settings-search" />
         {noHits && <p className="hint">No settings match “{query}”.</p>}
-        <div className="jump-chips" hidden={!!query}>
-          {[
-            ['set-look', 'Look'],
-            ['set-you', 'You'],
-            ['set-backup', 'Backup'],
-            ['set-chat', 'Chat'],
-            ['set-texting', 'Texting'],
-            ['set-story', 'Story'],
-            ['set-world', 'Real world'],
-            ['set-games', 'Games'],
-            ['set-storage', 'Storage'],
-            ['set-keys', 'API keys'],
-            ['models', 'Models'],
-            ['set-voice', 'Voices'],
-            ['set-images', 'Images'],
-            ['set-notify', 'Notifications'],
-          ].map(([id, l]) => (
-            <button key={id} type="button" className="chip" onClick={() => document.getElementById(id)?.scrollIntoView({ block: 'start', behavior: 'smooth' })}>
-              {l}
-            </button>
+        <nav className="set-index" hidden={!!query} data-testid="settings-index">
+          {SETTINGS_INDEX.map(([group, items]) => (
+            <div key={group} className="set-index-group">
+              <small>{group}</small>
+              <div className="set-index-items">
+                {items.map(([id, icon, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    className="chip"
+                    onClick={() => document.getElementById(id)?.scrollIntoView({ block: 'start', behavior: 'smooth' })}
+                    data-testid={`jump-${id}`}
+                  >
+                    <span aria-hidden="true">{icon}</span> {label}
+                  </button>
+                ))}
+              </div>
+            </div>
           ))}
-        </div>
+        </nav>
 
         <button type="button" className="diag-link" onClick={() => app.go({ name: 'diagnostics' })} data-testid="open-diagnostics">
           <span>🩺</span>
@@ -189,10 +242,18 @@ export function SettingsScreen() {
           <span aria-hidden="true">›</span>
         </button>
 
+        <h2 className="set-group" id="grp-you-the-app" hidden={!!query}>
+          You & the app
+        </h2>
         <Section title="You" id="set-you">
           <label className="field" data-keywords="me profile display persona">
             Your name
             <input value={s.displayName} onChange={(e) => set({ displayName: e.target.value })} />
+          </label>
+          <label className="field" data-keywords="photo together look appearance me my">
+            How you look
+            <textarea rows={2} value={s.userLooks ?? ''} onChange={(e) => set({ userLooks: e.target.value })} placeholder="Late 20s, curly red hair, freckles, usually in a denim jacket" data-testid="set-user-looks" />
+            <small className="hint">Used for photos of the two of you. A persona's own look wins when you use one. Without either, you're shown from behind or out of frame.</small>
           </label>
           <h3 className="sub-head" data-keywords="persona personas character versions of you backstory">Personas</h3>
           <PersonaManager />
@@ -261,17 +322,55 @@ export function SettingsScreen() {
           <Toggle label="Two panes on big screens" hint="On a tablet or computer, your chats on the left and the open chat on the right." checked={s.twoPane !== false} onChange={(v) => set({ twoPane: v })} testId="toggle-two-pane" />
         </Section>
 
-        <Section title="Backup & restore" id="set-backup">
-          <BackupSection />
-          <DriveBackup Toggle={Toggle} />
-          <DriveSync Toggle={Toggle} />
+        <Section title="Notifications" id="set-notify">
+          <p className="hint">Turn Text me on for a character in their profile. While this app is open they may start a chat every minute or two, unless you blocked or unsubscribed from them. Each character can have their own sound in their profile.</p>
+          <button onClick={() => Notification?.requestPermission?.()}>Allow notifications</button>
+          <SoundPicker value={s.notifySound || 'classic'} onChange={(v) => set({ notifySound: v || 'classic' })} testId="app-sound" />
+          <VibePicker value={s.notifyVibe || 'default'} onChange={(v) => set({ notifyVibe: v || 'default' })} />
+          <Toggle
+            label="Quiet hours"
+            hint={s.quietHours?.on ? (inQuietHours(s) ? 'Quiet right now: texts arrive silently.' : 'Texts arrive silently during these hours.') : 'Texts arrive silently overnight. Banners and badges still show.'}
+            checked={!!s.quietHours?.on}
+            onChange={(v) => set({ quietHours: { from: '22:00', to: '07:00', ...(s.quietHours ?? {}), on: v } })}
+            testId="quiet-toggle"
+          />
+          {s.quietHours?.on && (
+            <div className="time-pair" data-keywords="quiet hours night silent">
+              <label className="field">
+                From
+                <input type="time" value={s.quietHours.from ?? '22:00'} onChange={(e) => set({ quietHours: { ...s.quietHours, from: e.target.value } })} />
+              </label>
+              <label className="field">
+                Until
+                <input type="time" value={s.quietHours.to ?? '07:00'} onChange={(e) => set({ quietHours: { ...s.quietHours, to: e.target.value } })} />
+              </label>
+            </div>
+          )}
+          <Toggle
+            label="Morning summary"
+            hint={`Texts that come in overnight (${s.quietHours?.on ? 'during quiet hours' : '11 pm to 7 am'}) wait quietly, then arrive as one notification in the morning, with a card at the top of your chats.`}
+            checked={s.morningSummary !== false}
+            onChange={(v) => set({ morningSummary: v })}
+            testId="toggle-morning"
+          />
+          <Toggle
+            label="Discreet mode"
+            hint="Notifications just say “New note” with no name or text, the app badge is hidden, and the browser tab reads Notes. To change the home-screen icon and name too, remove the app and add it to your home screen again while this is on."
+            checked={!!s.discreet}
+            onChange={(v) => set({ discreet: v })}
+            testId="discreet-toggle"
+          />
+          <button onClick={() => app.restorePremades()}>Restore premade characters</button>
         </Section>
 
-        <Section title="Storage" id="set-storage">
-          <StorageManager />
+        <Section title="App lock" id="set-lock">
+          <AppLockSettings Toggle={Toggle} lock={app.appLock?.lock} onLockNow={app.appLock?.lockNow} />
         </Section>
 
-        <Section title="Chat & gestures" id="set-chat">
+        <h2 className="set-group" id="grp-chats" hidden={!!query}>
+          Chats
+        </h2>
+        <Section title="Gestures & swipes" id="set-chat">
           <label className="field">
             <span className="slider-label">
               Long-press delay <b data-testid="longpress-value">{s.longPressMs ?? 450} ms</b>
@@ -303,60 +402,27 @@ export function SettingsScreen() {
             hint={typeof navigator !== 'undefined' && navigator.vibrate ? 'A short buzz on long-press.' : 'This device does not support vibration.'}
           />
           <Toggle label="Preload the next swipe" hint="Keeps one alternate reply ready so swiping is instant. Uses one extra AI request per reply." checked={s.preloadSwipes !== false} onChange={(v) => set({ preloadSwipes: v })} />
+        </Section>
+
+        <Section title="Texting" id="set-texting">
           <Toggle
             label="Simulated texting"
             hint="Characters you are texting answer on human time, following their daily routine, with Delivered/Read and real notifications. Instant again once you meet in person."
             checked={!!s.simulatedTexting}
             onChange={(v) => app.setSimulatedTexting(v)}
           />
-          <Toggle
-            label="Characters can send photos"
-            hint="Ask for a picture and they may send a photorealistic photo or selfie that matches the conversation. It also goes into their Storybook."
-            checked={s.photos !== false}
-            onChange={(v) => set({ photos: v })}
-          />
-          <label className="field" data-keywords="photo together look appearance me my">
-            How you look (for photos of the two of you)
-            <textarea rows={2} value={s.userLooks ?? ''} onChange={(e) => set({ userLooks: e.target.value })} placeholder="Late 20s, curly red hair, freckles, usually in a denim jacket" data-testid="set-user-looks" />
-            <small className="hint">A persona's own look wins when you use one. Without either, you're shown from behind or out of frame.</small>
-          </label>
-          <Toggle label="Their own stickers" hint="Make a sticker pack of a character on their contact card; they send them in texts and you can send them back. Not for real people." checked={s.stickerPacks !== false} onChange={(v) => set({ stickerPacks: v })} testId="toggle-sticker-packs" />
-          <Toggle label="Memes" hint="Now and then they send a meme about something you said." checked={s.memes !== false} onChange={(v) => set({ memes: v })} testId="toggle-memes" />
-          <Toggle label="Short clips" hint="Tiny looping clips of them waving, laughing or winking, made from a selfie. Three pictures each. Not for real people." checked={s.clips !== false} onChange={(v) => set({ clips: v })} testId="toggle-clips" />
-          <Toggle label="Doodles" hint="Draw something for them from the sticker sheet; they react, and sometimes doodle back." checked={s.doodles !== false} onChange={(v) => set({ doodles: v })} testId="toggle-doodles" />
-          <Toggle
-            label="Remember things automatically"
-            hint="Every few messages, characters note facts about themselves and you (3-dots menu → Memory)."
-            checked={s.autoMemory !== false}
-            onChange={(v) => set({ autoMemory: v })}
-          />
-          <Toggle
-            label="Long memory"
-            hint="Before each reply, search the whole history for moments that matter to what you're saying, so characters remember things from hundreds of messages ago. Runs on this phone."
-            checked={s.longMemory !== false}
-            onChange={(v) => set({ longMemory: v })}
-            testId="toggle-long-memory"
-          />
           <Toggle label="Mood emojis" hint="Characters tag how they feel, shown in Histories and the chat header." checked={s.moodTags !== false} onChange={(v) => set({ moodTags: v })} />
-          <Toggle label="Auto banter" hint="In group chats, characters keep talking after a pause." checked={s.autoBanter} onChange={(v) => set({ autoBanter: v })} />
-          <Toggle
-            label="Auto-remove characters from story events"
-            hint="When a reply clearly takes someone out of the scene, they leave the chat."
-            checked={s.autoRemoveCharacters}
-            onChange={(v) => set({ autoRemoveCharacters: v })}
-          />
-          <Toggle label="Read replies aloud automatically" checked={s.ttsEnabled} onChange={(v) => set({ ttsEnabled: v })} />
-          <Toggle label="Speech to text" checked={s.sttEnabled} onChange={(v) => set({ sttEnabled: v })} />
-          <label className="field">
-            Speech to text mode
-            <select value={s.sttMode} onChange={(e) => set({ sttMode: e.target.value })}>
-              <option value="tap">Tap to talk</option>
-              <option value="always">Always on</option>
+          <label className="field" data-keywords="reply length long short tokens words limit cap max maximum">
+            Longest reply
+            <select value={s.replyCapWords ?? 0} onChange={(e) => set({ replyCapWords: Number(e.target.value) })} data-testid="set-reply-cap">
+              {REPLY_CAPS.map((w) => (
+                <option key={w} value={w}>
+                  {w ? `About ${w} words` : 'No limit'}
+                </option>
+              ))}
             </select>
+            <small className="hint">The length of each text comes from who they are, the story and their mood: one word, or a long rush when the moment calls for it. This is the only limit, and a character can have their own on their profile.</small>
           </label>
-        </Section>
-
-        <Section title="Texting" id="set-texting">
           <Toggle
             label="Texting extras"
             hint="Tap-backs on your texts, songs they're listening to, where they are, GIFs, promises to text you later, leaving you on read when upset, and unsending."
@@ -417,6 +483,104 @@ export function SettingsScreen() {
           <p className="hint">Hold the send button for effects, invisible ink, view-once photos and scheduling. Type a few words and tap 🪄 to have it written in your voice.</p>
         </Section>
 
+        <Section title="Photos & stickers" id="set-photos">
+          <Toggle
+            label="Characters can send photos"
+            hint="Ask for a picture and they may send a photorealistic photo or selfie that matches the conversation. It also goes into their Storybook."
+            checked={s.photos !== false}
+            onChange={(v) => set({ photos: v })}
+          />
+          <Toggle label="Their own stickers" hint="Make a sticker pack of a character on their contact card; they send them in texts and you can send them back. Not for real people." checked={s.stickerPacks !== false} onChange={(v) => set({ stickerPacks: v })} testId="toggle-sticker-packs" />
+          <Toggle label="Memes" hint="Now and then they send a meme about something you said." checked={s.memes !== false} onChange={(v) => set({ memes: v })} testId="toggle-memes" />
+          <Toggle label="Short clips" hint="Tiny looping clips of them waving, laughing or winking, made from a selfie. Three pictures each. Not for real people." checked={s.clips !== false} onChange={(v) => set({ clips: v })} testId="toggle-clips" />
+          <Toggle label="Doodles" hint="Draw something for them from the sticker sheet; they react, and sometimes doodle back." checked={s.doodles !== false} onChange={(v) => set({ doodles: v })} testId="toggle-doodles" />
+        </Section>
+
+        <Section title="Voice & calls" id="set-voice-calls">
+          <Toggle label="Read replies aloud automatically" checked={s.ttsEnabled} onChange={(v) => set({ ttsEnabled: v })} />
+          <Toggle label="Speech to text" checked={s.sttEnabled} onChange={(v) => set({ sttEnabled: v })} />
+          <label className="field">
+            Speech to text mode
+            <select value={s.sttMode} onChange={(e) => set({ sttMode: e.target.value })}>
+              <option value="tap">Tap to talk</option>
+              <option value="always">Always on</option>
+            </select>
+          </label>
+          <label className="field" data-keywords="voice note message audio">
+            Voice messages from characters
+            <select value={s.voiceNotes ?? 'sometimes'} onChange={(e) => set({ voiceNotes: e.target.value })} data-testid="set-voice-notes">
+              <option value="off">Never</option>
+              <option value="sometimes">Now and then</option>
+              <option value="often">Often</option>
+            </select>
+            <small className="hint">They talk instead of typing when it fits. Hold the mic button to send your own.</small>
+          </label>
+          <Toggle
+            label="Voices follow the mood"
+            hint="Whispering, laughing, annoyed or breathless, from the mood and *actions* of each message. Works best with OpenAI, Gemini or an ElevenLabs v3 voice."
+            checked={s.voiceEmotion !== false}
+            onChange={(v) => set({ voiceEmotion: v })}
+          />
+          <Toggle label="They can call you" hint="Now and then a character phones you. Miss it and they leave a voicemail." checked={s.incomingCalls !== false} onChange={(v) => set({ incomingCalls: v })} testId="toggle-incoming-calls" />
+          <label className="field" data-keywords="live realtime voice call interrupt openai gemini">
+            Live voice on calls
+            <select value={s.liveVoice ?? 'auto'} onChange={(e) => set({ liveVoice: e.target.value })} data-testid="set-live-voice">
+              <option value="auto">Automatic (OpenAI, then Gemini)</option>
+              <option value="openai">OpenAI Realtime</option>
+              <option value="gemini">Gemini Live</option>
+              <option value="off">Off (take turns)</option>
+            </select>
+            <small className="hint">Live voice hears you all the time and stops talking the moment you interrupt. It needs an OpenAI or Gemini key. Without one, calls take turns: you talk, then they answer in their AI voice.</small>
+          </label>
+          {(s.liveVoice ?? 'auto') !== 'off' && (
+            <>
+              <label className="field">
+                OpenAI live model
+                <input value={s.liveModels?.openai ?? ''} placeholder="gpt-realtime" onChange={(e) => set({ liveModels: { ...(s.liveModels ?? {}), openai: e.target.value } })} />
+              </label>
+              <label className="field">
+                Gemini live model
+                <input value={s.liveModels?.gemini ?? ''} placeholder="gemini-2.5-flash-native-audio-preview-09-2025" onChange={(e) => set({ liveModels: { ...(s.liveModels ?? {}), gemini: e.target.value } })} />
+              </label>
+            </>
+          )}
+          <Toggle label="Captions on calls" hint="What each of you says, written along the bottom of the call." checked={s.callCaptions !== false} onChange={(v) => set({ callCaptions: v })} />
+          <Toggle label="Silent ringtone" hint="Incoming calls only vibrate." checked={!!s.muteRingtone} onChange={(v) => set({ muteRingtone: v })} />
+          <Toggle
+            label="Living profile pictures"
+            hint="Photos in the chat header and on video calls gently breathe. With an image service that can edit pictures (Gemini, OpenAI, fal or Replicate), they blink too. Not for photos of real people."
+            checked={s.livingPhotos !== false}
+            onChange={(v) => set({ livingPhotos: v })}
+            testId="toggle-living"
+          />
+          <label className="field" data-keywords="ambient ambience background sound rain cafe scene">
+            Ambient sound
+            <select value={s.ambience ?? 'menu'} onChange={(e) => set({ ambience: e.target.value })} data-testid="set-ambience">
+              <option value="menu">When I turn it on in a chat</option>
+              <option value="auto">Always, when the chat has a scene</option>
+              <option value="off">Off</option>
+            </select>
+            <small className="hint">Rain, a busy café, waves, a crackling fire… matched to the scene you're in. Turn it on from a chat's ⋮ menu → 🎨 Look & sound.</small>
+          </label>
+          {(s.ambience ?? 'menu') !== 'off' && (
+            <>
+              <label className="field">
+                Ambient volume · {s.ambienceVolume ?? 35}%
+                <input type="range" min="5" max="100" step="5" value={s.ambienceVolume ?? 35} onChange={(e) => set({ ambienceVolume: Number(e.target.value) })} data-testid="set-ambience-volume" />
+              </label>
+              <Toggle
+                label="Generated sounds"
+                hint="With an ElevenLabs key, ambient sounds and the ▶ on Hear notes are made by ElevenLabs. Off, or without a key, the built-in sounds are used."
+                checked={s.ambienceEngine !== 'builtin'}
+                onChange={(v) => set({ ambienceEngine: v ? 'auto' : 'builtin' })}
+              />
+            </>
+          )}
+        </Section>
+
+        <h2 className="set-group" id="grp-story-world" hidden={!!query}>
+          Story & world
+        </h2>
         <Section title="Story & relationships" id="set-story">
           <Toggle
             label="Relationship meter"
@@ -480,7 +644,14 @@ export function SettingsScreen() {
           </label>
           <Toggle label="Stories" hint="Characters post 24-hour stories, photos from their day, at the top of your chats." checked={s.stories !== false} onChange={(v) => set({ stories: v })} testId="toggle-stories" />
           <Toggle label="Social feed" hint="Characters post, comment on each other's posts and like yours." checked={s.feed !== false} onChange={(v) => set({ feed: v })} testId="toggle-feed" />
-          <p className="hint">The narrator, scenarios, dates, games, time skips, plot twists, countdowns and the story map are in each chat's ⋮ menu.</p>
+          <p className="hint">In each chat's ⋮ menu: 🎬 Story has scenarios, the narrator, time skips, plot twists and the story map; 🎲 Together has games, dates, polls and countdowns.</p>
+          <Toggle label="Auto banter" hint="In group chats, characters keep talking after a pause." checked={s.autoBanter} onChange={(v) => set({ autoBanter: v })} />
+          <Toggle
+            label="Auto-remove characters from story events"
+            hint="When a reply clearly takes someone out of the scene, they leave the chat."
+            checked={s.autoRemoveCharacters}
+            onChange={(v) => set({ autoRemoveCharacters: v })}
+          />
         </Section>
 
         <Section title="Real world" id="set-world">
@@ -549,79 +720,6 @@ export function SettingsScreen() {
           <p className="hint">Where a character lives and their time zone are set on their contact (Edit → Where they live).</p>
         </Section>
 
-        <Section title="Voice & calls" id="set-voice-calls">
-          <label className="field" data-keywords="voice note message audio">
-            Voice messages from characters
-            <select value={s.voiceNotes ?? 'sometimes'} onChange={(e) => set({ voiceNotes: e.target.value })} data-testid="set-voice-notes">
-              <option value="off">Never</option>
-              <option value="sometimes">Now and then</option>
-              <option value="often">Often</option>
-            </select>
-            <small className="hint">They talk instead of typing when it fits. Hold the mic button to send your own.</small>
-          </label>
-          <Toggle
-            label="Voices follow the mood"
-            hint="Whispering, laughing, annoyed or breathless, from the mood and *actions* of each message. Works best with OpenAI, Gemini or an ElevenLabs v3 voice."
-            checked={s.voiceEmotion !== false}
-            onChange={(v) => set({ voiceEmotion: v })}
-          />
-          <Toggle label="They can call you" hint="Now and then a character phones you. Miss it and they leave a voicemail." checked={s.incomingCalls !== false} onChange={(v) => set({ incomingCalls: v })} testId="toggle-incoming-calls" />
-          <label className="field" data-keywords="live realtime voice call interrupt openai gemini">
-            Live voice on calls
-            <select value={s.liveVoice ?? 'auto'} onChange={(e) => set({ liveVoice: e.target.value })} data-testid="set-live-voice">
-              <option value="auto">Automatic (OpenAI, then Gemini)</option>
-              <option value="openai">OpenAI Realtime</option>
-              <option value="gemini">Gemini Live</option>
-              <option value="off">Off (take turns)</option>
-            </select>
-            <small className="hint">Live voice hears you all the time and stops talking the moment you interrupt. It needs an OpenAI or Gemini key. Without one, calls take turns: you talk, then they answer in their AI voice.</small>
-          </label>
-          {(s.liveVoice ?? 'auto') !== 'off' && (
-            <>
-              <label className="field">
-                OpenAI live model
-                <input value={s.liveModels?.openai ?? ''} placeholder="gpt-realtime" onChange={(e) => set({ liveModels: { ...(s.liveModels ?? {}), openai: e.target.value } })} />
-              </label>
-              <label className="field">
-                Gemini live model
-                <input value={s.liveModels?.gemini ?? ''} placeholder="gemini-2.5-flash-native-audio-preview-09-2025" onChange={(e) => set({ liveModels: { ...(s.liveModels ?? {}), gemini: e.target.value } })} />
-              </label>
-            </>
-          )}
-          <Toggle label="Captions on calls" hint="What each of you says, written along the bottom of the call." checked={s.callCaptions !== false} onChange={(v) => set({ callCaptions: v })} />
-          <Toggle label="Silent ringtone" hint="Incoming calls only vibrate." checked={!!s.muteRingtone} onChange={(v) => set({ muteRingtone: v })} />
-          <Toggle
-            label="Living profile pictures"
-            hint="Photos in the chat header and on video calls gently breathe. With an image service that can edit pictures (Gemini, OpenAI, fal or Replicate), they blink too. Not for photos of real people."
-            checked={s.livingPhotos !== false}
-            onChange={(v) => set({ livingPhotos: v })}
-            testId="toggle-living"
-          />
-          <label className="field" data-keywords="ambient ambience background sound rain cafe scene">
-            Ambient sound
-            <select value={s.ambience ?? 'menu'} onChange={(e) => set({ ambience: e.target.value })} data-testid="set-ambience">
-              <option value="menu">When I turn it on in a chat</option>
-              <option value="auto">Always, when the chat has a scene</option>
-              <option value="off">Off</option>
-            </select>
-            <small className="hint">Rain, a busy café, waves, a crackling fire… matched to the scene you're in. Turn it on from a chat's ⋮ menu.</small>
-          </label>
-          {(s.ambience ?? 'menu') !== 'off' && (
-            <>
-              <label className="field">
-                Ambient volume · {s.ambienceVolume ?? 35}%
-                <input type="range" min="5" max="100" step="5" value={s.ambienceVolume ?? 35} onChange={(e) => set({ ambienceVolume: Number(e.target.value) })} data-testid="set-ambience-volume" />
-              </label>
-              <Toggle
-                label="Generated sounds"
-                hint="With an ElevenLabs key, ambient sounds and the ▶ on Hear notes are made by ElevenLabs. Off, or without a key, the built-in sounds are used."
-                checked={s.ambienceEngine !== 'builtin'}
-                onChange={(v) => set({ ambienceEngine: v ? 'auto' : 'builtin' })}
-              />
-            </>
-          )}
-        </Section>
-
         <Section title="Satisfaction games" id="set-games">
           <Toggle
             label="Satisfaction games"
@@ -660,6 +758,9 @@ export function SettingsScreen() {
           )}
         </Section>
 
+        <h2 className="set-group" id="grp-ai" hidden={!!query}>
+          AI
+        </h2>
         <Section title="API keys" id="set-keys">
           <p className="hint">Keys stay in this browser. A green key means the provider accepted it.</p>
           <div className="key-grid">
@@ -825,6 +926,22 @@ export function SettingsScreen() {
           </div>
         </Section>
 
+        <Section title="Memory" id="set-memory">
+          <Toggle
+            label="Remember things automatically"
+            hint="Every few messages, characters note facts about themselves and you (a chat's ⋮ menu → 🧠 Memory)."
+            checked={s.autoMemory !== false}
+            onChange={(v) => set({ autoMemory: v })}
+          />
+          <Toggle
+            label="Long memory"
+            hint="Before each reply, search the whole history for moments that matter to what you're saying, so characters remember things from hundreds of messages ago. Runs on this phone."
+            checked={s.longMemory !== false}
+            onChange={(v) => set({ longMemory: v })}
+            testId="toggle-long-memory"
+          />
+        </Section>
+
         <Section title="Private mode · on-device AI" id="set-private">
           <PrivateMode Toggle={Toggle} />
         </Section>
@@ -964,50 +1081,47 @@ export function SettingsScreen() {
           </label>
         </Section>
 
-        <Section title="Notifications" id="set-notify">
-          <p className="hint">Turn Text me on for a character in their profile. While this app is open they may start a chat every minute or two, unless you blocked or unsubscribed from them. Each character can have their own sound in their profile.</p>
-          <button onClick={() => Notification?.requestPermission?.()}>Allow notifications</button>
-          <SoundPicker value={s.notifySound || 'classic'} onChange={(v) => set({ notifySound: v || 'classic' })} testId="app-sound" />
-          <VibePicker value={s.notifyVibe || 'default'} onChange={(v) => set({ notifyVibe: v || 'default' })} />
-          <Toggle
-            label="Quiet hours"
-            hint={s.quietHours?.on ? (inQuietHours(s) ? 'Quiet right now: texts arrive silently.' : 'Texts arrive silently during these hours.') : 'Texts arrive silently overnight. Banners and badges still show.'}
-            checked={!!s.quietHours?.on}
-            onChange={(v) => set({ quietHours: { from: '22:00', to: '07:00', ...(s.quietHours ?? {}), on: v } })}
-            testId="quiet-toggle"
-          />
-          {s.quietHours?.on && (
-            <div className="time-pair" data-keywords="quiet hours night silent">
-              <label className="field">
-                From
-                <input type="time" value={s.quietHours.from ?? '22:00'} onChange={(e) => set({ quietHours: { ...s.quietHours, from: e.target.value } })} />
-              </label>
-              <label className="field">
-                Until
-                <input type="time" value={s.quietHours.to ?? '07:00'} onChange={(e) => set({ quietHours: { ...s.quietHours, to: e.target.value } })} />
-              </label>
-            </div>
-          )}
-          <Toggle
-            label="Morning summary"
-            hint={`Texts that come in overnight (${s.quietHours?.on ? 'during quiet hours' : '11 pm to 7 am'}) wait quietly, then arrive as one notification in the morning, with a card at the top of your chats.`}
-            checked={s.morningSummary !== false}
-            onChange={(v) => set({ morningSummary: v })}
-            testId="toggle-morning"
-          />
-          <Toggle
-            label="Discreet mode"
-            hint="Notifications just say “New note” with no name or text, the app badge is hidden, and the browser tab reads Notes. To change the home-screen icon and name too, remove the app and add it to your home screen again while this is on."
-            checked={!!s.discreet}
-            onChange={(v) => set({ discreet: v })}
-            testId="discreet-toggle"
-          />
-          <button onClick={() => app.restorePremades()}>Restore premade characters</button>
+        <h2 className="set-group" id="grp-your-data" hidden={!!query}>
+          Your data
+        </h2>
+        <Section title="Backup & restore" id="set-backup">
+          <BackupSection />
+          <DriveBackup Toggle={Toggle} />
+          <DriveSync Toggle={Toggle} />
         </Section>
 
-        <Section title="App lock" id="set-lock">
-          <AppLockSettings Toggle={Toggle} lock={app.appLock?.lock} onLockNow={app.appLock?.lockNow} />
+        <Section title="Storage" id="set-storage">
+          <StorageManager />
         </Section>
+
+        <h2 className="set-group" id="grp-help" hidden={!!query}>
+          Help
+        </h2>
+        <Section title="Keyboard shortcuts" id="set-keys-help">
+          <dl className="keys-list" data-keywords="keyboard shortcut hotkey ctrl">
+            {SHORTCUTS.map(([k, what]) => (
+              <div key={k}>
+                <dt>
+                  {k.split(' ').map((p, i) => (p === '/' ? <span key={i}> / </span> : <kbd key={i}>{p}</kbd>))}
+                </dt>
+                <dd>{what}</dd>
+              </div>
+            ))}
+          </dl>
+          <p className="hint">On a phone, long-press the app icon for shortcuts to your last chat, your top pinned chat, search, and a new chat.</p>
+        </Section>
+
+        <Section title="Advanced" id="set-advanced">
+          <label className="field">
+            Optional proxy prefix
+            <input value={s.proxyBase} placeholder="Leave blank" onChange={(e) => set({ proxyBase: e.target.value })} data-testid="proxy-base" />
+            <small className="hint">Most people leave this empty. Every AI request goes to this address first, so a wrong one stops all replies. The SIC relay can't be used here.</small>
+          </label>
+          <button type="button" className="key-panel-btn" onClick={() => app.go({ name: 'diagnostics' })}>
+            🩺 Diagnostics
+          </button>
+        </Section>
+
 
         {tryResult && <p className="hint">{tryResult}</p>}
         {tryGame && (
@@ -1023,30 +1137,6 @@ export function SettingsScreen() {
           />
         )}
 
-        <Section title="Keyboard shortcuts" id="set-keys-help">
-          <dl className="keys-list" data-keywords="keyboard shortcut hotkey ctrl">
-            {SHORTCUTS.map(([k, what]) => (
-              <div key={k}>
-                <dt>
-                  {k.split(' ').map((p, i) => (p === '/' ? <span key={i}> / </span> : <kbd key={i}>{p}</kbd>))}
-                </dt>
-                <dd>{what}</dd>
-              </div>
-            ))}
-          </dl>
-          <p className="hint">On a phone, long-press the app icon for shortcuts to your last chat, your top pinned chat, search, and a new chat.</p>
-        </Section>
-
-        <Section title="Advanced">
-          <label className="field">
-            Optional proxy prefix
-            <input value={s.proxyBase} placeholder="Leave blank" onChange={(e) => set({ proxyBase: e.target.value })} data-testid="proxy-base" />
-            <small className="hint">Most people leave this empty. Every AI request goes to this address first, so a wrong one stops all replies. The SIC relay can't be used here.</small>
-          </label>
-          <button type="button" className="key-panel-btn" onClick={() => app.go({ name: 'diagnostics' })}>
-            🩺 Diagnostics
-          </button>
-        </Section>
       </div>
     </div>
   )

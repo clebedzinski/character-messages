@@ -2566,7 +2566,7 @@ function draftFromText(e) {
     category: `custom`,
     greeting: `Hey. ${n} here. ${s}`,
     description: s,
-    persona: `You are ${n}. ${s} You text like a real person: short, specific, and in character. Never mention being an AI.`,
+    persona: `You are ${n}. ${s} You text like a real person: specific, and in character. Never mention being an AI.`,
     pitch: a === `male` ? 0.86 : a === `female` ? 1.12 : 1,
     rate: 1,
     voiceURI: ``,
@@ -2738,12 +2738,39 @@ function removalLine(name, reason) {
   let line = ownVerb ? `${name} ${r}` : `${name} was ${r}`;
   return /left the chat$/i.test(line) ? line : `${line} and left the chat`;
 }
-function lengthInstruction(e) {
-  return e.length === `short` || e.maxTokens <= 100
-    ? `Reply in one or two short sentences.`
-    : e.length === `long` || e.maxTokens >= 450
-      ? `You may write a longer text, up to a short paragraph, still in a texting voice.`
-      : `Reply in a few sentences, the way a person texts when they have something to say.`;
+// How long a reply is: up to the character, the story and how they feel
+// right now. The only limit is a cap you set yourself (Settings → Texting,
+// or one character's own on their profile); without one they can write as
+// much as the moment needs.
+var NO_CAP_TOKENS = 4096;
+var REPLY_CAPS = [0, 15, 30, 60, 100, 200, 400, 800];
+function replyCapWords(character, settings) {
+  let own = character?.replyCapWords;
+  if (own != null && own !== ``) return Math.max(0, Number(own) || 0);
+  return Math.max(0, Number(settings?.replyCapWords) || 0);
+}
+// Room for the words plus the hidden tag lines (mood, photos, texting extras).
+function replyMaxTokens(character, settings) {
+  let w = replyCapWords(character, settings);
+  return w > 0 ? Math.round(w * 1.4) + 90 : NO_CAP_TOKENS;
+}
+// Older characters had short/medium/long; it lives on as a habit, not a limit.
+function textHabit(c) {
+  return c?.textHabit ?? (c?.length === `short` ? `brief` : c?.length === `long` ? `chatty` : ``);
+}
+function lengthInstruction(e, capWords = 0) {
+  let habit = textHabit(e);
+  return [
+    `Let the length of every text follow who you are, what is happening and how you feel right now, the way a real person texts: a single word or an emoji when that is all you would send, a line or two most of the time, and a long run of words when you are excited, upset, flirting, explaining, telling a story or the moment really calls for it. Never pad a text and never cut yourself short.`,
+    habit === `brief`
+      ? `You are a brief texter by nature and usually keep it short, unless something really gets you going.`
+      : habit === `chatty`
+        ? `You are a chatty texter by nature and often write long messages, though a quick reply still fits sometimes.`
+        : ``,
+    capWords > 0 ? `Keep every text under about ${capWords} words.` : ``,
+  ]
+    .filter(Boolean)
+    .join(` `);
 }
 function stripNamePrefix(e, t) {
   let n = e.replace(/[.*+?^${}()|[\]\\]/g, `\\$&`);
@@ -2831,7 +2858,7 @@ function buildSystemPrompt(e) {
         ? `Other people in this thread:\n${n}`
         : `This is a one-to-one text thread with the human.`,
       `Write only your own next text. Do not write anyone else's dialogue, do not prefix your name, and do not wrap the whole message in quotation marks.`,
-      lengthInstruction(e.character),
+      lengthInstruction(e.character, e.capWords),
       `Parentheses in the human's messages are out-of-character director notes. They can change place, time, scenario, writing style, or plot. Obey them silently. Never quote them, mention them, or acknowledge that a note arrived.`,
     ];
   if (t.length) {
@@ -2995,7 +3022,7 @@ function buildHistoryMessages(e) {
     t.length ||
       t.push({
         role: `user`,
-        content: `${e.userName}: ${e.character.greeting}`,
+        content: `${e.userName}: ${e.character.greeting || `Hi`}`,
       }),
     t
   );
@@ -3537,6 +3564,7 @@ async function generateReply(e) {
       participants: e.participants,
       pinned: e.pinned,
       memory: e.memory,
+      capWords: replyCapWords(e.character, e.settings),
       photos: e.settings.photos,
       direction: e.direction,
       moodTags: e.settings.moodTags,
@@ -3560,7 +3588,7 @@ async function generateReply(e) {
           ? `${system}\n\nStay in character and reply with a text message.`
           : system,
       messages,
-      maxTokens: e.character.maxTokens,
+      maxTokens: replyMaxTokens(e.character, e.settings),
       temperature: e.mode === `regen` ? e.regen?.temperature : void 0,
       seed: e.mode === `regen` ? e.regen?.seed : void 0,
       clean: (raw) => stripNamePrefix(e.character.name, String(raw ?? ``)),
@@ -4816,6 +4844,10 @@ export {
   stickerWords,
   modelTier,
   buildSystemPrompt,
+  replyCapWords,
+  replyMaxTokens,
+  textHabit,
+  REPLY_CAPS,
   buildHistoryMessages,
   withProxy,
   isRealPerson,

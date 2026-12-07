@@ -91,30 +91,42 @@ export function ConversationList() {
         </button>
         {menuOpen && <button type="button" className="backdrop" aria-label="Close" onClick={() => setMenuOpen(false)} />}
         {menuOpen && (
-          <div className="pop">
+          <div className="pop account-pop" role="menu" data-testid="account-menu">
             {[
-              ['Contacts', () => app.go({ name: 'contacts' })],
-              [`Archived${archivedCount ? ` (${archivedCount})` : ''}`, () => setShowArchived(true)],
-              ['📰 Feed', () => app.go({ name: 'feed' }), 'menu-feed'],
-              ['🖼 Photos', () => app.go({ name: 'gallery' }), 'menu-gallery'],
-              ['📞 Calls', () => app.go({ name: 'calls' }), 'menu-calls'],
-              ['🏆 Achievements', () => app.go({ name: 'achievements' }), 'open-achievements'],
-              ['🎁 Your year', () => setWrapped(true), 'menu-your-year'],
-              ['Settings', () => app.go({ name: 'settings' }), 'open-settings'],
-            ].map(([label, run, testId]) => (
-              <button
-                key={label}
-                data-testid={testId}
-                onPointerDown={(e) => {
-                  e.preventDefault()
-                  e.stopPropagation()
-                  setMenuOpen(false)
-                  run()
-                }}
-              >
-                {label}
-              </button>
-            ))}
+              ['👥', 'Contacts', () => app.go({ name: 'contacts' }), 'menu-contacts'],
+              ['🖼️', 'Photos', () => app.go({ name: 'gallery' }), 'menu-gallery'],
+              ['📞', 'Calls', () => app.go({ name: 'calls' }), 'menu-calls'],
+              settings.feed !== false && ['📰', 'Feed', () => app.go({ name: 'feed' }), 'menu-feed'],
+              '-',
+              ['🗄️', 'Archived', () => setShowArchived(true), 'menu-archived', archivedCount],
+              ['🏆', 'Achievements', () => app.go({ name: 'achievements' }), 'open-achievements'],
+              ['🎁', 'Your year', () => setWrapped(true), 'menu-your-year'],
+              '-',
+              ['⚙️', 'Settings', () => app.go({ name: 'settings' }), 'open-settings'],
+            ]
+              .filter(Boolean)
+              .map((row, i) =>
+                row === '-' ? (
+                  <i key={`sep${i}`} className="pop-sep" />
+                ) : (
+                  <button
+                    key={row[3]}
+                    type="button"
+                    role="menuitem"
+                    data-testid={row[3]}
+                    onPointerDown={(e) => {
+                      e.preventDefault()
+                      e.stopPropagation()
+                      setMenuOpen(false)
+                      row[2]()
+                    }}
+                  >
+                    <span aria-hidden="true">{row[0]}</span>
+                    {row[1]}
+                    {row[4] > 0 && <small className="pop-count">{row[4]}</small>}
+                  </button>
+                ),
+              )}
           </div>
         )}
       </header>
@@ -177,21 +189,27 @@ export function ConversationList() {
             [menuConv.unread > 0 ? '✓ Mark as read' : '● Mark as unread', () => app.setUnread(menuConv.id, !(menuConv.unread > 0)), 'row-read'],
             ['📁 Move to folder…', () => setFolderPick(menuConv.id), 'row-folder'],
             [menuConv.archived ? '↩️ Unarchive' : '🗄️ Archive', () => app.archiveWithUndo(menuConv.id), 'row-archive'],
-            ['🗑️ Delete', () => setDeleting(menuConv.id), 'row-delete'],
-          ].map(([label, run, testId]) => (
-            <button
-              key={testId}
-              type="button"
-              role="menuitem"
-              data-testid={testId}
-              onClick={() => {
-                setRowMenu(null)
-                run()
-              }}
-            >
-              {label}
-            </button>
-          ))}
+            '-',
+            ['🗑️ Delete', () => setDeleting(menuConv.id), 'row-delete', 'danger-text'],
+          ].map((row, i) =>
+            row === '-' ? (
+              <div key={`sep${i}`} className="menu-sep" />
+            ) : (
+              <button
+                key={row[2]}
+                type="button"
+                role="menuitem"
+                className={row[3]}
+                data-testid={row[2]}
+                onClick={() => {
+                  setRowMenu(null)
+                  row[1]()
+                }}
+              >
+                {row[0]}
+              </button>
+            ),
+          )}
         </PointMenu>
       )}
       {folderPick && (

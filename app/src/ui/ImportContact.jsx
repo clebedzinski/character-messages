@@ -12,6 +12,8 @@ import { autoResearch, photoToDataUrl } from '../research.js'
 import { Floating } from './Floating.jsx'
 import { ConsentChoice } from './ConsentChoice.jsx'
 import { PhotoPicker } from './PhotoPicker.jsx'
+import { IntroEditor } from './ProfileFields.jsx'
+import { readIntro, introDraft, introPatch } from '../intro.js'
 
 const SYSTEM = `You study material about one person (or an existing fictional character) and write a contact for a private roleplay texting app that talks exactly like them.
 Ground everything in the material. Capture their real voice: vocabulary, slang, spelling, punctuation, emoji habits, message length, humour, wit, how they banter, tease and react, and how they talk to the user. Fill gaps plausibly but never contradict the material.
@@ -32,7 +34,7 @@ Return JSON with these keys:
 - kind: one of real_person, fictional_character, original
 - gender: one of female, male, nonbinary, creature, object
 - description: one or two vivid sentences about who they are
-- greeting: the first text they would send the user right now, in their exact voice
+- intro: how a new chat with the user opens, as an array of 1 to 4 texts in order, each {"from": "them" or "me", "text": "..."}. Usually just them texting first; when the material shows how the two of them usually start talking, follow that back and forth. Each text in its sender's exact voice
 - persona: a detailed second-person brief that starts "You are <name>." Cover who they are and their life, personality, values, how they feel about the user and their shared history, inside jokes, and how they handle conflict, flirting, boredom and excitement.
 - speaking_style: precise rules for how they write and talk (capitalisation, punctuation, spelling quirks, slang, emoji, typical length, how they open and close conversations, catchphrases, verbal tics)
 - humor: their sense of humour and wit, with concrete examples of the kind of jokes and comebacks they make
@@ -45,7 +47,7 @@ Return JSON with these keys:
 - looks: array of up to 12 lasting features a photo would show: height, build and body size, eye colour, hair colour and texture, skin, face, tattoos, scars, piercings, glasses, usual style. Plain statements without their name, e.g. "Hazel eyes". For a real person, only what the material or photo shows; for a fictional or original character, fill gaps with details that fit
 - body: array of up to 12 lasting facts about their body and how they look after it: skincare, shaving and grooming, hair care, nails, scent, hygiene, fitness, diet and sleep habits, health facts they mention, and their sexual orientation if the material shows it. For a fictional or original character, also sexual tendencies and preferences the material shows; never for a real person. e.g. "Never skips sunscreen"
 - appearance: one sentence about how they look
-- length: their usual message length, one of short, medium, long`
+- texting_habit: how long their texts usually are, one of brief, chatty, varies. Their length still follows the moment; this is only their habit`
 }
 
 // Facts from the build, as memory notes (marked as coming from the import).
@@ -448,7 +450,7 @@ export function ImportContact() {
       ]
         .filter(Boolean)
         .join('\n\n')
-      const length = ['short', 'medium', 'long'].includes(json.length) ? json.length : 'medium'
+      const textHabit = { brief: 'brief', short: 'brief', chatty: 'chatty', long: 'chatty' }[String(json.texting_habit ?? json.length ?? '').toLowerCase()] ?? ''
       const fromRealChats = sources.some((s) => s.kind === 'chat' && s.selected && REAL_PLATFORMS.has(s.platform)) || sources.some((s) => s.kind === 'email')
       // Made up unless there is evidence: their real chats, or a web search that found the person.
       // The AI's own guess from the material never counts.
@@ -467,11 +469,10 @@ export function ImportContact() {
           name: finalName,
           gender: ['female', 'male', 'nonbinary', 'creature', 'object'].includes(json.gender) ? json.gender : researchResult?.gender || base.gender,
           description: json.description || base.description,
-          greeting: json.greeting || base.greeting,
+          ...readIntro(json.intro, json.greeting || base.greeting),
           persona,
           memory,
-          length,
-          maxTokens: length === 'short' ? 90 : length === 'long' ? 500 : 220,
+          textHabit,
           ...(card?.book ? { _lore: lorebookEntries(card.book, card.name) } : {}),
         },
         { links: withDetails, real, research: researchResult },
@@ -970,7 +971,7 @@ export function ImportContact() {
                   </select>
                 </label>
                 {field('description', 'Description', 3)}
-                {field('greeting', 'Greeting', 3)}
+                <IntroEditor lines={introDraft(draft)} onChange={(lines) => setDraft((d) => ({ ...d, ...introPatch(lines) }))} name={draft.name} testId="import-intro" />
                 {field('persona', 'Persona', 14)}
                 {memoryNotes('self', `What ${firstName} remembers about themselves`, `Something true about ${firstName}`, 'import-mem-self')}
                 {memoryNotes('looks', `How ${firstName} looks`, "e.g. Hazel eyes, 5'7\"", 'import-mem-looks')}

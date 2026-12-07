@@ -212,6 +212,17 @@ export function ContactCard({ id, editing = false }) {
         {lifeWin === 'diary' && <DiaryWindow character={c} onClose={() => setLifeWin(null)} />}
         {lifeWin === 'moods' && <MoodWindow character={c} onClose={() => setLifeWin(null)} />}
         {lifeWin === 'notes' && <NotesWindow character={c} onClose={() => setLifeWin(null)} />}
+        <nav className="cc-jump" data-testid="cc-jump">
+          {[
+            ['cc-about', `About ${first}`],
+            ['cc-life', 'Their life'],
+            ['cc-you-two', 'You two'],
+          ].map(([id, label]) => (
+            <button key={id} type="button" className="chip" onClick={() => document.getElementById(id)?.scrollIntoView({ block: 'start', behavior: 'smooth' })}>
+              {label}
+            </button>
+          ))}
+        </nav>
 
         <section className="cc-section cc-info">
           <div>
@@ -252,12 +263,46 @@ export function ContactCard({ id, editing = false }) {
           </details>
         </section>
 
+        <h2 className="cc-group" id="cc-about">
+          About {first}
+        </h2>
+
         <section className="cc-section cc-who" ref={whoRef} data-testid="cc-who">
           <h2>Who {first} is</h2>
           <PersonaFields c={c} patch={patch} />
           <h3>Replies</h3>
           <RepliesFields c={c} patch={patch} />
         </section>
+
+        <LookSection c={c} first={first} sharedPhotos={shared.photos} />
+
+        <section className="cc-section" data-testid="cc-voice">
+          <h2>{first}&apos;s voice</h2>
+          <VoiceFields c={c} patch={patch} />
+        </section>
+
+        <h2 className="cc-group" id="cc-life">
+          {first}&apos;s life
+        </h2>
+
+        <TodaySection c={c} first={first} />
+
+        <section className="cc-section" data-testid="cc-routine">
+          <h2>{first}&apos;s day</h2>
+          <ScheduleEditor c={c} patch={patch} heading={false} />
+        </section>
+
+        <LifeSection c={c} first={first} />
+
+        <SecretsSection c={c} first={first} />
+
+        <CastSection c={c} first={first} />
+
+        <LinksSection c={c} first={first} />
+
+        <h2 className="cc-group" id="cc-you-two">
+          You two
+        </h2>
 
         <section className="cc-section" data-testid="cc-relationship">
           <h2>Relationship</h2>
@@ -361,30 +406,14 @@ export function ContactCard({ id, editing = false }) {
           )}
         </section>
 
-        <TodaySection c={c} first={first} />
-        <SecretsSection c={c} first={first} />
-        <LifeSection c={c} first={first} />
-        <CastSection c={c} first={first} />
-        <LinksSection c={c} first={first} />
-        <StyleSection c={c} first={first} />
-        <StickerSection c={c} first={first} />
-
-        <section className="cc-section" data-testid="cc-voice">
-          <h2>{first}&apos;s voice</h2>
-          <VoiceFields c={c} patch={patch} />
-        </section>
-
-        <section className="cc-section" data-testid="cc-routine">
-          <h2>{first}&apos;s day</h2>
-          <ScheduleEditor c={c} patch={patch} heading={false} />
-        </section>
-
         <section className="cc-section" data-testid="cc-texting">
           <h2>Texting you</h2>
           <TextingFields c={c} patch={patch} />
         </section>
 
-        <LookSection c={c} first={first} sharedPhotos={shared.photos} />
+        <StyleSection c={c} first={first} />
+
+        <StickerSection c={c} first={first} />
 
         {(shared.photos.length > 0 || shared.songs.length > 0 || shared.places.length > 0) && (
           <section className="cc-section" data-testid="cc-shared">

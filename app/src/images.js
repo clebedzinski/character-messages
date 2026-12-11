@@ -3,11 +3,14 @@
 // from most providers expire within hours).
 import { IMAGE_PROVIDERS, imagePrompt, demoImage, randomSeed, withProxy, GEMINI_SAFETY } from './main.js'
 import { noteGen } from './gen.js'
+import { guardedPrompt, ADULT_NEGATIVE, AdultGuardError } from './adultimages.js'
 export { noteGen, genAt } from './gen.js'
 
 // Honour the optional proxy prefix from Settings → Advanced for every image
 // request, the same way chat requests do.
 let proxyBase = ''
+// Settings of the request in progress (the adult-content services read their model and address from here).
+let cfg = {}
 const realFetch = (...a) => globalThis.fetch(...a)
 const fetch = (url, init) => realFetch(typeof url === 'string' && proxyBase && /^https:\/\//.test(url) ? withProxy(url, proxyBase) : url, init)
 
@@ -50,7 +53,7 @@ export function genWith(result, extra = {}) {
     ...(w ? { writer: { system: cut(w.system, 3000), input: cut(w.input, 12000), output: cut(w.output, 3000) } } : {}),
   }
 }
-const SEEDED = new Set(['pollinations', 'replicate', 'deepinfra', 'ideogram', 'together', 'fal', 'runware', 'getimg', 'novita'])
+const SEEDED = new Set(['venice', 'local', 'pollinations', 'replicate', 'deepinfra', 'ideogram', 'together', 'fal', 'runware', 'getimg', 'novita'])
 async function describe({ prompt, provider, via, shapeName = 'square', seed, refs, note }) {
   const list = refList(refs ?? [])
   const thumbs = []
@@ -269,12 +272,61 @@ async function openai(prompt, key) {
   return readResponse(res)
 }
 
+// ---------- adult-content services ----------
+// Only used when you switch them on in Settings → Images and confirm you are
+// 18 or older. Every prompt goes through the adults-only guard first.
+const ADULT_PROVIDERS = new Set(['venice', 'local'])
+
+// Venice AI. Pay per picture; lustify-v8 is about one US cent. safe_mode:false
+// is what turns off the adult-content blur for this request.
+async function venice(prompt, seed, key) {
+  const res = await postJson('https://api.venice.ai/api/v1/image/generate', key, {
+    model: cfg.veniceModel?.trim() || 'lustify-v8',
+    prompt: guardedPrompt(prompt, 1500),
+    negative_prompt: ADULT_NEGATIVE,
+    width: shape.w,
+    height: shape.h,
+    steps: 30,
+    seed,
+    format: 'png',
+    return_binary: true,
+    hide_watermark: true,
+    safe_mode: false,
+    variants: 1,
+  })
+  return readResponse(res)
+}
+
+// Stable Diffusion running on your own computer (AUTOMATIC1111 or Forge
+// started with --api). Free, private, and nothing leaves your machine.
+async function localSD(prompt, seed) {
+  const base = (cfg.localImageUrl?.trim() || '').replace(/\/+$/, '')
+  if (!base) throw new Error('no address for your own Stable Diffusion (Settings → Images)')
+  const res = await fetch(`${base}/sdapi/v1/txt2img`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      prompt: guardedPrompt(prompt, 1500),
+      negative_prompt: ADULT_NEGATIVE,
+      width: shape.w,
+      height: shape.h,
+      steps: 25,
+      cfg_scale: 6,
+      seed,
+    }),
+    signal: AbortSignal.timeout(300000),
+  })
+  return readResponse(res)
+}
+
 async function run(id, prompt, seed, key, attempt) {
   switch (id) {
     case 'pollinations':
       return pollinations(prompt, seed, attempt)
     case 'horde':
       return horde(prompt)
+    case 'local':
+      return localSD(prompt, seed)
     case 'craiyon': {
       const res = await fetch('https://api.craiyon.com/v3', {
         method: 'POST',
@@ -292,6 +344,8 @@ async function run(id, prompt, seed, key, attempt) {
   switch (id) {
     case 'gemini':
       return gemini(prompt, key)
+    case 'venice':
+      return venice(prompt, seed, key)
     case 'openai':
       return openai(prompt, key)
     case 'stability': {
@@ -448,19 +502,34 @@ export function imageOrder(settings) {
     .filter((p) => p.enabled)
     .map((p) => IMAGE_PROVIDERS.find((x) => x.id === p.id))
     .filter(Boolean)
-  const usable = enabled.filter((p) => !p.needsKey || keyFor(settings, p.id))
+  const usable = enabled.filter((p) => {
+    // Adult-content services need your 18+ confirmation, and their key or address.
+    if (ADULT_PROVIDERS.has(p.id)) {
+      if (settings.adultImagesOk !== true) return false
+      return p.id === 'local' ? !!settings.localImageUrl?.trim() : !!keyFor(settings, p.id)
+    }
+    return !p.needsKey || keyFor(settings, p.id)
+  })
   const list = usable.length ? usable : IMAGE_PROVIDERS.filter((p) => p.id === 'pollinations')
   if (settings.smartImageOrder === false) return list
-  return [...list.filter((p) => p.needsKey), ...list.filter((p) => !p.needsKey)]
+  return [...list.filter((p) => p.needsKey || p.id === 'local'), ...list.filter((p) => !p.needsKey && p.id !== 'local')]
+}
+
+// True when an adult-content service is switched on, confirmed and set up.
+export function adultImagesReady(settings) {
+  return imageOrder({ ...settings, smartImageOrder: true }).some((p) => ADULT_PROVIDERS.has(p.id))
 }
 
 export async function makeImage(settings, rawPrompt, index = 0, opts = {}) {
   proxyBase = settings.proxyBase?.trim() ?? ''
+  cfg = settings
   const shapeName = SHAPES[opts.shape] ? opts.shape : 'square'
   shape = SHAPES[shapeName]
   const prompt = opts.raw ? rawPrompt : imagePrompt(rawPrompt)
-  const order = imageOrder(settings)
+  // opts.only: use just these services (the "Generate image" button uses only the adult-content ones).
+  const order = imageOrder(settings).filter((p) => !opts.only || opts.only.includes(p.id))
   const errors = []
+  if (opts.only && !order.length) throw new Error('No adult-content picture service is set up yet. Settings → Images.')
   for (let k = 0; k < order.length; k += 1) {
     const p = order[(index + k) % order.length]
     const tries = p.needsKey ? 1 : 3
@@ -473,10 +542,16 @@ export async function makeImage(settings, rawPrompt, index = 0, opts = {}) {
         return blob ? { blob, provider: p.label, demo: false, gen } : { url: out, provider: p.label, demo: false, gen }
       } catch (err) {
         errors.push(`${p.label}: ${err instanceof Error ? err.message : err}`)
+        // A refused prompt is not retried, and with opts.only nothing else may try it.
+        if (err instanceof AdultGuardError) {
+          if (opts.only) throw err
+          break
+        }
         if (attempt < tries - 1) await sleep(1500 * (attempt + 1))
       }
     }
   }
+  if (opts.only) throw new Error(`No adult-content service answered. ${errors.slice(-2).join(' · ')}`)
   return { url: demoImage(prompt, ['#3d2a6b', '#d7b0ff']), demo: true, provider: 'placeholder', errors, gen: await describe({ prompt, provider: 'Placeholder (no service answered)', via: 'text', shapeName }) }
 }
 

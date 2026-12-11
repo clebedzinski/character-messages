@@ -3820,6 +3820,19 @@ var IMAGE_PROVIDERS = [
     label: `Craiyon`,
     needsKey: !1,
   },
+  // Adult-content services: off until you confirm you are 18+ (Settings → Images).
+  {
+    id: `venice`,
+    label: `Venice (adult pictures)`,
+    needsKey: !0,
+    adult: !0,
+  },
+  {
+    id: `local`,
+    label: `Your own Stable Diffusion (adult pictures)`,
+    needsKey: !1,
+    adult: !0,
+  },
 ];
 function defaultImageProviders() {
   return IMAGE_PROVIDERS.map((e) => ({
@@ -3991,6 +4004,10 @@ function defaultSettings() {
     imagesPerRequest: 1,
     imageProviders: mergeImageProviders(void 0),
     imageKeys: {},
+    // Adult pictures (Venice or your own Stable Diffusion): off until you confirm you are 18+.
+    adultImagesOk: !1,
+    veniceModel: `lustify-v8`,
+    localImageUrl: ``,
     // Round 6
     photos: !0,
     autoMemory: !0,

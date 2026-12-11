@@ -1028,7 +1028,19 @@ export function SettingsScreen() {
                     <input type="checkbox" checked={p.enabled} onChange={(e) => set({ imageProviders: s.imageProviders.map((x, k) => (k === i ? { ...x, enabled: e.target.checked } : x)) })} />
                     <span>
                       <strong>{info.label}</strong>
-                      <small>{info.needsKey ? (s.imageKeys[p.id] || s.keys[p.id] ? ' key set' : ' needs key') : ' free, no key'}</small>
+                      <small>
+                        {info.adult && !s.adultImagesOk
+                          ? ' off until you confirm 18+ below'
+                          : p.id === 'local'
+                            ? s.localImageUrl?.trim()
+                              ? ' address set'
+                              : ' needs your computer’s address'
+                            : info.needsKey
+                              ? s.imageKeys[p.id] || s.keys[p.id]
+                                ? ' key set'
+                                : ' needs key'
+                              : ' free, no key'}
+                      </small>
                     </span>
                   </label>
                   {info.needsKey && (
@@ -1069,6 +1081,26 @@ export function SettingsScreen() {
               )
             })}
           </ul>
+          <h3 className="sub-head">Adult pictures (18+)</h3>
+          <p className="hint">
+            Mainstream picture services refuse adult content. Venice (pay per picture, about 1¢ each) and your own Stable Diffusion allow it for adult fictional characters. Every prompt sent to them is checked first: anything that mentions a minor or something childlike is refused, and each request says the people are adults. In a chat, ⋮ → Look &amp; sound → Generate image uses only these.
+          </p>
+          <Toggle
+            label="I’m 18 or older, and these pictures show only fictional adults"
+            hint="Needed before Venice or your own Stable Diffusion is ever used."
+            checked={s.adultImagesOk === true}
+            onChange={(v) => set({ adultImagesOk: v })}
+          />
+          <label className="field">
+            Venice model
+            <input value={s.veniceModel ?? ''} placeholder="lustify-v8" onChange={(e) => set({ veniceModel: e.target.value })} data-testid="venice-model" />
+          </label>
+          <p className="hint">Get the Venice key at venice.ai (Settings → API) and paste it in the Venice row above. It stays on this device, never in a backup.</p>
+          <label className="field">
+            Your computer’s Stable Diffusion address
+            <input value={s.localImageUrl ?? ''} placeholder="http://127.0.0.1:7860" onChange={(e) => set({ localImageUrl: e.target.value })} data-testid="local-sd-url" />
+          </label>
+          <p className="hint">Only works in a browser on the same computer, with AUTOMATIC1111 or Forge started with --api and --cors-allow-origins (see the README).</p>
           <h3 className="sub-head">GIFs</h3>
           <p className="hint">Free keys from developers.giphy.com or Tenor (Google Cloud). Used for the GIFs tab and for GIFs characters send.</p>
           <label className="field">

@@ -42,7 +42,8 @@ import {
 import { diag } from './diagnostics.js'
 import { recall, recallPrompt } from './recall.js'
 import { speak, stopVoice, unlockAudio, playBlob } from './voice.js'
-import { makeImage, makePhoto, imageRecordSrc, genWith, noteGen, editWithReference, shrinkImage } from './images.js'
+import { makeImage, makePhoto, imageRecordSrc, genWith, noteGen, editWithReference, shrinkImage, adultImagesReady } from './images.js'
+import { characterImagePrompt, adultProblem } from './adultimages.js'
 import { guessMood } from './mood.js'
 import { closeTopmost } from './backstack.js'
 import { applyAppearance, applyDiscreet, watchSystemTheme } from './appearance.js'
@@ -3145,6 +3146,55 @@ ${
     }
   }
 
+  // ---------- "Generate image" (adult-content services only) ----------
+  // Builds a prompt from how the character looks plus what you ask for, checks
+  // it is adults only, makes it with Venice or your own Stable Diffusion, and
+  // shows it in the chat like a photo they sent. Nothing else may make it.
+  async function generateCharacterImage(convId, { look = '', ask = '', shape: shapeName = 'portrait' } = {}) {
+    const settings = settingsRef.current
+    const c = findCharacter(memberIds(convId)[0])
+    if (!c) throw new Error('No character in this chat.')
+    if (!adultImagesReady(settings)) throw new Error('Adult pictures are not set up yet: Settings → Images → Adult pictures.')
+    const prompt = characterImagePrompt(look, ask)
+    const why = adultProblem(prompt)
+    if (why) throw new Error(`Refused: ${why}. Adult pictures only show clearly adult fictional characters. Say their adult age in how they look.`)
+    if (look.trim() && look.trim() !== (c.appearance ?? '').trim()) await patchCharacter(c.id, { appearance: look.trim() })
+    const now = Date.now()
+    const messageId = makeId('m')
+    await putMessage({
+      id: messageId,
+      conversationId: convId,
+      sender: 'character',
+      characterId: c.id,
+      versions: [{ text: '', createdAt: now, photo: { kind: 'photo', brief: clip(ask || `A picture of ${c.name}`, 200), status: 'developing', adult: true } }],
+      versionIndex: 0,
+      createdAt: now,
+    })
+    try {
+      const result = await makeImage(settings, prompt, 0, { raw: true, shape: shapeName, only: ['venice', 'local'] })
+      const record = await saveImage({
+        id: makeId('img'),
+        conversationId: convId,
+        messageId,
+        from: c.id,
+        kind: 'photo',
+        shotKind: 'photo',
+        prompt,
+        shape: shapeName,
+        blob: result.blob,
+        dataUrl: result.blob ? undefined : result.url,
+        createdAt: Date.now(),
+        provider: `🎨 ${c.name.split(' ')[0]} · ${result.provider}`,
+        gen: genWith(result, { brief: `Generate image: ${ask}`, from: `Built from ${c.name}'s appearance and your request.` }),
+      })
+      await setPhoto(messageId, 0, { status: 'sent', imageId: record.id })
+      return record
+    } catch (err) {
+      await deleteMessage(messageId)
+      throw err
+    }
+  }
+
   // ---------- images (Storybook) ----------
   async function addImage(convId, prompt, index, messageId, shaped) {
     // Characters with a locked look keep their faces in Storybook pictures.
@@ -4203,6 +4253,7 @@ ${
     removeSensory,
     wandWrite,
     imagine,
+    generateCharacterImage,
     forwardMessage,
     branchFrom,
     renameConversation,

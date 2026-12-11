@@ -18,6 +18,8 @@ import { DiaryWindow, MoodWindow } from './Lives.jsx'
 import { BringInWindow, PollWindow, JokesSection, WorldBookWindow } from './Cast.jsx'
 import { WakeCallsWindow } from './Calls.jsx'
 import { RecapWindow } from './Recap.jsx'
+import { lookText, adultProblem } from '../adultimages.js'
+import { adultImagesReady } from '../images.js'
 
 function snippet(text, term, size = 120) {
   const t = stripHiddenTags(text).replace(/\s+/g, ' ')
@@ -170,6 +172,7 @@ export function ChatMenu({ conversation, members, messages }) {
           items: [
             item('🎨', 'Chat theme', () => setWin('theme'), { testId: 'menu-theme' }),
             item('🖼️', 'Wallpaper', () => setWin('wallpaper'), { testId: 'menu-wallpaper' }),
+            single && !isRealPerson(single) && item('🔞', 'Generate image (18+)', () => setWin('gen-image'), { testId: 'menu-gen-image' }),
             item('🔊', 'Read replies aloud', () => app.updateSettings({ ttsEnabled: !app.settings.ttsEnabled }), { state: app.settings.ttsEnabled, testId: 'menu-read-aloud' }),
             members.length === 1 && item('🎧', 'Hands-free', app.toggleVoiceSession, { state: !!app.voiceSession, testId: 'menu-handsfree' }),
             (app.settings.ambience ?? 'menu') !== 'off' &&
@@ -336,6 +339,7 @@ export function ChatMenu({ conversation, members, messages }) {
           </div>
         </Floating>
       )}
+      {win === 'gen-image' && single && <GenerateImageWindow character={single} convId={convId} onClose={close} />}
       {win === 'rename' && (
         <PromptDialog
           title="Rename"
@@ -672,6 +676,65 @@ function ThemeWindow({ conversation, onClose }) {
             {t.name}
           </button>
         ))}
+      </div>
+    </Floating>
+  )
+}
+
+// "Generate image": a picture of this character made by an adult-content
+// service (Venice or your own Stable Diffusion), shown in the chat. What goes
+// in is checked first: adults only, fictional characters only.
+function GenerateImageWindow({ character, convId, onClose }) {
+  const app = useApp()
+  const [look, setLook] = useState(() => lookText(character))
+  const [ask, setAsk] = useState('')
+  const [shape, setShape] = useState('portrait')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const ready = adultImagesReady(app.settings)
+  const problem = adultProblem(`${look} ${ask}`)
+  async function go() {
+    setBusy(true)
+    setError('')
+    try {
+      await app.generateCharacterImage(convId, { look, ask, shape })
+      onClose()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not make the picture.')
+      setBusy(false)
+    }
+  }
+  return (
+    <Floating
+      title={`Generate image of ${character.name.split(' ')[0]}`}
+      onClose={onClose}
+      testId="gen-image"
+      footer={
+        <>
+          <button type="button" className="btn" onClick={onClose}>
+            Cancel
+          </button>
+          <button type="button" className="btn primary" disabled={busy || !ready || !!problem} data-testid="gen-image-go" onClick={go}>
+            {busy ? 'Making it…' : '🎨 Generate'}
+          </button>
+        </>
+      }
+    >
+      <div className="float-form">
+        {!ready && <p className="hint">Not set up yet. In Settings → Images → Adult pictures, confirm you are 18 or older, then add a Venice key (or the address of your own Stable Diffusion).</p>}
+        <p className="hint">Adults only: fictional adult characters. Prompts that mention a minor or anything childlike are refused. It is made only by Venice or your own Stable Diffusion, never by the other picture services.</p>
+        <label className="float-label">How {character.name.split(' ')[0]} looks (saved for next time; include their adult age)</label>
+        <textarea rows={4} value={look} onChange={(e) => setLook(e.target.value)} data-testid="gen-image-look" />
+        <label className="float-label">What should the picture show?</label>
+        <textarea rows={3} value={ask} placeholder="e.g. in the doorway, smirking, towel over one shoulder" onChange={(e) => setAsk(e.target.value)} data-testid="gen-image-ask" />
+        <label className="float-label">Shape</label>
+        <select value={shape} onChange={(e) => setShape(e.target.value)}>
+          <option value="portrait">Portrait</option>
+          <option value="square">Square</option>
+          <option value="landscape">Landscape</option>
+        </select>
+        {problem && <p className="hint danger-text">Can’t use this: {problem}.</p>}
+        {error && <p className="hint danger-text">{error}</p>}
       </div>
     </Floating>
   )

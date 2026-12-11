@@ -10,7 +10,8 @@ Live app: https://clebedzinski.github.io/character-messages/
   - `src/store.js`: app state and every action (send, swipe, pin, histories, …)
   - `src/main.js`: AI providers, prompts, the retry loop, data and older screens
   - `src/voice.js`: AI voices (ElevenLabs, OpenAI, Gemini, Pollinations, device)
-  - `src/images.js`: Storybook / Imagine image generation, saved on the device
+  - `src/images.js`: Storybook / Imagine image generation, saved on the device (also the adult-content services Venice and your own Stable Diffusion)
+  - `src/adultimages.js`: the adults-only guard for those two services: refuses prompts that mention a minor or anything childlike, adds an "all adults" line and a negative prompt to every request
   - `src/importers.js`: chat/export parsers, ZIP reading, screenshot reading for Import contact
   - `src/research.js`: the Auto button (Wikipedia/Wikidata, web search, profile photos)
   - `src/transcribe.js`: video/audio transcription with speakers kept apart
@@ -80,6 +81,42 @@ No text has a fixed length. Each one follows who the character is, what is happe
 - Every picture the app makes is a photograph: profile pictures, selfies, stickers (photo cut-outs), memes, comics (photo comics, like film stills), wallpapers, chapter covers, scenes and the Storybook. Doodles in Pictionary and the drawing pad stay drawings.
 - Every character is made up unless there is evidence otherwise: imported from your real chats, found as a real person by the Auto button's web search, or marked by you. Those few keep the real-person rules (nothing sexual unless you say they agreed, no realistic photos of them). Anyone else, however they were created or generated, is fictional; "Not real, made up" on a profile switches a contact back.
 - Google's adjustable content blocking is turned off on every Gemini request. Fictional, adults only.
+
+## Adult pictures (18+)
+
+Mainstream picture services (OpenAI, Gemini, and so on) refuse adult content. This app can use two that allow it for **fictional adult characters**:
+
+| | Cost | Works from | Notes |
+| --- | --- | --- | --- |
+| **Venice** (default pick) | Pay per picture: `lustify-v8` is **$0.01** each (about 100 pictures per dollar). Free to sign up, pay only for what you use | Phone or computer | Needs a Venice API key |
+| **Your own Stable Diffusion** (backup) | Free | Only a browser on the same computer | Needs a graphics card with enough memory; no key |
+
+Prices are Venice's published rates as of Dec 2026 (docs.venice.ai/pricing). Check them before you load credit.
+
+### Set up Venice (about 5 minutes)
+
+1. Make an account at venice.ai and add a few dollars of credit under your API settings (the API is pay per use, so $5 is hundreds of pictures). Free accounts can call the API at the same rates.
+2. In your account's API settings, create an **API key** and copy it.
+3. In the app: **Settings → Images → Adult pictures (18+)**. Switch on **I'm 18 or older, and these pictures show only fictional adults**.
+4. Paste the key into the **Venice (adult pictures)** row of the list above it. Leave that row ticked.
+5. Open a chat with a character: **⋮ → Look & sound → Generate image (18+)**. Check how they look (this is saved on the character, and should say their adult age), say what the picture should show, and tap Generate. The picture appears in the chat like a photo they sent.
+
+Where the key lives: in this browser's local storage on this device only (the same place your other keys are). It is never in the code, never in the repo, and never in backups or Google Drive sync. Because this is a static page on GitHub Pages there is no server to hide a key on, so anyone who gets into your unlocked browser could read it. Keep credit on the Venice account low, use the app lock, and make a new key if you ever lose the device. (Venice's API allows requests straight from a web page, so no proxy is needed.)
+
+### Set up your own Stable Diffusion (free backup, computer only)
+
+1. Install AUTOMATIC1111 or Forge Stable Diffusion WebUI and put an adult-capable SDXL or SD 1.5 photo model in its `models/Stable-diffusion` folder.
+2. Start it with the API on and this site allowed: `--api --cors-allow-origins=https://clebedzinski.github.io` (add them to `COMMANDLINE_ARGS` in `webui-user.bat`).
+3. In the app: **Settings → Images → Adult pictures (18+)**: switch on the 18+ confirmation, set **Your computer's Stable Diffusion address** to `http://127.0.0.1:7860`, and tick the **Your own Stable Diffusion** row.
+4. The app has to be open in a browser on that same computer. From a phone the address `127.0.0.1` means the phone itself, so use Venice there.
+
+### The adults-only rule
+
+- Only fictional adult characters. The Generate image menu item is hidden for characters marked as real people.
+- Before anything is sent, the prompt is checked. Words such as child, kid, teen, schoolgirl, loli, "barely legal" and any age under 18 are refused, with the reason shown.
+- Every request adds "all people shown are clearly adult fictional characters, age 21 or older" and a negative prompt against minors and childlike looks.
+- **Generate image** uses only Venice or your own Stable Diffusion. If neither is set up it says so instead of trying another service. In the other places the app makes pictures (Imagine, selfies, the Storybook), Venice and your own Stable Diffusion are used only after you confirm you are 18 or older.
+- Venice's and any host's own terms still apply (no minors, no real people, nothing illegal). You are responsible for what you make.
 
 ## When replies stop
 

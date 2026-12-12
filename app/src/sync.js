@@ -9,13 +9,16 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { getDb } from './main.js'
 import { createBackup, readBackup, unpackValue, describeCounts, restoreBackup } from './backup.js'
 
-const SCOPE = 'https://www.googleapis.com/auth/drive.appdata'
+export const SCOPE_FILE = 'https://www.googleapis.com/auth/drive.file'
+export const SCOPE_APP = 'https://www.googleapis.com/auth/drive.appdata'
+const SCOPE = SCOPE_FILE
+let activeScope = SCOPE_FILE
 const FILE = 'messages-sync.zip'
 const DRIVE = 'https://www.googleapis.com/drive/v3'
 const UPLOAD = 'https://www.googleapis.com/upload/drive/v3'
 const TOKEN_KEY = 'drive-token-v1'
 const DELETED_KEY = 'sync-deleted-v1'
-const SYNCED = ['characters', 'conversations', 'messages', 'images', 'avatarBlobs', 'audio']
+const SYNCED = ['characters', 'conversations', 'messages', 'images', 'avatarBlobs', 'audio', 'profilePics', 'voices', 'meta']
 
 export class SyncError extends Error {
   constructor(kind, message) {
@@ -141,19 +144,20 @@ export function driveSignedIn() {
 }
 
 // Opens Google's window. Has to come from a tap.
-export async function signIn(clientId) {
+export async function signIn(clientId, scope = activeScope) {
   if (!clientId?.trim()) throw new SyncError('setup', 'Paste your Google client ID first.')
+  activeScope = scope === SCOPE_APP ? SCOPE_APP : SCOPE_FILE
   await loadGis()
   return new Promise((resolve, reject) => {
     let client
     try {
       client = window.google.accounts.oauth2.initTokenClient({
         client_id: clientId.trim(),
-        scope: SCOPE,
+        scope: activeScope,
         callback: (r) => {
           if (r?.error) return reject(new SyncError('signin', r.error_description || r.error))
-          if (window.google.accounts.oauth2.hasGrantedAllScopes && !window.google.accounts.oauth2.hasGrantedAllScopes(r, SCOPE))
-            return reject(new SyncError('signin', 'Google Drive access was not allowed. Tick the box for the app folder and try again.'))
+          if (window.google.accounts.oauth2.hasGrantedAllScopes && !window.google.accounts.oauth2.hasGrantedAllScopes(r, activeScope))
+            return reject(new SyncError('signin', 'Google Drive access was not allowed. Allow the permission and try again.'))
           const t = { value: r.access_token, exp: Date.now() + (Number(r.expires_in) || 3600) * 1000 }
           localStorage.setItem(TOKEN_KEY, JSON.stringify(t))
           resolve(t)
@@ -200,9 +204,12 @@ async function api(url, opts = {}) {
   return r
 }
 
-export async function remoteInfo() {
+function driveQuery() {
   const q = encodeURIComponent(`name='${FILE}' and trashed=false`)
-  const r = await api(`${DRIVE}/files?spaces=appDataFolder&q=${q}&fields=files(id,name,modifiedTime,size,appProperties)&orderBy=modifiedTime%20desc&pageSize=5`)
+  return activeScope === SCOPE_APP ? `${DRIVE}/files?spaces=appDataFolder&q=${q}` : `${DRIVE}/files?q=${q}`
+}
+export async function remoteInfo() {
+  const r = await api(`${driveQuery()}&fields=files(id,name,modifiedTime,size,appProperties)&orderBy=modifiedTime%20desc&pageSize=5`)
   const j = await r.json()
   const f = j.files?.[0]
   return f ? { id: f.id, at: Date.parse(f.modifiedTime) || 0, size: Number(f.size) || 0, deviceId: f.appProperties?.deviceId, device: f.appProperties?.device, counts: f.appProperties?.counts } : null
@@ -213,8 +220,22 @@ async function download(id) {
   return r.blob()
 }
 
+async function backupFolder() {
+  if (activeScope !== SCOPE_FILE) return null
+  const q = encodeURIComponent("name='Messages backups' and mimeType='application/vnd.google-apps.folder' and trashed=false")
+  const r = await api(`${DRIVE}/files?q=${q}&fields=files(id)&pageSize=1`)
+  const found = (await r.json()).files?.[0]
+  if (found) return found.id
+  const made = await api(`${DRIVE}/files`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: 'Messages backups', mimeType: 'application/vnd.google-apps.folder' }),
+  })
+  return (await made.json()).id
+}
 async function upload(blob, props, id) {
-  const meta = id ? { appProperties: props } : { name: FILE, parents: ['appDataFolder'], appProperties: props }
+  const folder = id ? null : await backupFolder()
+  const meta = id ? { appProperties: props } : { name: FILE, ...(folder ? { parents: [folder] } : activeScope === SCOPE_APP ? { parents: ['appDataFolder'] } : {}), appProperties: props }
   const init = await api(`${UPLOAD}/files${id ? `/${id}` : ''}?uploadType=resumable&fields=id,modifiedTime,size`, {
     method: id ? 'PATCH' : 'POST',
     headers: { 'Content-Type': 'application/json; charset=UTF-8', 'X-Upload-Content-Type': 'application/octet-stream' },
@@ -247,6 +268,7 @@ export function countsFromShort(s = '') {
 // One round: bring in what changed elsewhere, then send this device's copy.
 // opts: { deviceId, deviceName, lastPulled, upload: bool, onStep }
 export async function syncRound(opts) {
+  activeScope = opts.scope === 'appdata' ? SCOPE_APP : SCOPE_FILE
   const step = opts.onStep ?? (() => {})
   step('Checking Google Drive…')
   const remote = await remoteInfo()
@@ -344,7 +366,7 @@ export function useSync(core) {
       setState({ busy: true, step: 'Starting…', error: '', errorKind: '' })
       try {
         const cur = d()
-        const r = await syncRound({ deviceId: cur.deviceId, deviceName: cur.deviceName || guessDeviceName(), lastPulled: cur.lastPulled ?? 0, upload, password, onStep: (step) => setState((s) => ({ ...s, step })) })
+        const r = await syncRound({ deviceId: cur.deviceId, deviceName: cur.deviceName || guessDeviceName(), lastPulled: cur.lastPulled ?? 0, upload, password, scope: cur.scope, onStep: (step) => setState((s) => ({ ...s, step })) })
         patch({ lastSyncAt: Date.now(), lastPulled: r.pulledAt, lastSent: r.sent ? { at: r.sent.at, size: r.sent.size, counts: r.sent.counts } : d().lastSent, lastFrom: r.from ?? d().lastFrom, dirtyAt: r.sent ? 0 : d().dirtyAt })
         if (r.merged && (r.merged.added || r.merged.updated || r.merged.removed)) {
           quietUntil.current = Date.now() + 3000
@@ -400,7 +422,7 @@ export function useSync(core) {
   async function connect(clientId) {
     setState({ busy: true, step: 'Waiting for Google…', error: '', errorKind: '' })
     try {
-      await signIn(clientId ?? d().clientId)
+      await signIn(clientId ?? d().clientId, d().scope === 'appdata' ? SCOPE_APP : SCOPE_FILE)
       patch({ enabled: true, clientId: (clientId ?? d().clientId ?? '').trim(), connectedAt: d().connectedAt ?? Date.now() })
       setState({ busy: false, step: '', error: '', errorKind: '' })
       return run({ upload: true })

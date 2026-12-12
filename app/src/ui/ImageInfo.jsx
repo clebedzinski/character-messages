@@ -6,6 +6,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { useApp } from '../store.js'
 import { genAt, setGenOpener, setPictureActor, setPictureCaps } from '../gen.js'
+import { friendlyProvenance, piecesFromGen, composePrompt, attemptRows } from '../provenance.js'
+import { IMAGE_PROVIDERS } from '../main.js'
 import { backDepth, closeTopmost } from '../backstack.js'
 import { buzz } from '../haptics.js'
 import { Floating, PointMenu } from './Floating.jsx'
@@ -66,7 +68,7 @@ export function PictureItems({ info, onPick }) {
       {can.another && item('edit-another', '📝', 'Edit prompt & generate another', 'pic-edit-another')}
       {item('describe', '🔎', 'Image to prompt', 'pic-describe')}
       {prompt && !can.replace && item('copy', '📋', 'Copy prompt', 'pic-copy')}
-      {item('info', 'ℹ️', 'How it was made', 'pic-info')}
+      {item('info', '🔍', "Where'd this come from?", 'pic-provenance')}
     </>
   )
 }
@@ -93,11 +95,12 @@ export function ImageInfoLayer() {
   const pressMs = useRef(450)
   pressMs.current = Math.max(150, app.settings?.longPressMs ?? 450)
 
-  async function remake(src, info, mode, prompt) {
+  async function remake(src, info, mode, prompt, recipe) {
     const a = appRef.current
-    a.showToast(mode === 'another' ? 'Making another picture…' : 'Remaking the picture…', 180000)
+    const n = Math.min(12, Math.max(1, Number(recipe?.count) || 1))
+    a.showToast(n > 1 ? `Making ${n} variations…` : mode === 'another' ? 'Making another picture…' : 'Remaking the picture…', 180000)
     try {
-      const r = await a.remakePicture({ info, prompt, mode })
+      const r = await a.remakePicture({ info, prompt, mode, recipe })
       if (r?.kind === 'choose') {
         a.showToast('')
         setChoose({ old: src, next: r.src, apply: r.apply })
@@ -112,7 +115,7 @@ export function ImageInfoLayer() {
     const a = appRef.current
     if (action === 'info') return setOpen({ src, info })
     if (action === 'copy') return copyText(a, a.picturePrompt(info))
-    if (action === 'edit-replace' || action === 'edit-another')
+    if (action === 'edit-replace' || action === 'edit-another' || action === 'recipe')
       return setEdit({ src, info, mode: action === 'edit-another' ? 'another' : 'replace', prompt: a.picturePrompt(info) })
     if (action === 'describe') return setEdit({ src, info, mode: 'describe', prompt: '' })
     if (action === 'regenerate' || action === 'another') return remake(src, info, action === 'another' ? 'another' : 'replace')
@@ -235,14 +238,26 @@ export function ImageInfoLayer() {
           </div>
         </PointMenu>
       )}
-      {open && <ImageInfoWindow src={open.src} info={open.info} onClose={() => setOpen(null)} />}
+      {open && (
+        <ImageInfoWindow
+          src={open.src}
+          info={open.info}
+          onClose={() => setOpen(null)}
+          onEdit={() => {
+            const info = open.info
+            const src = open.src
+            setOpen(null)
+            setEdit({ src, info, mode: 'replace', prompt: appRef.current.picturePrompt(info) })
+          }}
+        />
+      )}
       {edit && (
         <PromptWindow
           {...edit}
           onClose={() => setEdit(null)}
-          onRun={(mode, prompt) => {
+          onRun={(mode, prompt, recipe) => {
             setEdit(null)
-            remake(edit.src, edit.info, mode, prompt)
+            remake(edit.src, edit.info, mode, prompt, recipe)
           }}
         />
       )}
@@ -255,7 +270,14 @@ export function ImageInfoLayer() {
 function PromptWindow({ src, info, mode, prompt: start, onClose, onRun }) {
   const app = useApp()
   const can = app.pictureCan(info)
-  const [text, setText] = useState(start ?? '')
+  const record = info.recordId ? app.images.find((i) => i.id === info.recordId) : null
+  const gen = record?.gen ?? info.gen ?? {}
+  const [pieces, setPieces] = useState(() => piecesFromGen(gen, record))
+  const [text, setText] = useState(start || composePrompt(piecesFromGen(gen, record)) || '')
+  const [hand, setHand] = useState(false)
+  const [refs, setRefs] = useState(() => (gen.refs ?? []).map((r, i) => ({ id: `ref-${i}`, src: r, on: true, label: `Reference ${i + 1}` })))
+  const [providerId, setProviderId] = useState('')
+  const [count, setCount] = useState(1)
   const [looking, setLooking] = useState(mode === 'describe')
   const [error, setError] = useState('')
   const asked = useRef(false)
@@ -268,8 +290,23 @@ function PromptWindow({ src, info, mode, prompt: start, onClose, onRun }) {
       .catch((err) => setError(err instanceof Error ? err.message : String(err)))
       .finally(() => setLooking(false))
   }, [])
-  const title = mode === 'describe' ? 'Image to prompt' : mode === 'another' ? 'Edit prompt & generate another' : 'Edit prompt & regenerate'
+  const providers = (app.settings.imageProviders ?? []).filter((p) => p.enabled)
+  const title = mode === 'describe' ? 'Image to prompt' : mode === 'another' ? 'Edit prompt & generate another' : 'Edit the recipe'
   const ready = !looking && !!text.trim()
+  const recipe = {
+    prompt: text.trim(),
+    pieces,
+    refs,
+    providerId: providerId || undefined,
+    count,
+    source: gen.source,
+    character: gen.character,
+    forced: { texts: pieces.filter((p) => p.on && /forced/i.test(p.label)).map((p) => p.text) },
+  }
+  const sync = (next) => {
+    setPieces(next)
+    if (!hand) setText(composePrompt(next))
+  }
   return (
     <Floating
       title={title}
@@ -300,8 +337,8 @@ function PromptWindow({ src, info, mode, prompt: start, onClose, onRun }) {
               )}
             </>
           ) : (
-            <button type="button" className="btn primary" disabled={!ready} onClick={() => onRun(mode, text)} data-testid="picture-prompt-go">
-              {mode === 'another' ? 'Generate another' : 'Regenerate'}
+            <button type="button" className="btn primary" disabled={!ready} onClick={() => onRun(mode, text, recipe)} data-testid="picture-prompt-go">
+              {count > 1 ? `Make ${count} variations` : mode === 'another' ? 'Generate another' : 'Regenerate'}
             </button>
           )}
         </>
@@ -324,13 +361,64 @@ function PromptWindow({ src, info, mode, prompt: start, onClose, onRun }) {
           {error}
         </p>
       )}
+      {mode !== 'describe' && (
+        <div className="recipe" data-testid="picture-recipe">
+          <p className="hint">Each piece is where that part of the prompt came from. Turn one off, rewrite it, or change which reference pictures go with it.</p>
+          {pieces.map((p, i) => (
+            <label key={p.id} className="recipe-piece">
+              <span>
+                <input
+                  type="checkbox"
+                  checked={p.on !== false}
+                  onChange={(e) => sync(pieces.map((x, k) => (k === i ? { ...x, on: e.target.checked } : x)))}
+                />{' '}
+                <b>{p.label}</b> <small>{p.from}</small>
+              </span>
+              <textarea
+                rows={3}
+                value={p.text}
+                onChange={(e) => sync(pieces.map((x, k) => (k === i ? { ...x, text: e.target.value } : x)))}
+                data-testid="recipe-piece"
+              />
+            </label>
+          ))}
+          <div className="gi-refs">
+            {refs.map((r) => (
+              <label key={r.id} className={r.on ? 'on' : ''}>
+                <img src={r.src} alt="" />
+                <input type="checkbox" checked={r.on} onChange={(e) => setRefs(refs.map((x) => (x.id === r.id ? { ...x, on: e.target.checked } : x)))} />
+              </label>
+            ))}
+          </div>
+          <div className="voice-row">
+            <label className="field grow">
+              Service
+              <select value={providerId} onChange={(e) => setProviderId(e.target.value)} data-testid="recipe-provider">
+                <option value="">Automatic</option>
+                {providers.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {IMAGE_PROVIDERS.find((x) => x.id === p.id)?.label || p.id}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="field">
+              Variations
+              <input type="number" min={1} max={12} value={count} onChange={(e) => setCount(Math.max(1, Math.min(12, Number(e.target.value) || 1)))} data-testid="recipe-count" />
+            </label>
+          </div>
+        </div>
+      )}
       <textarea
         className="pic-prompt"
         value={text}
-        onChange={(e) => setText(e.target.value)}
+        onChange={(e) => {
+          setHand(true)
+          setText(e.target.value)
+        }}
         rows={9}
         disabled={looking}
-        placeholder={looking ? 'Writing…' : 'The prompt'}
+        placeholder={looking ? 'Writing…' : 'The final prompt'}
         data-testid="picture-prompt-text"
       />
     </Floating>
@@ -420,7 +508,7 @@ function Text({ label, text, testId, copy }) {
   )
 }
 
-export function ImageInfoWindow({ src, info, onClose }) {
+export function ImageInfoWindow({ src, info, onClose, onEdit }) {
   const app = useApp()
   const record = info.recordId ? app.images.find((i) => i.id === info.recordId) : null
   const gen = record?.gen ?? info.gen ?? null
@@ -438,12 +526,15 @@ export function ImageInfoWindow({ src, info, onClose }) {
 
   return (
     <Floating
-      title="How this picture was made"
+      title="Where'd this come from?"
       onClose={onClose}
       testId="image-info"
       className="gi-card"
       footer={
         <>
+          <button type="button" className="btn" onClick={() => onEdit?.()} data-testid="image-info-edit">
+            Edit recipe
+          </button>
           <a className="btn" href={src} download={name} data-testid="image-info-save">
             Save picture
           </a>
@@ -461,7 +552,40 @@ export function ImageInfoWindow({ src, info, onClose }) {
           ))}
         </ul>
       </div>
-      {legacy && <p className="hint">This picture was made before the app kept the full details. Here is the prompt it saved:</p>}
+      <p className="gi-story" data-testid="provenance-story">
+        {friendlyProvenance(gen ?? {}, record ?? {})}
+      </p>
+      {legacy && <p className="hint">This picture was made before the app kept the full details. Here is whatever it still has:</p>}
+      <section className="gi-block" data-testid="provenance-attempts">
+        <div className="gi-label">
+          <span>Attempt log</span>
+        </div>
+        {attemptRows(gen ?? {}, record ?? {}).length === 0 ? (
+          <p className="hint">No attempt log was saved for this one.</p>
+        ) : (
+          <ol className="attempt-log">
+            {attemptRows(gen ?? {}, record ?? {}).map((a, i) => (
+              <li key={i} data-status={a.status || 'ok'}>
+                <b>{a.provider || 'Service'}</b>
+                {a.model ? ` · ${a.model}` : ''} · {a.status === 'fail' ? 'failed' : 'succeeded'}
+                {a.error ? ` — ${a.error}` : ''}
+              </li>
+            ))}
+          </ol>
+        )}
+      </section>
+      {gen?.forced?.texts?.length > 0 && (
+        <section className="gi-block" data-testid="provenance-forced">
+          <div className="gi-label">
+            <span>Always included for {gen.character?.name || 'this character'}</span>
+          </div>
+          <ul>
+            {gen.forced.texts.map((t, i) => (
+              <li key={i}>{t}</li>
+            ))}
+          </ul>
+        </section>
+      )}
       {gen?.note && (
         <p className="hint bad-text" data-testid="image-info-note">
           {gen.note}

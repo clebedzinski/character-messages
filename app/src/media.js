@@ -387,7 +387,7 @@ export function useMedia(core) {
     const next = fn(galleryRef.current)
     galleryRef.current = next
     setGalleryState(next)
-    await (await getDb()).put('meta', { id: 'gallery', ...next })
+    await (await getDb()).put('meta', { id: 'gallery', ...next, updatedAt: Date.now(), syncAt: Date.now() })
   }
   const toggleFavourite = (imageId) => setGallery((g) => ({ ...g, favs: g.favs.includes(imageId) ? g.favs.filter((x) => x !== imageId) : [...g.favs, imageId] }))
   async function makeAlbum(name, ids = []) {

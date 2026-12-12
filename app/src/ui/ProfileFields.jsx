@@ -8,6 +8,7 @@ import { useApp } from '../store.js'
 import { listVoices, isRealPerson, REPLY_CAPS, textHabit } from '../main.js'
 import { VOICE_ENGINES, activeEngine, listEngineVoices, voiceFor, speak, canMakeSounds } from '../voice.js'
 import { VoiceDesigner } from './MediaWindows.jsx'
+import { VoiceBuilder } from './VoiceBuilder.jsx'
 import { SoundPicker, VibePicker } from './SoundPickers.jsx'
 import { DAYS, defaultSchedule, describeSchedule, availability, generateSchedule, timeIn } from '../schedule.js'
 import { INTRO_MAX_LINES, introDraft, introPatch } from '../intro.js'
@@ -226,6 +227,7 @@ export function VoiceFields({ c, patch }) {
   const [aiVoices, setAiVoices] = useState([])
   const [previewing, setPreviewing] = useState(false)
   const [designing, setDesigning] = useState(false)
+  const [builder, setBuilder] = useState(false)
   useEffect(() => {
     const load = () => setDeviceVoices(listVoices())
     load()
@@ -284,6 +286,10 @@ export function VoiceFields({ c, patch }) {
       >
         {previewing ? 'Speaking…' : '🔊 Preview voice'}
       </button>
+      <button type="button" className="key-panel-btn" onClick={() => setBuilder(true)} data-testid="open-voice-builder">
+        🎙️ Custom HD voice{c.hdVoiceId ? ' (assigned)' : ''}
+      </button>
+      {builder && <VoiceBuilder assignTo={c.id} onClose={() => setBuilder(false)} />}
       {engine === 'elevenlabs' && canMakeSounds(app.settings) && !isRealPerson(c) && (
         <button type="button" className="key-panel-btn" onClick={() => setDesigning(true)} data-testid="design-voice">
           ✨ Design a voice from a description

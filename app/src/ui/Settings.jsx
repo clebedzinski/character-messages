@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useApp } from '../store.js'
 import { IconBack, IconCheck, IconKey, PROVIDERS, PROVIDER_LABELS, IMAGE_PROVIDERS, modelTier, REPLY_CAPS } from '../main.js'
 import { VOICE_ENGINES, DEFAULT_VOICE_MODELS, activeEngine, speak, engineReady } from '../voice.js'
+import { VoiceBuilder } from './VoiceBuilder.jsx'
 import { GAMES } from '../games/engine.js'
 import { GameOverlay } from '../games/GameOverlay.jsx'
 import { APPEARANCES, CHAT_FONTS } from '../appearance.js'
@@ -125,6 +126,7 @@ export function SettingsScreen() {
   const [customProvider, setCustomProvider] = useState('openai')
   const [customModel, setCustomModel] = useState('')
   const [voiceTest, setVoiceTest] = useState('')
+  const [voiceBuilder, setVoiceBuilder] = useState(false)
   const [tryGame, setTryGame] = useState(null)
   const [tryResult, setTryResult] = useState('')
   const [worldBook, setWorldBook] = useState(false)
@@ -963,6 +965,10 @@ export function SettingsScreen() {
             </select>
           </label>
           <p className="hint">Using now: {VOICE_ENGINES.find((v) => v.id === activeEngine(s))?.label}</p>
+          <button type="button" className="key-panel-btn" onClick={() => setVoiceBuilder(true)} data-testid="settings-voice-builder">
+            Custom HD voice builder
+          </button>
+          {voiceBuilder && <VoiceBuilder onClose={() => setVoiceBuilder(false)} />}
           <label className="field">
             ElevenLabs key
             <input
@@ -981,6 +987,18 @@ export function SettingsScreen() {
             <label className="field">
               Gemini voice key (blank uses your Gemini chat key)
               <input type="password" value={s.voiceKeys?.gemini ?? ''} onChange={(e) => set({ voiceKeys: { ...s.voiceKeys, gemini: e.target.value } })} />
+            </label>
+            <label className="field">
+              Cartesia key
+              <input type="password" value={s.voiceKeys?.cartesia ?? ''} onChange={(e) => set({ voiceKeys: { ...s.voiceKeys, cartesia: e.target.value } })} data-testid="voice-key-cartesia" />
+            </label>
+            <label className="field">
+              Fish Audio key
+              <input type="password" value={s.voiceKeys?.fish ?? ''} onChange={(e) => set({ voiceKeys: { ...s.voiceKeys, fish: e.target.value } })} data-testid="voice-key-fish" />
+            </label>
+            <label className="field">
+              Kokoro / local TTS address
+              <input value={s.voiceKokoroUrl ?? ''} placeholder="http://127.0.0.1:8880" onChange={(e) => set({ voiceKokoroUrl: e.target.value })} data-testid="voice-kokoro-url" />
             </label>
             {Object.entries(DEFAULT_VOICE_MODELS).map(([engine, def]) => (
               <label key={engine} className="field">

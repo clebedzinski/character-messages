@@ -43,6 +43,10 @@ import { diag } from './diagnostics.js'
 import { recall, recallPrompt } from './recall.js'
 import { speak, stopVoice, unlockAudio, playBlob } from './voice.js'
 import { makeImage, makePhoto, imageRecordSrc, genWith, noteGen, editWithReference, shrinkImage, adultImagesReady } from './images.js'
+import { stripEmotionCues } from './emotions.js'
+import { tooSimilar, strongerRegen } from './regenvar.js'
+import { blankVoice, parseVoiceBundle } from './hdvoice.js'
+import { addAlbum, renameAlbum as renameAlbumList, deleteAlbum as deleteAlbumList, copyPhotos, movePhotos } from './storyalbums.js'
 import { characterImagePrompt, adultProblem } from './adultimages.js'
 import { guessMood } from './mood.js'
 import { closeTopmost } from './backstack.js'
@@ -631,10 +635,13 @@ export function AppProvider({ children }) {
       if (yours) photo = { kind: 'photo', brief: tags.editPhoto, ask: tags.editPhoto, editUser: yours.id }
     }
     const mood = extractMood(removal.text)
-    const text = stripHiddenTags(mood.text)
+    const bare = stripHiddenTags(mood.text)
+    const text = stripEmotionCues(bare)
+    const voiceScript = bare !== text ? bare : undefined
     const guessed = mood.mood ? null : guessMood(text)
     return {
       text,
+      voiceScript,
       game,
       photo,
       mood: mood.mood || guessed?.mood || '',
@@ -1085,21 +1092,36 @@ export function AppProvider({ children }) {
     if (await lifeRef.current?.swapPostImage?.(rec.id, copy.id)) where = 'spot'
     return where || 'gallery'
   }
-  async function remakeRecord(id, edited, mode) {
+  async function remakeRecord(id, edited, mode, recipe) {
     const rec = imagesRef.current.find((i) => i.id === id)
     if (!rec) throw new Error('That picture is gone.')
     const gen = rec.gen ?? null
     if (gen?.composite) throw new Error('A comic is put together from its panels. Hold a panel in the comic window to remake it.')
-    const sent = edited ?? gen?.prompt ?? rec.prompt
+    const sent = recipe?.prompt || edited || gen?.prompt || rec.prompt
     if (!sent) throw new Error('This picture has no prompt saved.')
     const shape = gen?.shape ?? rec.shape ?? 'square'
-    const reference = await pictureRefs(rec, gen)
-    const result = await makePhoto(settingsRef.current, sent, {
-      reference,
-      fallbackPrompt: reference && !edited ? rec.prompt || sent : sent,
-      shape,
-      raw: true,
-    })
+    const reference = recipe?.refs ? recipe.refs.filter((r) => r.on !== false).map((r) => r.src) : await pictureRefs(rec, gen)
+    const result = reference?.length
+      ? await makePhoto(settingsRef.current, sent, {
+          reference,
+          fallbackPrompt: sent,
+          shape,
+          raw: true,
+          providerId: recipe?.providerId,
+          source: recipe?.source || gen?.source,
+          pieces: recipe?.pieces || gen?.pieces,
+          forced: recipe?.forced || gen?.forced,
+          character: recipe?.character || gen?.character,
+        })
+      : await makeImage(settingsRef.current, sent, 0, {
+          raw: true,
+          shape,
+          providerId: recipe?.providerId,
+          source: recipe?.source || gen?.source,
+          pieces: recipe?.pieces || gen?.pieces,
+          forced: recipe?.forced || gen?.forced,
+          character: recipe?.character || gen?.character,
+        })
     if (result.demo) throw new Error(`No image service answered. ${(result.errors ?? []).slice(-2).join(' · ')}`.trim())
     const label = String(rec.provider ?? '').includes(' · ') ? String(rec.provider).split(' · ')[0] : ''
     const fresh = {
@@ -1121,16 +1143,23 @@ export function AppProvider({ children }) {
     showToast(where === 'version' ? 'Another one made. Swipe the message to see the first one.' : where === 'spot' ? 'Another one made. The first one is still in the Gallery.' : 'Another one made')
     return { kind: 'another', src: copy.src, where }
   }
-  async function remakeAvatar(id, gen, edited, mode) {
+  async function remakeAvatar(id, gen, edited, mode, recipe) {
     const c = findCharacter(id)
     if (!c) throw new Error('That character is gone.')
-    const prompt = edited ?? gen?.prompt
+    const prompt = recipe?.prompt || edited || gen?.prompt
     if (!prompt) throw new Error('This picture has no prompt saved.')
-    const r = await makeImage(settingsRef.current, prompt, 0, { raw: true, shape: gen?.shape ?? 'square' })
+    const refs = recipe?.refs ? recipe.refs.filter((r) => r.on !== false).map((r) => r.src) : null
+    const r = refs?.length
+      ? await makePhoto(settingsRef.current, prompt, { reference: refs, shape: gen?.shape ?? 'square', raw: true, providerId: recipe?.providerId, source: recipe?.source || gen?.source, pieces: recipe?.pieces, forced: recipe?.forced, character: { id: c.id, name: c.name, detail: c.description } })
+      : await makeImage(settingsRef.current, prompt, 0, { raw: true, shape: gen?.shape ?? 'square', providerId: recipe?.providerId, source: recipe?.source || gen?.source, pieces: recipe?.pieces, forced: recipe?.forced, character: { id: c.id, name: c.name, detail: c.description } })
     if (r.demo) throw new Error(`No image service answered. ${(r.errors ?? []).slice(-2).join(' · ')}`.trim())
     const src = r.blob ? await fileToDataUrl(r.blob) : r.url
     const avatarGen = r.gen ? { ...r.gen, brief: gen?.brief ?? 'A generated profile picture.', from: remakeFrom(gen, edited) } : undefined
     const patch = { avatarOverride: src, avatarSource: 'generated', avatarGen }
+    if (mode === 'another' && (recipe?.count || 1) > 1) {
+      await addProfilePhoto(id, { dataUrl: src, source: 'generated', gen: avatarGen, primary: false })
+      return { kind: 'another', src }
+    }
     if (mode === 'another') return { kind: 'choose', src, apply: () => setAvatar(id, patch) }
     const before = { avatarOverride: c.avatarOverride, avatarSource: c.avatarSource, avatarGen: c.avatarGen }
     await setAvatar(id, patch)
@@ -1161,7 +1190,7 @@ export function AppProvider({ children }) {
       const ok = !!rec && !rec.gen?.composite && !!(rec.gen?.prompt || rec.prompt)
       return { replace: ok, another: ok }
     }
-    if (info?.owner?.kind === 'avatar') return { replace: !!info.gen?.prompt, another: !!info.gen?.prompt }
+    if (info?.owner?.kind === 'avatar' || info?.owner?.kind === 'profile') return { replace: !!info.gen?.prompt, another: !!info.gen?.prompt }
     if (info?.owner?.kind === 'blink') return { replace: true, another: false }
     return { replace: false, another: false }
   }
@@ -1169,15 +1198,22 @@ export function AppProvider({ children }) {
     const rec = info?.recordId ? imagesRef.current.find((i) => i.id === info.recordId) : null
     return rec?.gen?.prompt ?? rec?.prompt ?? info?.gen?.prompt ?? ''
   }
-  async function remakePicture({ info, prompt, mode = 'replace' }) {
-    const edited = typeof prompt === 'string' && prompt.trim() ? prompt.trim() : null
+  async function remakePicture({ info, prompt, mode = 'replace', recipe } = {}) {
+    const edited = recipe?.prompt || (typeof prompt === 'string' && prompt.trim() ? prompt.trim() : null)
+    const count = Math.min(12, Math.max(1, Number(recipe?.count) || 1))
     const key = `picture:${info?.recordId ?? info?.owner?.id ?? 'x'}`
-    setBusy(key, mode === 'another' ? 'Making another picture…' : 'Remaking the picture…')
+    setBusy(key, count > 1 ? `Making ${count} variations…` : mode === 'another' ? 'Making another picture…' : 'Remaking the picture…')
     try {
-      if (info?.recordId) return await remakeRecord(info.recordId, edited, mode)
-      if (info?.owner?.kind === 'avatar') return await remakeAvatar(info.owner.id, info.gen, edited, mode)
-      if (info?.owner?.kind === 'blink') return await remakeBlink(info.owner.id, info.gen, edited)
-      throw new Error("This picture can't be remade from here.")
+      let last = null
+      for (let i = 0; i < count; i += 1) {
+        const modeI = count > 1 ? 'another' : mode
+        if (info?.recordId) last = await remakeRecord(info.recordId, edited, modeI, recipe)
+        else if (info?.owner?.kind === 'avatar' || info?.owner?.kind === 'profile') last = await remakeAvatar(info.owner.id, info.gen, edited, modeI, recipe)
+        else if (info?.owner?.kind === 'blink') last = await remakeBlink(info.owner.id, info.gen, edited)
+        else throw new Error("This picture can't be remade from here.")
+        if (count > 1) showToast(`Variation ${i + 1} of ${count}`, 4000)
+      }
+      return last
     } finally {
       setBusy(key, null)
     }
@@ -1827,13 +1863,22 @@ ${
       setTyping({ convId, name, attempt, label: attempt > 1 ? `${attemptLabel(attempt)}…` : '' })
     }
   }
+  async function hdProfile(character) {
+    if (!character?.hdVoiceId) return null
+    try {
+      return (await (await getDb()).get('voices', character.hdVoiceId)) ?? null
+    } catch {
+      return null
+    }
+  }
   async function speakIfOn(convId, characterId, text, mood, voice) {
     if (!settingsRef.current.ttsEnabled || !memberIds(convId).includes(characterId)) return
     if (voice?.status === 'ready') {
       const blob = await loadAudio(voice.audioId)
       if (blob) return playBlob(blob)
     }
-    await speak(text, findCharacter(characterId), settingsRef.current, (why) => showToast(`AI voice failed, used device voice. ${why}`, 4000), mood)
+    const character = findCharacter(characterId)
+    await speak(text, character, settingsRef.current, (why) => showToast(`AI voice failed, used device voice. ${why}`, 4000), mood, { script: text, profile: await hdProfile(character) })
   }
 
   async function hesitate(convId, name, live) {
@@ -1967,6 +2012,7 @@ ${
           versions: [
             {
               text,
+              ...(final.voiceScript ? { voiceScript: final.voiceScript } : {}),
               createdAt: now,
               attempt: result.attempts,
               modelId: result.modelId,
@@ -2012,7 +2058,7 @@ ${
       if (!live()) return created
       preloadFor(created.id)
       setTyping((t) => (t?.convId === convId ? null : t))
-      await speakIfOn(convId, characterId, final.text, final.mood, voice)
+      await speakIfOn(convId, characterId, final.voiceScript || final.text, final.mood, voice)
       if (currentChatId() === convId) suggestReplies(convId)
       return created
     } catch (err) {
@@ -2467,7 +2513,7 @@ ${
       try {
         const latest = findMessage(messageId)
         if (!latest) return
-        const plan = makeRegenPlan()
+        const plan = makeRegenPlan(Math.random, latest.versions.length)
         const result = await generateReply({
           settings: settingsRef.current,
           character,
@@ -2561,32 +2607,43 @@ ${
     const token = tokenRef.current
     setTyping({ convId: m.conversationId, name: character.name, attempt: 1, label: '' })
     try {
+      const priors = m.versions.map((v) => stripEmotionCues(v.voiceScript || v.text || ''))
+      let plan = makeRegenPlan(Math.random, m.versions.length)
       let result
+      let final
       try {
-        result = await generateReply({
-          settings: settingsRef.current,
-          character,
-          characters: charactersRef.current,
-          userName: userNameFor(m.conversationId),
-          history: recentHistory(m.conversationId, m.createdAt),
-          mode: 'regen',
-          priorVersions: m.versions.map((v) => v.text),
-          regen: makeRegenPlan(),
-          ...promptContext(m.conversationId, m.characterId),
-          onAttempt: typingFor(m.conversationId, character.name),
-          onModels,
-        })
+        const ask = (regen, priorVersions) =>
+          generateReply({
+            settings: settingsRef.current,
+            character,
+            characters: charactersRef.current,
+            userName: userNameFor(m.conversationId),
+            history: recentHistory(m.conversationId, m.createdAt),
+            mode: 'regen',
+            priorVersions,
+            regen,
+            ...promptContext(m.conversationId, m.characterId),
+            onAttempt: typingFor(m.conversationId, character.name),
+            onModels,
+          })
+        result = await ask(plan, priors)
+        final = await finalizeReply(m.conversationId, result.text)
+        if (final.text && tooSimilar(final.text, priors)) {
+          plan = strongerRegen(plan)
+          result = await ask(plan, [...priors, final.text])
+          final = await finalizeReply(m.conversationId, result.text)
+        }
       } catch (err) {
         if (token === tokenRef.current) fail(err)
         return
       }
       const record = replyRecord(result, promptContext(m.conversationId, m.characterId), { mode: 'swipe' })
       if (token !== tokenRef.current) return
-      const final = await finalizeReply(m.conversationId, result.text)
       if (!final.text) return
       const latest = findMessage(messageId) ?? m
       const next = withNewVersion(latest, {
         text: final.text,
+        ...(final.voiceScript ? { voiceScript: final.voiceScript } : {}),
         createdAt: Date.now(),
         attempt: result.attempts,
         modelId: result.modelId,
@@ -2602,7 +2659,7 @@ ${
       if (final.react) reactToUser(m.conversationId, m.characterId, final.react)
       if (final.game && next.game?.status !== 'played') await offerGame(next, final.game)
       if (token === tokenRef.current) {
-        await speakIfOn(m.conversationId, character.id, final.text)
+        await speakIfOn(m.conversationId, character.id, final.voiceScript || final.text)
         scheduleBanter(m.conversationId)
       }
     } finally {
@@ -2652,7 +2709,7 @@ ${
           history: recentHistory(m.conversationId, m.createdAt),
           mode: 'regen',
           priorVersions: m.versions.map((v) => v.text),
-          regen: makeRegenPlan(),
+          regen: makeRegenPlan(Math.random, m.versions.length),
           ...ctx,
           maxAttempts: 3,
         })
@@ -2893,7 +2950,11 @@ ${
     const character = m.characterId ? findCharacter(m.characterId) : null
     setBusy(`voice:${messageId}`, 'Voicing…')
     try {
-      await speak(messageText(m), character, settingsRef.current, (why) => showToast(`AI voice failed, used device voice. ${why}`, 4000))
+      const version = m.versions?.[m.versionIndex]
+      await speak(version?.voiceScript || messageText(m), character, settingsRef.current, (why) => showToast(`AI voice failed, used device voice. ${why}`, 4000), version?.mood, {
+        script: version?.voiceScript || messageText(m),
+        profile: await hdProfile(character),
+      })
     } finally {
       setBusy(`voice:${messageId}`, null)
     }
@@ -3086,6 +3147,7 @@ ${
       await addImage(m.conversationId, prompt, 0, messageId, {
         brief: `Imagine: a picture of this ${note.sense ?? 'sensory'} note.`,
         from: `Built by the app from the message and the note:\n${clip(stripHiddenTags(messageText(m)), 200)}\n${clip(text, 420)}`,
+        source: { type: 'sensory', text: clip(text, 420) },
       })
       showToast('Added to the Storybook.')
     } catch (err) {
@@ -3137,6 +3199,7 @@ ${
       await addImage(m.conversationId, prompt, 0, messageId, {
         brief: 'Imagine: a picture of this message.',
         from: `Built by the app from the people in the chat (${clip(names, 300)}) and the message:\n${clip(stripHiddenTags(messageText(m)), 400)}`,
+        source: { type: 'message', text: clip(stripHiddenTags(messageText(m)), 400) },
       })
       showToast('Added to the Storybook.')
     } catch (err) {
@@ -3155,7 +3218,8 @@ ${
     const c = findCharacter(memberIds(convId)[0])
     if (!c) throw new Error('No character in this chat.')
     if (!adultImagesReady(settings)) throw new Error('Adult pictures are not set up yet: Settings → Images → Adult pictures.')
-    const prompt = characterImagePrompt(look, ask)
+    const force = await forcedBundle([c.id])
+    const prompt = [characterImagePrompt(look, ask), ...force.texts.map((t) => `Always include: ${t}`)].filter(Boolean).join('\n')
     const why = adultProblem(prompt)
     if (why) throw new Error(`Refused: ${why}. Adult pictures only show clearly adult fictional characters. Say their adult age in how they look.`)
     if (look.trim() && look.trim() !== (c.appearance ?? '').trim()) await patchCharacter(c.id, { appearance: look.trim() })
@@ -3171,7 +3235,14 @@ ${
       createdAt: now,
     })
     try {
-      const result = await makeImage(settings, prompt, 0, { raw: true, shape: shapeName, only: ['venice', 'local'] })
+      const result = await makeImage(settings, prompt, 0, {
+        raw: true,
+        shape: shapeName,
+        only: ['venice', 'local'],
+        source: { type: 'picture', text: ask || look },
+        forced: force.texts.length ? { texts: force.texts } : undefined,
+        character: { id: c.id, name: c.name, detail: look || c.description },
+      })
       const record = await saveImage({
         id: makeId('img'),
         conversationId: convId,
@@ -3198,15 +3269,27 @@ ${
   // ---------- images (Storybook) ----------
   async function addImage(convId, prompt, index, messageId, shaped) {
     // Characters with a locked look keep their faces in Storybook pictures.
+    // Forced lines and reference pictures from each character's profile go too.
     const look = mediaRef.current?.lookRefsFor(convId)
-    const result = look?.refs.length
-      ? await makePhoto(settingsRef.current, prompt, {
-          reference: look.refs,
-          referencePrompt: `Make a photorealistic photo of this scene, like a real camera shot. The people in the reference pictures are in it: keep their faces, hair and features exactly as in the references (${look.who}). ${prompt}`,
+    const who = messageId ? findMessage(messageId)?.characterId : null
+    const force = await forcedBundle(who ? [who] : memberIds(convId))
+    const full = [prompt, ...force.texts.map((t) => `Always include: ${t}`)].filter(Boolean).join('\n')
+    const refs = [...(look?.refs ?? []), ...force.refs]
+    const common = {
+      source: shaped?.source,
+      pieces: shaped?.pieces,
+      forced: force.texts.length || force.refs.length ? { texts: force.texts, refs: force.refs, refCount: force.refs.length } : undefined,
+      character: force.character,
+    }
+    const result = refs.length
+      ? await makePhoto(settingsRef.current, full, {
+          reference: refs,
+          referencePrompt: `Make a photorealistic photo of this scene, like a real camera shot. The people in the reference pictures are in it: keep their faces, hair and features exactly as in the references${look?.who ? ` (${look.who})` : ''}. ${full}`,
           shape: 'square',
           raw: false,
+          ...common,
         })
-      : await makeImage(settingsRef.current, prompt, index)
+      : await makeImage(settingsRef.current, full, index, common)
     if (result.demo) {
       const why = (result.errors ?? []).slice(-3).join(' · ')
       throw new Error(`Couldn't make the picture. Image services didn't answer; a Gemini or OpenAI key in Settings → Images is most reliable.${why ? ` (${why})` : ''}`)
@@ -3230,7 +3313,7 @@ ${
   }
   async function snapPhotos(convId, prompt) {
     const count = Math.min(12, Math.max(1, settingsRef.current.imagesPerRequest || 1))
-    const results = await Promise.all(Array.from({ length: count }, (_, i) => addImage(convId, prompt, i, undefined, { brief: `Asked for in the Storybook: ${clip(prompt, 300)}` }).catch((err) => err)))
+    const results = await Promise.all(Array.from({ length: count }, (_, i) => addImage(convId, prompt, i, undefined, { brief: `Asked for in the Storybook: ${clip(prompt, 300)}`, source: { type: 'storybook', text: clip(prompt, 500) } }).catch((err) => err)))
     const failed = results.filter((r) => r instanceof Error)
     if (failed.length === results.length) fail(failed[0])
     else if (failed.length) showToast(`${results.length - failed.length} of ${results.length} photos made it.`)
@@ -4090,7 +4173,7 @@ ${
   })
 
   // Drive sync: a new token whenever saved data changes.
-  const dataVersion = useMemo(() => ({}), [characters, conversations, messages, images])
+  const dataVersion = useMemo(() => ({}), [characters, conversations, messages, images, settings.hdVoicesAt, settings.storyAlbumsAt])
   // Generated profile pictures and blink frames can be held for their prompt too.
   useEffect(() => {
     for (const c of characters) {
@@ -4122,6 +4205,220 @@ ${
   })
 
   const appLock = useAppLock()
+
+  async function dataUrlToBlob(dataUrl) {
+    const res = await fetch(dataUrl)
+    return res.blob()
+  }
+  async function loadProfilePhotos(characterId) {
+    const c = findCharacter(characterId)
+    if (!c) return []
+    const db = await getDb()
+    if (!c.photoIds?.length && c.avatarOverride?.startsWith('data:')) {
+      const blob = await dataUrlToBlob(c.avatarOverride).catch(() => null)
+      if (blob?.size) {
+        const id = makeId('pic')
+        await db.put('profilePics', { id, characterId, blob, createdAt: Date.now(), source: c.avatarSource || 'legacy', gen: c.avatarGen || null, order: 0, syncAt: Date.now() })
+        await patchCharacter(characterId, { photoIds: [id], primaryPhotoId: id })
+      }
+    }
+    const fresh = findCharacter(characterId)
+    const all = (await db.getAll('profilePics')).filter((p) => p.characterId === characterId && p.blob)
+    const order = fresh?.photoIds ?? []
+    all.sort((a, b) => {
+      const ia = order.indexOf(a.id)
+      const ib = order.indexOf(b.id)
+      return (ia < 0 ? 999 : ia) - (ib < 0 ? 999 : ib)
+    })
+    return all.map((p) => {
+      const src = URL.createObjectURL(p.blob)
+      const gen = p.gen || (p.source === 'upload' ? { provider: 'Uploaded', via: 'upload', source: { type: 'upload', text: 'Added from this phone' }, brief: 'A picture you added.', at: p.createdAt } : null)
+      if (gen) noteGen(src, { gen, owner: { kind: 'profile', id: characterId, photoId: p.id } })
+      return { id: p.id, src, primary: fresh?.primaryPhotoId === p.id, forced: (fresh?.forcedPhotoIds ?? []).includes(p.id), gen }
+    })
+  }
+  async function addProfilePhoto(characterId, { dataUrl, blob, source = 'upload', gen, primary = false } = {}) {
+    const c = findCharacter(characterId)
+    if (!c) return null
+    const file = blob || (dataUrl ? await dataUrlToBlob(dataUrl) : null)
+    if (!file?.size) return null
+    const id = makeId('pic')
+    const db = await getDb()
+    await db.put('profilePics', { id, characterId, blob: file, createdAt: Date.now(), source, gen: gen || null, order: (c.photoIds ?? []).length, syncAt: Date.now() })
+    const photoIds = [...(c.photoIds ?? []), id]
+    const makePrimary = primary || !c.primaryPhotoId
+    const patch = { photoIds, ...(makePrimary ? { primaryPhotoId: id } : {}) }
+    if (makePrimary) {
+      const src = dataUrl || (await fileToDataUrl(file))
+      const small = await shrinkImage(src, 384).catch(() => src)
+      patch.avatarOverride = small
+      patch.avatarSource = source === 'generated' ? 'generated' : source
+      if (gen) patch.avatarGen = gen
+    }
+    await patchCharacter(characterId, patch)
+    return { id }
+  }
+  async function deleteProfilePhoto(characterId, photoId) {
+    const c = findCharacter(characterId)
+    if (!c) return
+    const db = await getDb()
+    await db.delete('profilePics', photoId)
+    noteDeleted('profilePics', [photoId])
+    const photoIds = (c.photoIds ?? []).filter((id) => id !== photoId)
+    const forcedPhotoIds = (c.forcedPhotoIds ?? []).filter((id) => id !== photoId)
+    const patch = { photoIds, forcedPhotoIds }
+    if (c.primaryPhotoId === photoId) {
+      patch.primaryPhotoId = photoIds[0] || ''
+      if (!photoIds[0]) patch.avatarOverride = ''
+    }
+    await patchCharacter(characterId, patch)
+    if (patch.primaryPhotoId) await setPrimaryPhoto(characterId, patch.primaryPhotoId)
+  }
+  async function setPrimaryPhoto(characterId, photoId) {
+    const db = await getDb()
+    const rec = await db.get('profilePics', photoId)
+    const c = findCharacter(characterId)
+    if (!rec?.blob || !c) return
+    const src = await fileToDataUrl(rec.blob)
+    const small = await shrinkImage(src, 384).catch(() => src)
+    await patchCharacter(characterId, { primaryPhotoId: photoId, avatarOverride: small, avatarSource: rec.source === 'generated' ? 'generated' : rec.source || 'upload', ...(rec.gen ? { avatarGen: rec.gen } : {}) })
+    if (rec.gen) noteGen(small, { gen: rec.gen, owner: { kind: 'avatar', id: characterId } })
+  }
+  async function reorderProfilePhotos(characterId, photoIds) {
+    await patchCharacter(characterId, { photoIds })
+  }
+  async function toggleForcedPhoto(characterId, photoId, on) {
+    const c = findCharacter(characterId)
+    if (!c) return
+    const cur = new Set(c.forcedPhotoIds ?? [])
+    if (on) cur.add(photoId)
+    else cur.delete(photoId)
+    await patchCharacter(characterId, { forcedPhotoIds: [...cur] })
+  }
+  async function setForcedTexts(characterId, texts) {
+    await patchCharacter(characterId, { forcedTexts: (texts ?? []).map((t) => String(t).trim()).filter(Boolean).slice(0, 12) })
+  }
+  async function forcedBundle(characterIds) {
+    const texts = []
+    const refs = []
+    const names = []
+    let detail = ''
+    for (const id of characterIds) {
+      const c = findCharacter(id)
+      if (!c) continue
+      names.push(c.name)
+      if (!detail && c.description) detail = `${c.name}: ${c.description}`
+      for (const t of c.forcedTexts ?? []) if (String(t).trim()) texts.push(String(t).trim())
+      for (const pid of c.forcedPhotoIds ?? []) {
+        const rec = await (await getDb()).get('profilePics', pid).catch(() => null)
+        if (rec?.blob) refs.push(await fileToDataUrl(rec.blob))
+      }
+    }
+    return { texts: texts.slice(0, 8), refs: refs.slice(0, 4), character: names.length ? { id: characterIds[0], name: names.join(', '), detail } : null }
+  }
+
+  async function listHdVoices() {
+    try {
+      return (await (await getDb()).getAll('voices')).sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0))
+    } catch {
+      return []
+    }
+  }
+  async function saveHdVoice(profile) {
+    const db = await getDb()
+    const row = blankVoice({ ...profile, id: profile.id || makeId('voice'), updatedAt: Date.now() })
+    row.id = profile.id || makeId('voice')
+    if (!profile.id) row.createdAt = Date.now()
+    row.syncAt = Date.now()
+    await db.put('voices', row)
+    commitSettings({ ...settingsRef.current, hdVoicesAt: Date.now() })
+    return row
+  }
+  async function deleteHdVoice(id) {
+    await (await getDb()).delete('voices', id)
+    noteDeleted('voices', [id])
+    commitSettings({ ...settingsRef.current, hdVoicesAt: Date.now() })
+  }
+  async function importHdVoice(file) {
+    const bytes = new Uint8Array(await file.arrayBuffer())
+    const { profile, samples } = parseVoiceBundle(bytes, file.name || '')
+    return saveHdVoice({
+      ...profile,
+      id: makeId('voice'),
+      name: profile.name || 'Imported voice',
+      samples: samples.map((s) => ({ name: s.name, type: s.type, bytes: s.bytes })),
+    })
+  }
+  async function assignHdVoice(characterId, voiceId) {
+    await patchCharacter(characterId, { hdVoiceId: voiceId || '' })
+  }
+
+  const [storyAlbums, setStoryAlbums] = useState([])
+  const storyAlbumsRef = useRef(storyAlbums)
+  useEffect(() => {
+    getDb()
+      .then((db) => db.get('meta', 'storybook'))
+      .then((rec) => {
+        const albums = rec?.albums ?? []
+        storyAlbumsRef.current = albums
+        setStoryAlbums(albums)
+      })
+      .catch(() => null)
+  }, [ready])
+  async function writeStoryAlbums(next) {
+    storyAlbumsRef.current = next
+    setStoryAlbums(next)
+    const row = { id: 'storybook', albums: next, updatedAt: Date.now(), syncAt: Date.now() }
+    await (await getDb()).put('meta', row)
+    commitSettings({ ...settingsRef.current, storyAlbumsAt: Date.now() })
+  }
+  async function createStoryAlbum(name) {
+    const album = { id: makeId('alb'), name: String(name || '').trim().slice(0, 40) || 'Album', ids: [], at: Date.now() }
+    await writeStoryAlbums(addAlbum(storyAlbumsRef.current, album))
+    return album
+  }
+  const renameStoryAlbum = (id, name) => writeStoryAlbums(renameAlbumList(storyAlbumsRef.current, id, name))
+  const deleteStoryAlbum = (id) => writeStoryAlbums(deleteAlbumList(storyAlbumsRef.current, id))
+  const copyStoryPhotos = (ids, toId) => writeStoryAlbums(copyPhotos(storyAlbumsRef.current, ids, toId))
+  const moveStoryPhotos = (ids, toId) => writeStoryAlbums(movePhotos(storyAlbumsRef.current, ids, toId))
+
+  function quoteText(text) {
+    const convId = currentChatId()
+    if (!convId) {
+      showToast('Open a chat, then send it there.')
+      return false
+    }
+    setReplyDraft({ convId, id: 'quote', from: 'Quoted', text: String(text ?? '').slice(0, 240) })
+    showToast('Quoted in the chat')
+    return true
+  }
+  async function imagineText(text, messageId) {
+    const msg = messageId ? findMessage(messageId) : null
+    const convId = msg?.conversationId || currentChatId()
+    if (!convId) {
+      showToast('Open a chat first, then Imagine.')
+      return
+    }
+    const kind = msg?.narration ? 'narration' : msg?.sensory ? 'sensory' : 'text'
+    const clean = stripEmotionCues(stripHiddenTags(text)).slice(0, 600)
+    const names = memberIds(convId)
+      .map((id) => findCharacter(id))
+      .filter(Boolean)
+      .map((c) => `${c.name} (${c.description})`)
+      .join(', ')
+    const prompt = imagePrompt(`${names}. Scene: ${clean}`).slice(0, 600)
+    showToast('Imagining… it will appear in the Storybook.')
+    try {
+      await addImage(convId, prompt, 0, msg?.id, {
+        brief: kind === 'narration' ? 'Imagine: a picture of this narration.' : 'Imagine: a picture of this text.',
+        from: `Built by the app from the text:\n${clean}`,
+        source: { type: kind === 'text' ? 'message' : kind, text: clean },
+      })
+      showToast('Added to the Storybook.')
+    } catch (err) {
+      fail(err)
+    }
+  }
 
   const value = {
     appLock,
@@ -4253,6 +4550,26 @@ ${
     removeSensory,
     wandWrite,
     imagine,
+    imagineText,
+    quoteText,
+    loadProfilePhotos,
+    addProfilePhoto,
+    deleteProfilePhoto,
+    setPrimaryPhoto,
+    reorderProfilePhotos,
+    toggleForcedPhoto,
+    setForcedTexts,
+    listHdVoices,
+    saveHdVoice,
+    deleteHdVoice,
+    importHdVoice,
+    assignHdVoice,
+    storyAlbums,
+    createStoryAlbum,
+    renameStoryAlbum,
+    deleteStoryAlbum,
+    copyStoryPhotos,
+    moveStoryPhotos,
     generateCharacterImage,
     forwardMessage,
     branchFrom,

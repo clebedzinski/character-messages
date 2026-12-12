@@ -20,9 +20,10 @@ createRoot(document.getElementById('root')).render(jsx(StrictMode, { children: j
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     const base = '/character-messages/'
-    navigator.serviceWorker.register(`${base}sw.js?v=15`, { scope: base }).catch(() => {})
+    navigator.serviceWorker.register(`${base}sw.js?v=16`, { scope: base }).catch(() => {})
   })
 }
 
-// Ask the browser not to evict saved chats, photos and voices when space runs low.
+// Ask the browser not to evict saved chats. A "no" here is normal on Android
+// and must not pause backups: IndexedDB still works.
 navigator.storage?.persist?.().catch(() => {})

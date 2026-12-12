@@ -1,0 +1,147 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { emotionSegments, stripEmotionCues, ssmlFor, prosodyFor, EMOTION_CUE_INSTRUCTIONS } from './emotions.js'
+import { makeRegenPlan, strongerRegen, regenInstructions, tooSimilar, similarity, REGEN_ANGLES } from './regenvar.js'
+import { friendlyProvenance, piecesFromGen, composePrompt, attemptRows, sourceKind } from './provenance.js'
+import { fileSystemAccessWorks, persistIsOptional } from './phonebackup.js'
+import { unsortedIds, photosIn, movePhotos, copyPhotos, filenameFor, addAlbum } from './storyalbums.js'
+import { markdownStory, jsonArchive, exportBaseName } from './storyexport.js'
+import { blankVoice, voiceZip, parseVoiceBundle, lineSsml, VOICE_FORMAT } from './hdvoice.js'
+
+const SAMPLE = '[surprised] omg that happened!! [angry] and NOW I am furious [sad] actually I am a little sad now'
+
+test('emotion tags split one reply into ordered stretches and leave the words', () => {
+  const parts = emotionSegments(SAMPLE)
+  assert.deepEqual(parts.map((p) => p.emotion), ['surprised', 'angry', 'sad'])
+  assert.match(parts[0].text, /omg that happened/)
+  assert.equal(stripEmotionCues(SAMPLE).includes('[angry]'), false)
+  assert.match(stripEmotionCues(SAMPLE), /NOW I am furious/)
+  assert.match(EMOTION_CUE_INSTRUCTIONS, /\[surprised\]/)
+  assert.match(EMOTION_CUE_INSTRUCTIONS, /middle of a text/)
+})
+
+test('ssml and device prosody follow the feeling', () => {
+  const xml = ssmlFor('hello there', 'whisper')
+  assert.match(xml, /<prosody/)
+  assert.match(xml, /hello there/)
+  const loud = prosodyFor('shouting', { pitch: 1, rate: 1 }, null)
+  const soft = prosodyFor('whisper', { pitch: 1, rate: 1 }, null)
+  assert.ok(loud.volume > soft.volume)
+  assert.ok(soft.rate < loud.rate)
+})
+
+test('regenerated plans forbid prior openings and rotate angles', () => {
+  const first = makeRegenPlan(() => 0.1, 0)
+  const second = makeRegenPlan(() => 0.1, 1)
+  assert.notEqual(first.angle, second.angle)
+  assert.ok(first.temperature >= 1.2)
+  assert.ok(first.presence_penalty > 0.5)
+  const text = regenInstructions(['Hello there, I missed you so much today.'], first.angle, first.seed, first.nonce)
+  assert.match(text, /Hello there/)
+  assert.match(text, /opening line/i)
+  assert.match(text, /plot beat/i)
+  assert.match(text, /Nonce/)
+  const harder = strongerRegen(first, () => 0.2)
+  assert.ok(harder.temperature > first.temperature)
+  assert.match(harder.angle, /too close/)
+  assert.equal(REGEN_ANGLES.length >= 8, true)
+})
+
+test('similarity catches a light rephrase and lets a different reply through', () => {
+  const prior = 'I missed you today and I wish you were here beside me right now'
+  const close = 'I missed you today and I wish you were here beside me right now too'
+  const other = 'The kettle screamed. I burned my thumb and laughed at the ceiling instead of answering you.'
+  assert.equal(tooSimilar(close, [prior]), true)
+  assert.equal(tooSimilar(other, [prior]), false)
+  assert.ok(similarity(close, [prior]) > similarity(other, [prior]))
+})
+
+test('provenance explains the source and keeps an attempt log', () => {
+  const gen = {
+    provider: 'Pollinations',
+    source: { type: 'message', text: 'blah blah blah' },
+    character: { name: 'June', detail: 'a producer' },
+    refCount: 1,
+    refs: ['data:image/gif;base64,xx'],
+    forced: { texts: ['always wearing a red coat'] },
+    attempts: [
+      { provider: 'OpenAI', model: 'gpt-image-1', status: 'fail', error: '400' },
+      { provider: 'Pollinations', model: 'flux', status: 'ok' },
+    ],
+  }
+  const story = friendlyProvenance(gen, {})
+  assert.match(story, /Imagine on the message/)
+  assert.match(story, /blah blah blah/)
+  assert.match(story, /Pollinations/)
+  assert.match(story, /profile image/)
+  assert.equal(sourceKind({ brief: 'Imagine: a picture of this narration.' }), 'narration')
+  const rows = attemptRows(gen, {})
+  assert.equal(rows[0].status, 'fail')
+  assert.equal(rows[1].status, 'ok')
+  const pieces = piecesFromGen(gen, {})
+  assert.ok(pieces.some((p) => /blah blah/.test(p.text)))
+  assert.ok(pieces.some((p) => /red coat/.test(p.text)))
+  const off = pieces.map((p, i) => (i === 0 ? { ...p, on: false } : p))
+  assert.equal(composePrompt(off).includes('blah blah'), false)
+})
+
+test('older pictures still explain themselves from whatever was saved', () => {
+  const story = friendlyProvenance({}, { prompt: 'a rainy window', provider: 'Gemini', createdAt: 1 })
+  assert.match(story, /rainy window|picture was made/)
+  const rows = attemptRows({}, { provider: 'Gemini', createdAt: 1 })
+  assert.equal(rows.length, 1)
+  assert.equal(rows[0].status, 'ok')
+})
+
+test('phone folder picker is not treated as granted on Android, and persist false does not block', () => {
+  assert.equal(fileSystemAccessWorks({ showDirectoryPicker() {}, userAgent: 'Mozilla/5.0 (Linux; Android 14) Chrome/120.0 Mobile' }), false)
+  assert.equal(fileSystemAccessWorks({ showDirectoryPicker() {}, userAgent: 'Mozilla/5.0 (Windows NT 10.0) Chrome/120.0' }), true)
+  assert.equal(fileSystemAccessWorks({ userAgent: 'Mozilla/5.0 (Windows NT 10.0) Chrome/120.0' }), false)
+  assert.equal(fileSystemAccessWorks({ showDirectoryPicker() {}, userAgent: 'Chrome', userAgentData: { mobile: true } }), false)
+  assert.equal(persistIsOptional(false), true)
+  assert.equal(persistIsOptional(true), false)
+})
+
+test('storybook albums filter, move, and copy', () => {
+  const photos = ['a', 'b', 'c']
+  let albums = addAlbum([], { id: 'one', name: 'Night', ids: ['a'] })
+  assert.deepEqual(unsortedIds(photos, albums), ['b', 'c'])
+  assert.deepEqual(photosIn(photos, albums, 'unsorted'), ['b', 'c'])
+  assert.deepEqual(photosIn(photos, albums, 'all'), photos)
+  albums = copyPhotos(albums, ['b'], 'one')
+  assert.deepEqual(photosIn(photos, albums, 'one'), ['a', 'b'])
+  albums = addAlbum(albums, { id: 'two', name: 'Day', ids: [] })
+  albums = movePhotos(albums, ['a'], 'two')
+  assert.deepEqual(photosIn(photos, albums, 'one'), ['b'])
+  assert.deepEqual(photosIn(photos, albums, 'two'), ['a'])
+  assert.equal(filenameFor('{album}-{index}', { album: 'Night', index: 3, prompt: 'rain' }), 'Night-03')
+})
+
+test('story export markdown and json keep provenance when asked', () => {
+  const photos = [{ id: 'p1', prompt: 'rain on the window', caption: 'Later', provider: 'Pollinations', gen: { provider: 'Pollinations', source: { type: 'storybook', text: 'rain' }, attempts: [{ provider: 'Pollinations', model: 'flux', status: 'ok' }] } }]
+  const md = markdownStory(photos, { includePrompts: true, includeCaptions: true, includeProvenance: true }, 'Night')
+  assert.match(md, /rain on the window/)
+  assert.match(md, /Later/)
+  assert.match(md, /Storybook/)
+  assert.match(md, /flux/)
+  const json = JSON.parse(jsonArchive(photos, { includeProvenance: false }, 'Night'))
+  assert.equal(json.photos[0].provenance, undefined)
+  assert.equal(exportBaseName('{prompt}', photos[0], 0, 'Night').toLowerCase().includes('rain'), true)
+})
+
+test('voice bundles round-trip through a zip', () => {
+  const voice = blankVoice({ name: 'June', provider: 'cartesia', voiceId: 'abc', emotions: { sad: { pitch: 0.7, rate: 0.8, volume: 0.6, pauseMs: 200 } } })
+  const zip = voiceZip(voice, [{ name: 'hello.mp3', bytes: new Uint8Array([1, 2, 3]), type: 'audio/mpeg' }])
+  const back = parseVoiceBundle(zip, 'june.zip')
+  assert.equal(back.profile.name, 'June')
+  assert.equal(back.profile.provider, 'cartesia')
+  assert.equal(back.profile.format, VOICE_FORMAT)
+  assert.equal(back.profile.emotions.sad.pitch, 0.7)
+  assert.equal(back.samples.length, 1)
+  assert.equal(back.samples[0].bytes[0], 1)
+  const ssml = lineSsml(SAMPLE, voice)
+  assert.match(ssml, /<speak>/)
+  assert.match(ssml, /omg that happened/)
+  const json = parseVoiceBundle(new TextEncoder().encode(JSON.stringify(voice)), 'june.voice.json')
+  assert.equal(json.profile.voiceId, 'abc')
+})

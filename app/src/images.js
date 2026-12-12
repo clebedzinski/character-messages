@@ -54,7 +54,14 @@ export function genWith(result, extra = {}) {
   }
 }
 const SEEDED = new Set(['venice', 'local', 'pollinations', 'replicate', 'deepinfra', 'ideogram', 'together', 'fal', 'runware', 'getimg', 'novita'])
-async function describe({ prompt, provider, via, shapeName = 'square', seed, refs, note }) {
+const clipField = (t, n) => (typeof t === 'string' && t.length > n ? `${t.slice(0, n)}…` : t)
+function modelName(provider, attempt) {
+  if (provider.id === 'pollinations') return ['flux', 'turbo', 'flux'][attempt % 3]
+  if (provider.id === 'openai') return 'gpt-image-1'
+  if (provider.id === 'gemini') return 'gemini-2.5-flash-image'
+  return provider.id
+}
+async function describe({ prompt, provider, via, shapeName = 'square', seed, refs, note, model, source, pieces, forced, character, attempts }) {
   const list = refList(refs ?? [])
   const thumbs = []
   for (const r of list.slice(0, 6)) {
@@ -64,16 +71,39 @@ async function describe({ prompt, provider, via, shapeName = 'square', seed, ref
       /* a reference that can't be read is still counted */
     }
   }
+  const forcedRefs = []
+  for (const r of refList(forced?.refs ?? []).slice(0, 4)) {
+    try {
+      forcedRefs.push(await shrinkImage(r, 160, 0.72))
+    } catch {
+      /* still counted */
+    }
+  }
   const sz = SHAPES[shapeName] ?? SHAPES.square
   return {
     prompt,
     provider,
+    ...(model ? { model } : {}),
     via,
     shape: shapeName,
     size: `${sz.w}×${sz.h}`,
     ...(seed != null ? { seed } : {}),
     ...(list.length ? { refCount: list.length, refs: thumbs } : {}),
     ...(note ? { note } : {}),
+    ...(source ? { source: { type: source.type || 'picture', text: clipField(source.text || '', 2000) } } : {}),
+    ...(pieces?.length
+      ? { pieces: pieces.slice(0, 12).map((p) => ({ id: p.id, label: p.label, from: p.from, text: clipField(p.text || '', 2000), on: p.on !== false })) }
+      : {}),
+    ...(forced
+      ? {
+          forced: {
+            texts: (forced.texts ?? []).slice(0, 8).map((t) => clipField(t, 500)),
+            ...(forcedRefs.length ? { refCount: forced.refCount ?? forcedRefs.length, refs: forcedRefs } : forced.refCount ? { refCount: forced.refCount } : {}),
+          },
+        }
+      : {}),
+    ...(character ? { character: { id: character.id, name: character.name, detail: clipField(character.detail || '', 800) } } : {}),
+    ...(attempts?.length ? { attempts: attempts.slice(-24).map((a) => ({ ...a, error: clipField(a.error || '', 300) })) } : {}),
     at: Date.now(),
   }
 }
@@ -527,21 +557,36 @@ export async function makeImage(settings, rawPrompt, index = 0, opts = {}) {
   shape = SHAPES[shapeName]
   const prompt = opts.raw ? rawPrompt : imagePrompt(rawPrompt)
   // opts.only: use just these services (the "Generate image" button uses only the adult-content ones).
-  const order = imageOrder(settings).filter((p) => !opts.only || opts.only.includes(p.id))
+  // opts.providerId: the recipe editor's chosen service, and nothing else.
+  let order = imageOrder(settings).filter((p) => !opts.only || opts.only.includes(p.id))
+  if (opts.providerId) order = order.filter((p) => p.id === opts.providerId)
   const errors = []
+  const attempts = []
   if (opts.only && !order.length) throw new Error('No adult-content picture service is set up yet. Settings → Images.')
+  if (opts.providerId && !order.length) throw new Error('That picture service is switched off or needs a key. Settings → Images.')
+  const detail = () => ({
+    source: opts.source,
+    pieces: opts.pieces,
+    forced: opts.forced,
+    character: opts.character,
+    attempts,
+  })
   for (let k = 0; k < order.length; k += 1) {
     const p = order[(index + k) % order.length]
     const tries = p.needsKey ? 1 : 3
     for (let attempt = 0; attempt < tries; attempt += 1) {
+      const model = modelName(p, attempt)
+      const seed = opts.seed ?? randomSeed()
       try {
-        const seed = randomSeed()
         const out = await run(p.id, prompt, seed, keyFor(settings, p.id), attempt)
         const blob = await toBlob(out)
-        const gen = await describe({ prompt, provider: p.label, via: 'text', shapeName, seed: SEEDED.has(p.id) ? seed : undefined })
+        attempts.push({ provider: p.label, model, status: 'ok', at: Date.now() })
+        const gen = await describe({ prompt, provider: p.label, model, via: opts.via || 'text', shapeName, seed: SEEDED.has(p.id) ? seed : undefined, refs: opts.refs, ...detail() })
         return blob ? { blob, provider: p.label, demo: false, gen } : { url: out, provider: p.label, demo: false, gen }
       } catch (err) {
-        errors.push(`${p.label}: ${err instanceof Error ? err.message : err}`)
+        const message = err instanceof Error ? err.message : String(err)
+        errors.push(`${p.label}: ${message}`)
+        attempts.push({ provider: p.label, model, status: 'fail', error: message, at: Date.now() })
         // A refused prompt is not retried, and with opts.only nothing else may try it.
         if (err instanceof AdultGuardError) {
           if (opts.only) throw err
@@ -551,8 +596,14 @@ export async function makeImage(settings, rawPrompt, index = 0, opts = {}) {
       }
     }
   }
-  if (opts.only) throw new Error(`No adult-content service answered. ${errors.slice(-2).join(' · ')}`)
-  return { url: demoImage(prompt, ['#3d2a6b', '#d7b0ff']), demo: true, provider: 'placeholder', errors, gen: await describe({ prompt, provider: 'Placeholder (no service answered)', via: 'text', shapeName }) }
+  if (opts.only || opts.providerId) throw new Error(`No image service answered. ${errors.slice(-2).join(' · ')}`)
+  return {
+    url: demoImage(prompt, ['#3d2a6b', '#d7b0ff']),
+    demo: true,
+    provider: 'placeholder',
+    errors,
+    gen: await describe({ prompt, provider: 'Placeholder (no service answered)', via: opts.via || 'text', shapeName, ...detail() }),
+  }
 }
 
 // ---------- photos with a reference picture ----------
@@ -640,34 +691,44 @@ const REFERENCE_NAMES = { gemini: 'Gemini 2.5 Flash Image', openai: 'OpenAI gpt-
 
 // A photo a character texts: portrait-shaped, photorealistic, and when a
 // reference is given, the same person as in it.
-export async function makePhoto(settings, prompt, { reference, referencePrompt, shape: s = 'portrait', fallbackPrompt, raw = true } = {}) {
+export async function makePhoto(settings, prompt, { reference, referencePrompt, shape: s = 'portrait', fallbackPrompt, raw = true, providerId, source, pieces, forced, character } = {}) {
   proxyBase = settings.proxyBase?.trim() ?? ''
   shape = SHAPES[s] ?? SHAPES.portrait
   const errors = []
+  const attempts = []
+  const detail = { source, pieces, forced, character }
+  const ids = Object.keys(REFERENCE).filter((id) => !providerId || providerId === id)
   if (refList(reference ?? []).length) {
-    for (const id of Object.keys(REFERENCE)) {
+    for (const id of ids) {
       const key = keyFor(settings, id)
       const enabled = settings.imageProviders?.find((p) => p.id === id)?.enabled !== false
-      if (!key || !enabled) continue
+      if (!key || !enabled) {
+        if (providerId === id) attempts.push({ provider: REFERENCE_NAMES[id] || id, model: id, status: 'fail', error: 'Switched off or missing a key', at: Date.now() })
+        continue
+      }
       try {
         const sent = referencePrompt ?? prompt
         const out = await REFERENCE[id](sent, reference, key)
         const blob = await toBlob(out)
-        const gen = await describe({ prompt: sent, provider: REFERENCE_NAMES[id], via: 'reference', shapeName: SHAPES[s] ? s : 'portrait', refs: reference })
+        attempts.push({ provider: REFERENCE_NAMES[id], model: id, status: 'ok', at: Date.now() })
+        const gen = await describe({ prompt: sent, provider: REFERENCE_NAMES[id], model: id, via: 'reference', shapeName: SHAPES[s] ? s : 'portrait', refs: reference, attempts, ...detail })
         return blob ? { blob, provider: `${id} (from profile picture)`, demo: false, gen } : { url: out, provider: id, demo: false, gen }
       } catch (err) {
-        errors.push(`${id}: ${err instanceof Error ? err.message : err}`)
+        const message = err instanceof Error ? err.message : String(err)
+        errors.push(`${id}: ${message}`)
+        attempts.push({ provider: REFERENCE_NAMES[id] || id, model: id, status: 'fail', error: message, at: Date.now() })
       }
     }
   }
-  const r = await makeImage(settings, fallbackPrompt ?? prompt, 0, { raw, shape: s })
+  const r = await makeImage(settings, fallbackPrompt ?? prompt, 0, { raw, shape: s, providerId, refs: reference, ...detail })
   const skipped = refList(reference ?? []).length
   const note = skipped
     ? errors.length
       ? `The reference pictures couldn't be used (${errors.join(' · ').slice(0, 300)}), so it was made from the text alone.`
       : 'No service that takes reference pictures is set up, so it was made from the text alone.'
     : ''
-  return { ...r, errors: [...errors, ...(r.errors ?? [])], gen: r.gen && note ? { ...r.gen, note } : r.gen }
+  const merged = [...attempts, ...(r.gen?.attempts ?? [])]
+  return { ...r, errors: [...errors, ...(r.errors ?? [])], gen: r.gen ? { ...r.gen, ...(note ? { note } : {}), ...(merged.length ? { attempts: merged } : {}) } : r.gen }
 }
 
 // Can any enabled provider take reference pictures?
@@ -682,16 +743,20 @@ export async function editWithReference(settings, prompt, reference, s = 'square
   proxyBase = settings.proxyBase?.trim() ?? ''
   shape = SHAPES[s] ?? SHAPES.square
   const errors = []
+  const attempts = []
   for (const id of Object.keys(REFERENCE)) {
     const key = keyFor(settings, id)
     if (!key || settings.imageProviders?.find((p) => p.id === id)?.enabled === false) continue
     try {
       const out = await REFERENCE[id](prompt, reference, key)
       const blob = await toBlob(out)
-      info.gen = await describe({ prompt, provider: REFERENCE_NAMES[id], via: 'edit', shapeName: SHAPES[s] ? s : 'square', refs: reference })
+      attempts.push({ provider: REFERENCE_NAMES[id], model: id, status: 'ok', at: Date.now() })
+      info.gen = await describe({ prompt, provider: REFERENCE_NAMES[id], model: id, via: 'edit', shapeName: SHAPES[s] ? s : 'square', refs: reference, attempts, source: info.source, pieces: info.pieces, character: info.character })
       return blob ?? out
     } catch (err) {
-      errors.push(`${id}: ${err instanceof Error ? err.message : err}`)
+      const message = err instanceof Error ? err.message : String(err)
+      errors.push(`${id}: ${message}`)
+      attempts.push({ provider: REFERENCE_NAMES[id], model: id, status: 'fail', error: message, at: Date.now() })
     }
   }
   throw new Error(errors.length ? errors.join(' · ') : 'No image service that can edit pictures')

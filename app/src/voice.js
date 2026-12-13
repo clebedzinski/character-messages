@@ -2,6 +2,7 @@
 // engine, caches the audio in IndexedDB and plays it. The browser's built-in
 // speechSynthesis is only the last resort.
 import { getDb, speakBrowser, stopSpeaking, stripHiddenTags, withProxy } from './main.js'
+import { emotionSegments, prosodyFor, stripEmotionCues } from './emotions.js'
 
 let proxyBase = ''
 const realFetch = (...a) => globalThis.fetch(...a)
@@ -12,6 +13,9 @@ export const VOICE_ENGINES = [
   { id: 'elevenlabs', label: 'ElevenLabs', key: 'voice' },
   { id: 'openai', label: 'OpenAI voices', key: 'chat' },
   { id: 'gemini', label: 'Gemini voices', key: 'chat' },
+  { id: 'cartesia', label: 'Cartesia', key: 'voice' },
+  { id: 'fish', label: 'Fish Audio', key: 'voice' },
+  { id: 'kokoro', label: 'Kokoro / local', key: 'local' },
   { id: 'pollinations', label: 'Pollinations (free, no key)' },
   { id: 'browser', label: 'Device voice (robotic)' },
 ]
@@ -94,6 +98,9 @@ export function engineReady(engine, settings) {
   if (engine === 'elevenlabs') return !!settings.voiceKeys?.elevenlabs?.trim()
   if (engine === 'openai') return !!(settings.voiceKeys?.openai?.trim() || settings.keys?.openai?.trim())
   if (engine === 'gemini') return !!(settings.voiceKeys?.gemini?.trim() || settings.keys?.gemini?.trim())
+  if (engine === 'cartesia') return !!settings.voiceKeys?.cartesia?.trim()
+  if (engine === 'fish') return !!settings.voiceKeys?.fish?.trim()
+  if (engine === 'kokoro') return !!(settings.voiceKokoroUrl?.trim() || settings.voiceKeys?.kokoro?.trim())
   return true
 }
 
@@ -104,7 +111,7 @@ function keyFor(engine, settings) {
 // The engines to try, best first.
 export function engineOrder(settings) {
   const chosen = settings.voiceProvider || 'auto'
-  const all = ['elevenlabs', 'openai', 'gemini', 'pollinations']
+  const all = ['elevenlabs', 'openai', 'gemini', 'cartesia', 'fish', 'kokoro', 'pollinations']
   const ready = all.filter((e) => engineReady(e, settings))
   if (chosen === 'browser') return ['browser']
   if (chosen !== 'auto' && engineReady(chosen, settings)) return [chosen, ...ready.filter((e) => e !== chosen), 'browser']
@@ -133,7 +140,7 @@ export function voiceFor(character, engine) {
 // What actually gets spoken: hidden tags gone, *actions* skipped unless the
 // reader wants them, (director notes) dropped.
 export function speakableText(text, settings) {
-  let t = stripHiddenTags(text).replace(/\(([^)]*)\)/g, ' ')
+  let t = stripEmotionCues(stripHiddenTags(text)).replace(/\(([^)]*)\)/g, ' ')
   if (!settings.readActions) {
     const spoken = t.replace(/\*[^*]+\*/g, ' ').replace(/\s+/g, ' ').trim()
     if (spoken) t = spoken
@@ -180,8 +187,8 @@ export function toneOf(text, mood) {
   return null
 }
 
-async function elevenlabs(text, character, settings, tone) {
-  const voice = voiceFor(character, 'elevenlabs')
+async function elevenlabs(text, character, settings, tone, profile) {
+  const voice = profile?.provider === 'elevenlabs' && profile.voiceId ? profile.voiceId : voiceFor(character, 'elevenlabs')
   const model = settings.voiceModels?.elevenlabs || DEFAULT_VOICE_MODELS.elevenlabs
   // v3 voices act out audio tags like [whispers]; older ones get steadier or
   // livelier settings instead.
@@ -199,9 +206,9 @@ async function elevenlabs(text, character, settings, tone) {
   return res.blob()
 }
 
-async function openai(text, character, settings, tone) {
-  const model = settings.voiceModels?.openai || DEFAULT_VOICE_MODELS.openai
-  const body = { model, voice: voiceFor(character, 'openai'), input: text, response_format: 'mp3' }
+async function openai(text, character, settings, tone, profile) {
+  const model = profile?.provider === 'openai' && profile.model ? profile.model : settings.voiceModels?.openai || DEFAULT_VOICE_MODELS.openai
+  const body = { model, voice: profile?.provider === 'openai' && profile.voiceId ? profile.voiceId : voiceFor(character, 'openai'), input: text, response_format: 'mp3' }
   if (!/^tts-1/.test(model)) body.instructions = voiceDirection(character, tone?.tone)
   const res = await fetch('https://api.openai.com/v1/audio/speech', {
     method: 'POST',
@@ -233,8 +240,8 @@ function pcmToWav(bytes, rate = 24000) {
   return new Blob([header, bytes], { type: 'audio/wav' })
 }
 
-async function gemini(text, character, settings, tone) {
-  const model = settings.voiceModels?.gemini || DEFAULT_VOICE_MODELS.gemini
+async function gemini(text, character, settings, tone, profile) {
+  const model = profile?.provider === 'gemini' && profile.model ? profile.model : settings.voiceModels?.gemini || DEFAULT_VOICE_MODELS.gemini
   const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-goog-api-key': keyFor('gemini', settings) },
@@ -242,7 +249,7 @@ async function gemini(text, character, settings, tone) {
       contents: [{ parts: [{ text: `${voiceDirection(character, tone?.tone)}\n\n${tone ? `Say this, ${tone.tone}` : 'Say this'}:\n${text}` }] }],
       generationConfig: {
         responseModalities: ['AUDIO'],
-        speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voiceFor(character, 'gemini') } } },
+        speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: profile?.provider === 'gemini' && profile.voiceId ? profile.voiceId : voiceFor(character, 'gemini') } } },
       },
     }),
     signal: AbortSignal.timeout(60000),
@@ -259,6 +266,88 @@ async function gemini(text, character, settings, tone) {
   return pcmToWav(raw, rate)
 }
 
+const CARTESIA_EMOTION = {
+  surprised: ['surprise'],
+  angry: ['anger'],
+  sad: ['sadness'],
+  whisper: ['calm'],
+  excited: ['excitement'],
+  sarcastic: ['sarcasm'],
+  tender: ['affection'],
+  nervous: ['anxiety'],
+  laughing: ['positivity'],
+  happy: ['positivity'],
+  scared: ['fear'],
+  flirty: ['flirtatious'],
+  shouting: ['anger'],
+  sleepy: ['calm'],
+  annoyed: ['anger'],
+  warm: ['affection'],
+}
+
+async function cartesia(text, character, settings, tone, profile) {
+  const voice = profile?.provider === 'cartesia' && profile.voiceId ? profile.voiceId : profile?.voiceId || '694f9389-aac1-45b6-b726-9d9369183238'
+  const how = prosodyFor(tone?.tag || 'calm', character, profile)
+  const res = await fetch('https://api.cartesia.ai/tts/bytes', {
+    method: 'POST',
+    headers: {
+      'X-API-Key': keyFor('cartesia', settings),
+      'Cartesia-Version': '2024-06-10',
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      model_id: profile?.model || settings.voiceModels?.cartesia || 'sonic-2',
+      transcript: text,
+      voice: { mode: 'id', id: voice },
+      output_format: { container: 'mp3', sample_rate: 44100, bit_rate: 128000 },
+      language: 'en',
+      generation_config: { speed: how.rate, emotion: CARTESIA_EMOTION[tone?.tag] || undefined },
+    }),
+    signal: AbortSignal.timeout(45000),
+  })
+  if (!res.ok) throw new Error(`Cartesia ${res.status}: ${(await res.text().catch(() => '')).slice(0, 160)}`)
+  return res.blob()
+}
+
+async function fish(text, character, settings, tone, profile) {
+  const how = prosodyFor(tone?.tag || 'calm', character, profile)
+  const res = await fetch('https://api.fish.audio/v1/tts', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${keyFor('fish', settings)}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      text: `${how.instruction}. ${text}`,
+      reference_id: (profile?.provider === 'fish' && profile.voiceId) || profile?.voiceId || undefined,
+      format: 'mp3',
+      prosody: { speed: how.rate, volume: Math.round(how.volume * 10) },
+    }),
+    signal: AbortSignal.timeout(45000),
+  })
+  if (!res.ok) throw new Error(`Fish Audio ${res.status}: ${(await res.text().catch(() => '')).slice(0, 160)}`)
+  return res.blob()
+}
+
+async function kokoro(text, character, settings, tone, profile) {
+  const base = (profile?.baseUrl || settings.voiceKokoroUrl || 'http://127.0.0.1:8880').replace(/\/$/, '')
+  const how = prosodyFor(tone?.tag || 'calm', character, profile)
+  const headers = { 'Content-Type': 'application/json' }
+  const key = keyFor('kokoro', settings)
+  if (key) headers.Authorization = `Bearer ${key}`
+  const res = await fetch(`${base}/v1/audio/speech`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({
+      model: profile?.model || settings.voiceModels?.kokoro || 'kokoro',
+      voice: (profile?.provider === 'kokoro' && profile.voiceId) || profile?.voiceId || 'af_heart',
+      input: text,
+      response_format: 'mp3',
+      speed: how.rate,
+    }),
+    signal: AbortSignal.timeout(45000),
+  })
+  if (!res.ok) throw new Error(`Kokoro ${res.status}: ${(await res.text().catch(() => '')).slice(0, 160)}`)
+  return res.blob()
+}
+
 async function pollinations(text, character, settings, tone) {
   const voice = voiceFor(character, 'pollinations')
   const prompt = `Read the following text aloud exactly as written${tone ? `, ${tone.tone}` : ''}. Say nothing else:\n${text}`
@@ -271,7 +360,7 @@ async function pollinations(text, character, settings, tone) {
   return blob
 }
 
-const ENGINES = { elevenlabs, openai, gemini, pollinations }
+const ENGINES = { elevenlabs, openai, gemini, cartesia, fish, kokoro, pollinations }
 
 async function cached(id) {
   try {
@@ -302,18 +391,20 @@ async function remember(id, blob) {
 export async function synthesize(text, character, settings, onlyEngine, opts = {}) {
   proxyBase = settings.proxyBase?.trim() ?? ''
   const tone = settings.voiceEmotion === false ? null : opts.tone ?? null
-  const order = onlyEngine ? [onlyEngine] : engineOrder(settings).filter((e) => e !== 'browser')
+  const profile = opts.profile
+  const forced = profile?.provider && profile.provider !== 'browser' ? profile.provider : onlyEngine
+  const order = forced ? [forced] : engineOrder(settings).filter((e) => e !== 'browser')
   let lastError = null
   for (const engine of order) {
     const fn = ENGINES[engine]
-    if (!fn || !engineReady(engine, settings)) continue
-    const voice = voiceFor(character, engine)
-    const model = settings.voiceModels?.[engine] || DEFAULT_VOICE_MODELS[engine] || ''
-    const id = `${engine}:${model}:${voice}:${hash(text)}:${text.length}${tone ? `:${tone.tag}` : ''}`
-    const hit = await cached(id)
+    if (!fn || (!engineReady(engine, settings) && !(engine === 'kokoro' && profile?.baseUrl))) continue
+    const voice = profile?.provider === engine && profile.voiceId ? profile.voiceId : voiceFor(character, engine)
+    const model = profile?.model || settings.voiceModels?.[engine] || DEFAULT_VOICE_MODELS[engine] || ''
+    const id = `${engine}:${model}:${voice}:${hash(text)}:${text.length}${tone ? `:${tone.tag}` : ''}${profile?.id ? `:${profile.id}` : ''}`
+    const hit = opts.fresh ? null : await cached(id)
     if (hit) return { blob: hit, engine }
     try {
-      const blob = await fn(text, character, settings, tone)
+      const blob = await fn(text, character, settings, tone, profile)
       remember(id, blob)
       return { blob, engine }
     } catch (err) {
@@ -394,24 +485,83 @@ function play(blob) {
 // Speaks a message in the character's voice. Resolves when playback ends.
 // onError gets a short reason when every AI voice failed and the device voice
 // was used instead.
-export async function speak(text, character, settings, onError, mood) {
-  const spoken = speakableText(text, settings)
-  if (!spoken) return
-  const order = engineOrder(settings)
-  if (order[0] !== 'browser') {
+let lastClip = null
+export function lastSpokenClip() {
+  return lastClip
+}
+
+async function playSequence(blobs) {
+  const Ctx = globalThis.AudioContext || globalThis.webkitAudioContext
+  if (!Ctx || blobs.length < 2) {
+    for (const blob of blobs) await play(blob)
+    return
+  }
+  const ctx = new Ctx()
+  let t = ctx.currentTime + 0.05
+  const sources = []
+  for (const blob of blobs) {
+    const buf = await ctx.decodeAudioData((await blob.arrayBuffer()).slice(0))
+    const src = ctx.createBufferSource()
+    src.buffer = buf
+    src.connect(ctx.destination)
+    src.start(t)
+    sources.push(src)
+    t += buf.duration
+  }
+  await new Promise((resolve) => {
+    sources[sources.length - 1].onended = resolve
+    setTimeout(resolve, Math.max(500, (t - ctx.currentTime) * 1000 + 200))
+  })
+  ctx.close().catch(() => {})
+}
+
+async function speakOnDevice(segments, character, profile) {
+  stopSpeaking()
+  for (let i = 0; i < segments.length; i += 1) {
+    const seg = segments[i]
+    const how = prosodyFor(seg.emotion, character, profile)
+    if (i > 0 && how.pauseMs) await new Promise((r) => setTimeout(r, Math.min(how.pauseMs, 400)))
+    await speakBrowser(seg.text, {
+      pitch: how.pitch,
+      rate: how.rate,
+      volume: how.volume,
+      voiceURI: character?.voiceURI ?? '',
+    })
+  }
+}
+
+// Speaks a message in order, shifting tone wherever the reply changed feeling.
+// opts.script keeps the hidden [emotion] tags. opts.profile is a custom HD voice.
+export async function speak(text, character, settings, onError, mood, opts = {}) {
+  const script = opts.script || text
+  const segments = (settings?.voiceEmotion === false ? [{ emotion: 'calm', text: speakableText(script, settings) }] : emotionSegments(script))
+    .map((seg) => ({ ...seg, text: speakableText(seg.text, settings) }))
+    .filter((seg) => seg.text)
+  if (!segments.length) return
+  const profile = opts.profile
+  const browserOnly = profile?.provider === 'browser' || engineOrder(settings)[0] === 'browser'
+  if (!browserOnly) {
     try {
-      const { blob } = await synthesize(spoken, character, settings, undefined, { tone: toneOf(text, mood) })
-      await play(blob)
-      return
+      const blobs = []
+      for (const seg of segments) {
+        const tone = settings.voiceEmotion === false ? null : { tag: seg.emotion, tone: prosodyFor(seg.emotion, character, profile).instruction }
+        const made = await synthesize(seg.text, character, settings, undefined, { tone: tone ?? toneOf(seg.text, mood), profile, fresh: !!opts.fresh })
+        blobs.push(made.blob)
+      }
+      const merged = blobs.length === 1 ? blobs[0] : new Blob(blobs, { type: blobs[0].type || 'audio/mpeg' })
+      lastClip = merged
+      try {
+        await playSequence(blobs)
+      } catch {
+        for (const blob of blobs) await play(blob)
+      }
+      return merged
     } catch (err) {
       onError?.(err instanceof Error ? err.message : String(err))
     }
   }
-  await speakBrowser(spoken, {
-    pitch: character?.pitch ?? 1,
-    rate: character?.rate ?? 1,
-    voiceURI: character?.voiceURI ?? '',
-  })
+  lastClip = null
+  await speakOnDevice(segments, character, profile)
 }
 
 // Lists the voices on an engine, fetching the account's own voices from

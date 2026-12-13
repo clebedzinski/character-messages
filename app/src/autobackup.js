@@ -11,6 +11,7 @@ import { createBackup, readBackup, restoreBackup } from './backup.js'
 import { getDb } from './main.js'
 import { kvGet, kvSet, kvDel } from './safekv.js'
 import { lockBlob, backupLockInfo } from './vault.js'
+import { fileSystemAccessWorks, snapshotToOpfs, readOpfsBackup } from './phonebackup.js'
 
 export const AUTO_EVERY = 10 * 60e3
 const SETTINGS_KEY = 'messages-settings-v1'
@@ -24,7 +25,7 @@ const KEEP_DAYS = 3
 const NOTE = 'auto-restored-v1'
 
 // ---------- a folder on the phone ----------
-export const canPickFolder = () => typeof window !== 'undefined' && typeof window.showDirectoryPicker === 'function'
+export const canPickFolder = () => fileSystemAccessWorks()
 
 async function folderAccess(handle, ask = false) {
   if (!handle?.queryPermission) return 'none'
@@ -89,8 +90,9 @@ export async function backUpNow(settings) {
   // app keeps them, since they already live in this app's storage.
   const b = await createBackup({ includeKeys: !!settings.backupIncludesKeys, extra: { auto: true } })
   await kvSet('latest', { at: now, blob: b.blob, counts: b.counts, size: b.blob.size, keys: settings.backupIncludesKeys ? null : savedKeys() })
+  await snapshotToOpfs(b.blob).catch(() => {})
   let folder = null
-  const handle = await kvGet('folder')
+  const handle = fileSystemAccessWorks() ? await kvGet('folder') : null
   if (handle) {
     if ((await folderAccess(handle)) === 'granted') {
       // The copies in the folder are locked when you set a backup password.
@@ -113,7 +115,7 @@ export async function restoreIfEmpty() {
   let source = null
   const rec = await kvGet('latest')
   if (rec?.blob) source = { blob: rec.blob, at: rec.at, from: 'app', keys: rec.keys }
-  if (!source) {
+  if (!source && fileSystemAccessWorks()) {
     const handle = await kvGet('folder')
     if (handle && (await folderAccess(handle)) === 'granted') {
       const read = (name) =>
@@ -124,6 +126,10 @@ export async function restoreIfEmpty() {
       const f = (await read(LATEST_FILE)) ?? (await read(OLD_LATEST))
       if (f) source = { blob: f, at: f.lastModified, from: 'folder', folder: handle.name }
     }
+  }
+  if (!source) {
+    const opfs = await readOpfsBackup().catch(() => null)
+    if (opfs) source = opfs
   }
   if (!source) {
     freshStart = true
@@ -186,9 +192,10 @@ export function useAutoBackup(core) {
     ;(async () => {
       const rec = await kvGet('latest')
       const h = await kvGet('folder')
-      const access = h ? await folderAccess(h) : 'none'
+      const picker = fileSystemAccessWorks()
+      const access = h && picker ? await folderAccess(h) : 'none'
       const locked = !!(await backupLockInfo())
-      if (!gone) setState((s) => ({ ...s, locked, last: rec ? { at: rec.at, size: rec.size, counts: rec.counts } : null, folder: h ? { name: h.name } : null, needsAccess: !!h && access !== 'granted' }))
+      if (!gone) setState((s) => ({ ...s, locked, last: rec ? { at: rec.at, size: rec.size, counts: rec.counts } : null, folder: picker && h ? { name: h.name } : null, needsAccess: picker && !!h && access !== 'granted' }))
     })()
     return () => {
       gone = true
@@ -221,7 +228,7 @@ export function useAutoBackup(core) {
         const r = await backUpNow(settingsRef.current)
         if (changedAt.current <= started) changedAt.current = 0
         updateSettings({ autoBackupAt: r.at, ...(r.folder?.at ? { lastBackupAt: r.at, backupSnoozeUntil: 0 } : {}) })
-        setState((s) => ({ ...s, busy: false, last: { at: r.at, size: r.size, counts: r.counts }, folder: r.folder ? { name: r.folder.name } : s.folder, needsAccess: !!r.folder?.blocked, freshStart: false }))
+        setState((s) => ({ ...s, busy: false, last: { at: r.at, size: r.size, counts: r.counts }, folder: r.folder && !r.folder.blocked ? { name: r.folder.name } : s.folder, needsAccess: fileSystemAccessWorks() && !!r.folder?.blocked, freshStart: false }))
         return r
       } catch (err) {
         setState((s) => ({ ...s, busy: false, error: err instanceof Error ? err.message : String(err) }))

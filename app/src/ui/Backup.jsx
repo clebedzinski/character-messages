@@ -77,7 +77,36 @@ function AutoBackupCard() {
           )}
         </div>
       ) : (
-        <p className="hint">This browser keeps the automatic copy inside the app&apos;s own storage. To keep one off the phone too, turn on Google Drive sync below, or tap Back up now and save the file.</p>
+        <div className="auto-backup-folder" data-testid="phone-backup">
+          <span>
+            Automatic copies stay in this app and in the browser&apos;s private files. That does not need a storage permission, and it keeps going even when the phone will not grant one.
+          </span>
+          <button
+            type="button"
+            className="chip"
+            data-testid="phone-backup-save"
+            onClick={async () => {
+              const b = await createBackup({ includeKeys: !!app.settings.backupIncludesKeys, lock: true })
+              saveBlob(b.blob, b.name)
+              app.showToast('Backup file saved')
+            }}
+          >
+            Save a backup file
+          </button>
+          {canShareFile(new Blob(['x']), 'messages.msgbackup') && (
+            <button
+              type="button"
+              className="chip"
+              data-testid="phone-backup-share"
+              onClick={async () => {
+                const b = await createBackup({ includeKeys: !!app.settings.backupIncludesKeys, lock: true })
+                await shareFile(b.blob, b.name)
+              }}
+            >
+              Share backup
+            </button>
+          )}
+        </div>
       )}
       {a.error && <p className="bad-text">{a.error}</p>}
     </div>
@@ -372,7 +401,7 @@ export function BackupReminder() {
   const due = backupDue(app.settings)
   const hasChats = app.messages.some((m) => m.sender === 'user')
   if (app.autoBackup?.freshStart && !app.messages.some(isOwnMessage)) return <RestoreWelcome />
-  if (app.autoBackup?.needsAccess && app.settings.autoBackup !== false)
+  if (canPickFolder() && app.autoBackup?.needsAccess && app.settings.autoBackup !== false)
     return (
       <div className="backup-nudge" data-testid="backup-folder-nudge">
         <span>Backups to your phone folder are paused until you allow it again.</span>

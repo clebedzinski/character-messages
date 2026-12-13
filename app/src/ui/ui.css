@@ -2015,3 +2015,36 @@ button.pcard:disabled { opacity: 0.45; cursor: default; }
 .intro-add .chip:disabled { opacity: 0.5; }
 .intro-head { display: flex; align-items: center; gap: 4px; }
 .intro-line.me .intro-head { flex-direction: row-reverse; }
+
+/* Provenance, recipe editor, profile pictures, albums, voices */
+.gi-story { margin: 8px 0; font-size: 14.5px; line-height: 1.45; }
+.attempt-log { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 6px; font-size: 13px; }
+.attempt-log li[data-status="fail"] { color: var(--danger, #b3261e); }
+.recipe { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.recipe-piece { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.recipe-piece textarea, .recipe .field input, .recipe select { width: 100%; box-sizing: border-box; font: inherit; }
+.recipe .gi-refs { display: flex; gap: 8px; flex-wrap: wrap; }
+.recipe .gi-refs label { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.recipe .gi-refs img { width: 64px; height: 64px; object-fit: cover; border-radius: 10px; }
+.profile-gallery { margin: 8px 12px 16px; }
+.profile-gallery h3 { margin: 14px 0 4px; font-size: 15px; }
+.pg-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.pg-grid figure { margin: 0; background: var(--surface); border-radius: 16px; overflow: hidden; }
+.pg-grid img { width: 100%; aspect-ratio: 1; object-fit: cover; display: block; }
+.pg-grid figcaption { display: flex; flex-direction: column; gap: 4px; padding: 6px; }
+.pg-grid figcaption button { border: 0; background: var(--surface-2); border-radius: 10px; padding: 6px; font-size: 12px; }
+.pg-grid figcaption button.on { color: var(--blue); font-weight: 600; }
+.pg-order { display: flex; gap: 4px; }
+.forced-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.forced-list li { display: flex; justify-content: space-between; gap: 8px; align-items: center; background: var(--surface); border-radius: 12px; padding: 8px 10px; }
+.album-row-scroll { display: flex; gap: 6px; overflow-x: auto; padding: 4px 0 8px; }
+.story-grid figure.picked { outline: 2px solid var(--blue); border-radius: 12px; }
+.pick-box { position: absolute; z-index: 1; }
+.story-grid figure { position: relative; }
+.voice-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.voice-list li { display: flex; gap: 8px; align-items: center; }
+.voice-list li button:first-child { flex: 1; text-align: left; border: 0; background: var(--surface-2); border-radius: 12px; padding: 8px 10px; }
+.voice-editor .model-tools { display: flex; flex-wrap: wrap; gap: 8px; }
+.checkline { display: flex; gap: 8px; align-items: center; margin: 6px 0; font-size: 14px; }
+.field.inline { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+.field.inline select { max-width: 140px; }

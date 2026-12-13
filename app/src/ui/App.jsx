@@ -18,6 +18,7 @@ import { CallLayer } from './CallScreen.jsx'
 import { GalleryScreen } from './Gallery.jsx'
 import { CallsScreen } from './Calls.jsx'
 import { ImageInfoLayer } from './ImageInfo.jsx'
+import { TextMenuLayer } from './TextMenu.jsx'
 import { ReplyInfoLayer } from './ReplyInfo.jsx'
 import { ScreenEffectLayer } from './Effects.jsx'
 import { useShortcuts } from './Keys.jsx'
@@ -78,6 +79,7 @@ function Router() {
         </div>
       )}
       <ImageInfoLayer />
+      <TextMenuLayer />
       <ReplyInfoLayer />
       <ScreenEffectLayer />
       {keysHelp}

@@ -16,6 +16,7 @@ import { DiaryWindow, MoodWindow, NotesWindow, LivesButtons, TodaySection, Secre
 import { CastSection, LinksSection } from './Cast.jsx'
 import { StickerSection } from './Studio.jsx'
 import { PhotoPicker } from './PhotoPicker.jsx'
+import { ProfileGallery } from './ProfileGallery.jsx'
 import { PlacePicker } from './WorldWindows.jsx'
 import { ConsentChoice } from './ConsentChoice.jsx'
 import { ShareCardWindow } from './ShareCard.jsx'
@@ -184,6 +185,7 @@ export function ContactCard({ id, editing = false }) {
           />
           <small className="cc-tip">Tap anything to change it. It saves on its own.</small>
         </div>
+        <ProfileGallery characterId={c.id} />
         <div className="cc-actions">
           <button type="button" onClick={() => app.startChat([c.id])} data-testid="cc-message">
             <span>💬</span>Message

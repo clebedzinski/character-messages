@@ -62,23 +62,25 @@ export function DriveSync({ Toggle }) {
           Google client ID
           <input value={clientId} onChange={(e) => setClientId(e.target.value)} placeholder="….apps.googleusercontent.com" autoComplete="off" spellCheck={false} data-testid="drive-client-id" />
         </label>
-        <details className="drive-help">
-          <summary>How to get a client ID (free, about 5 minutes)</summary>
+        <label className="field">
+          Where the copy lives
+          <select value={d.scope === 'appdata' ? 'appdata' : 'file'} onChange={(e) => set({ scope: e.target.value })} data-testid="drive-scope">
+            <option value="file">A Messages backups folder you can see (drive.file)</option>
+            <option value="appdata">A hidden app folder (drive.appdata)</option>
+          </select>
+        </label>
+        <details className="drive-help" open>
+          <summary>3 steps to connect (free)</summary>
           <ol>
             <li>
-              Open <b>console.cloud.google.com</b> and create a project (any name).
+              In <b>console.cloud.google.com</b>, create a project, turn on the <b>Google Drive API</b>, and on the OAuth consent screen choose <b>External</b> and add your Google address as a test user.
             </li>
             <li>
-              APIs &amp; Services → Library → turn on <b>Google Drive API</b>.
+              Create an OAuth client of type <b>Web application</b>. Under Authorized JavaScript origins add <code>{location.origin}</code>.
             </li>
-            <li>
-              Google Auth Platform (OAuth consent screen): choose <b>External</b>, and add your own Google address as a <b>test user</b>.
-            </li>
-            <li>
-              Clients → Create client → <b>Web application</b>. Under <i>Authorized JavaScript origins</i> add <code>{location.origin}</code>
-            </li>
-            <li>Copy the client ID (it ends in .apps.googleusercontent.com) and paste it above. Use the same one on every device.</li>
+            <li>Paste the client ID above and tap Connect. The app only asks for <b>drive.file</b> (files it creates) unless you pick the hidden folder. Chats, characters, pictures, albums, voices and profile photos all go across. API keys stay on this device.</li>
           </ol>
+          <p className="hint">If a script you already pasted into script.google.com is easier, use Back up to Google Drive just above this. Either way works from this page.</p>
         </details>
         {(sync.error || error) && <p className="hint bad-text" data-testid="drive-error">{sync.error || error}</p>}
         <button type="button" className="primary" disabled={!clientId.trim() || busy} onClick={() => app.syncConnect(clientId)} data-testid="drive-connect">

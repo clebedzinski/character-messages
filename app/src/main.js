@@ -13,6 +13,8 @@ import { createPortal } from "react-dom";
 import { diag, setQueueProbe } from "./diagnostics.js";
 import { localChat, LOCAL_PREFIX } from "./local.js";
 import { noteGen, genAt, openGen, pictureAction, pictureCaps } from "./gen.js";
+import { REGEN_TEMPERATURE, makeRegenPlan as planRegen, regenInstructions as regenText } from "./regenvar.js";
+import { EMOTION_CUE_INSTRUCTIONS } from "./emotions.js";
 import "@fontsource/roboto/400.css";
 import "@fontsource/roboto/500.css";
 import "@fontsource/roboto/700.css";
@@ -315,7 +317,7 @@ function ImageMenu({ x: e, y: t, src: n, name: r, onClose: i, actions: extra = [
         children: [
           ...(info ? PICTURE_ITEMS.filter((x) => x[3](caps)).map(([k, label, id]) => item(k, label, id, () => pictureAction(n, k, info))) : []),
           // AI pictures: what went into them (also: keep holding the picture).
-          info && item(`info`, `🔍 How it was made`, `image-how-made`, () => openGen(n)),
+          info && item(`info`, `🔍 Where'd this come from?`, `pic-provenance`, () => openGen(n)),
           item(`download`, `Download`, `download-image`, () => downloadImage(n, a)),
           o && item(`share`, `Share`, `share-image`, () => shareImage(n, a)),
           ...extra.map((x) => item(x.label, x.label, x.testId, x.run)),
@@ -1521,7 +1523,7 @@ function getDb() {
   );
 }
 async function openAppDb() {
-  let e = await openDB(`messages-db`, 4, {
+  let e = await openDB(`messages-db`, 5, {
     upgrade(e) {
       for (let t of [
         `characters`,
@@ -1532,6 +1534,8 @@ async function openAppDb() {
         `avatarBlobs`,
         `audio`,
         `replyInfo`,
+        `profilePics`,
+        `voices`,
       ])
         e.objectStoreNames.contains(t) ||
           e.createObjectStore(t, {
@@ -2441,6 +2445,8 @@ async function completeWithRetries(o) {
         skipQueue: o.skipQueue,
         temperature: retryTemperature(o.temperature, attempt),
         seed: attempt === 1 ? o.seed : void 0,
+        sampling: o.sampling,
+        nocache: o.nocache,
         images: o.images,
       });
       let value = o.clean ? o.clean(raw) : String(raw ?? ``).trim();
@@ -2607,42 +2613,11 @@ function demoImage(e, t) {
   </svg>`;
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(r)}`;
 }
-var REGEN_TEMPERATURE = 1.15,
-  REGEN_ANGLES = [
-    `Change the plot beat. Something else happens in this moment.`,
-    `Shift the emotional tone to the opposite of the earlier versions.`,
-    `Answer from a new motive the earlier versions never mentioned.`,
-    `Move the scene. A different place, object, or action takes over.`,
-    `Be much shorter and sharper, and make a new point.`,
-    `Be specific and sensory about something the earlier versions ignored.`,
-    `Disagree with the earlier versions and take the other fork.`,
-    `Bring in a different memory or fact, not a rephrase of the last one.`,
-    `Change who this text is for and what it asks them to do.`,
-    `Let the character hesitate, joke, or refuse in a way the earlier versions did not.`,
-    `Advance time. This text happens after a small new event.`,
-    `Focus on a physical action instead of repeating the same feeling.`,
-  ];
-function makeRegenPlan(e = Math.random) {
-  return {
-    angle:
-      REGEN_ANGLES[
-        Math.min(REGEN_ANGLES.length - 1, Math.floor(e() * REGEN_ANGLES.length))
-      ] ?? REGEN_ANGLES[0],
-    seed: Math.floor(e() * 1e9),
-    temperature: REGEN_TEMPERATURE,
-  };
+function makeRegenPlan(e = Math.random, attempt = 0) {
+  return planRegen(e, attempt);
 }
-function regenInstructions(e, t, n) {
-  return [
-    `This is a regeneration of your last reply. Earlier versions of that same reply:`,
-    e.filter((e) => e.trim()).map((e, t) => `${t + 1}. ${e}`).join(`
-`) || `(none yet)`,
-    `Write a substantially different text. Change the direction, the wording, the tone, and the plot beat.`,
-    `Do not repeat those versions, do not lightly rephrase them, and do not reuse their sentences or punchlines.`,
-    `Angle: ${t}`,
-    `Variation seed: ${n}`,
-  ].join(`
-`);
+function regenInstructions(e, t, n, nonce) {
+  return regenText(e, t, n, nonce);
 }
 function clampTemperature(e, t = REGEN_TEMPERATURE) {
   return e === `anthropic` ? Math.min(1, t) : t;
@@ -2885,6 +2860,7 @@ function buildSystemPrompt(e) {
           e.priorVersions ?? [],
           e.regen?.angle ?? `Take a completely different direction.`,
           e.regen?.seed ?? 0,
+          e.regen?.nonce ?? e.regen?.seed ?? 0,
         ),
       );
   keepsNonSexual(e.character) &&
@@ -2925,6 +2901,7 @@ function buildSystemPrompt(e) {
     r.push(gameInstructions(e.userName, e.gameEvery ?? 6));
   for (let x of e.extras ?? []) x && r.push(x);
   e.moodTags !== !1 && r.push(MOOD_TAG_INSTRUCTIONS);
+  r.push(EMOTION_CUE_INSTRUCTIONS);
   return r.join(`
 
 `);
@@ -3231,7 +3208,7 @@ function geminiVersion(id) {
   let m = /gemini-(\d+(?:\.\d+)?)/.exec(id ?? ``);
   return m ? parseFloat(m[1]) : 0;
 }
-function geminiGeneration(id, maxTokens, temperature, seed, plain) {
+function geminiGeneration(id, maxTokens, temperature, seed, plain, sampling) {
   let v = geminiVersion(id),
     special = /image|tts|audio|live|embed/.test(id),
     g = {
@@ -3240,6 +3217,7 @@ function geminiGeneration(id, maxTokens, temperature, seed, plain) {
     };
   // Gemini 3 and later work best at their default temperature.
   if (v < 3 || special) g.temperature = temperature;
+  if (sampling?.top_p != null && (v < 3 || special)) g.topP = sampling.top_p;
   if (special || plain) return g;
   if (v >= 3) {
     g.thinkingConfig = { thinkingLevel: `low` };
@@ -3268,6 +3246,8 @@ async function callModel(e, t, n) {
         temperature: n.temperature,
         priority: n.priority,
         seed: n.seed,
+        sampling: n.sampling,
+        nocache: n.nocache,
       });
     } catch (err) {
       let msg = err instanceof Error ? err.message : String(err);
@@ -3308,6 +3288,10 @@ async function callModel(e, t, n) {
         opts = { ...opts, maxTokens: (opts.maxTokens ?? 400) * 4 + 6000 };
         continue;
       }
+      if (e < 2 && x.status === 400 && opts.sampling) {
+        opts = { ...opts, sampling: null };
+        continue;
+      }
       if (e < 2 && x.status === 400 && (o != null || a > 1)) {
         (o = void 0), (a = Math.min(1, a));
         continue;
@@ -3330,6 +3314,7 @@ async function callModelOnce(e, t, n, r, i, a) {
             "Content-Type": `application/json`,
             ...authHeaders(`gemini`, n),
           },
+          cache: t.nocache ? `no-store` : `default`,
           body: JSON.stringify({
             systemInstruction: {
               parts: [
@@ -3339,7 +3324,7 @@ async function callModelOnce(e, t, n, r, i, a) {
               ],
             },
             contents: toGeminiContents(t.messages),
-            generationConfig: geminiGeneration(e.id, t.maxTokens, i, a, t.plain),
+            generationConfig: geminiGeneration(e.id, t.maxTokens, i, a, t.plain, t.sampling),
             safetySettings: GEMINI_SAFETY,
           }),
         },
@@ -3367,6 +3352,7 @@ async function callModelOnce(e, t, n, r, i, a) {
           model: e.id,
           max_tokens: t.maxTokens,
           temperature: i,
+          ...(t.sampling?.top_p != null ? { top_p: t.sampling.top_p } : {}),
           system: t.system,
           messages: toAnthropicMessages(t.messages),
         }),
@@ -3391,10 +3377,18 @@ async function callModelOnce(e, t, n, r, i, a) {
           "Content-Type": `application/json`,
           ...authHeaders(e.provider, n),
         },
+        cache: t.nocache ? `no-store` : `default`,
         body: JSON.stringify({
           model: e.id,
           temperature: i,
           max_tokens: t.maxTokens,
+          ...(t.sampling
+            ? {
+                top_p: t.sampling.top_p,
+                presence_penalty: t.sampling.presence_penalty,
+                frequency_penalty: t.sampling.frequency_penalty,
+              }
+            : {}),
           messages: toOpenAIMessages(t.system, t.messages),
           ...(a == null
             ? {}
@@ -3591,6 +3585,15 @@ async function generateReply(e) {
       maxTokens: replyMaxTokens(e.character, e.settings),
       temperature: e.mode === `regen` ? e.regen?.temperature : void 0,
       seed: e.mode === `regen` ? e.regen?.seed : void 0,
+      sampling:
+        e.mode === `regen`
+          ? {
+              top_p: e.regen?.top_p ?? 0.95,
+              presence_penalty: e.regen?.presence_penalty ?? 0.9,
+              frequency_penalty: e.regen?.frequency_penalty ?? 0.6,
+            }
+          : void 0,
+      nocache: e.mode === `regen`,
       clean: (raw) => stripNamePrefix(e.character.name, String(raw ?? ``)),
       onAttempt: e.onAttempt,
       onModels: e.onModels,
@@ -4177,7 +4180,7 @@ function speakBrowser(e, t) {
         (n) =>
           new Promise((r) => {
             let i = new SpeechSynthesisUtterance(e);
-            (i.pitch = t.pitch), (i.rate = t.rate);
+            (i.pitch = t.pitch), (i.rate = t.rate), (i.volume = t.volume ?? 1);
             let a =
               n.find((e) => e.voiceURI === t.voiceURI) ?? pickVoice(n, t.pitch);
             a && (i.voice = a);

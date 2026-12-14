@@ -23,6 +23,8 @@ const SHAPES = {
   landscape: { w: 1024, h: 768, openai: '1536x1024', fal: 'landscape_4_3', aspect: '4:3' },
 }
 let shape = SHAPES.square
+let extraNegative = ''
+const negativePrompt = (base) => [base, extraNegative].filter(Boolean).join(', ')
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
 export function imageRecordSrc(record) {
@@ -313,7 +315,7 @@ async function venice(prompt, seed, key) {
   const res = await postJson('https://api.venice.ai/api/v1/image/generate', key, {
     model: cfg.veniceModel?.trim() || 'lustify-v8',
     prompt: guardedPrompt(prompt, 1500),
-    negative_prompt: ADULT_NEGATIVE,
+    negative_prompt: negativePrompt(ADULT_NEGATIVE),
     width: shape.w,
     height: shape.h,
     steps: 30,
@@ -337,7 +339,7 @@ async function localSD(prompt, seed) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       prompt: guardedPrompt(prompt, 1500),
-      negative_prompt: ADULT_NEGATIVE,
+      negative_prompt: negativePrompt(ADULT_NEGATIVE),
       width: shape.w,
       height: shape.h,
       steps: 25,
@@ -361,7 +363,7 @@ async function run(id, prompt, seed, key, attempt) {
       const res = await fetch('https://api.craiyon.com/v3', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ prompt, token: null, model: 'photo', negative_prompt: '' }),
+        body: JSON.stringify({ prompt, token: null, model: 'photo', negative_prompt: extraNegative }),
         signal: AbortSignal.timeout(TIMEOUT),
       })
       if (!res.ok) throw new Error(`craiyon ${res.status}`)
@@ -553,6 +555,7 @@ export function adultImagesReady(settings) {
 export async function makeImage(settings, rawPrompt, index = 0, opts = {}) {
   proxyBase = settings.proxyBase?.trim() ?? ''
   cfg = settings
+  extraNegative = String(opts.extraNegative || '')
   const shapeName = SHAPES[opts.shape] ? opts.shape : 'square'
   shape = SHAPES[shapeName]
   const prompt = opts.raw ? rawPrompt : imagePrompt(rawPrompt)
@@ -691,8 +694,9 @@ const REFERENCE_NAMES = { gemini: 'Gemini 2.5 Flash Image', openai: 'OpenAI gpt-
 
 // A photo a character texts: portrait-shaped, photorealistic, and when a
 // reference is given, the same person as in it.
-export async function makePhoto(settings, prompt, { reference, referencePrompt, shape: s = 'portrait', fallbackPrompt, raw = true, providerId, source, pieces, forced, character } = {}) {
+export async function makePhoto(settings, prompt, { reference, referencePrompt, shape: s = 'portrait', fallbackPrompt, raw = true, providerId, source, pieces, forced, character, extraNegative: neg } = {}) {
   proxyBase = settings.proxyBase?.trim() ?? ''
+  extraNegative = String(neg || '')
   shape = SHAPES[s] ?? SHAPES.portrait
   const errors = []
   const attempts = []
@@ -720,7 +724,7 @@ export async function makePhoto(settings, prompt, { reference, referencePrompt, 
       }
     }
   }
-  const r = await makeImage(settings, fallbackPrompt ?? prompt, 0, { raw, shape: s, providerId, refs: reference, ...detail })
+  const r = await makeImage(settings, fallbackPrompt ?? prompt, 0, { raw, shape: s, providerId, refs: reference, extraNegative: neg, ...detail })
   const skipped = refList(reference ?? []).length
   const note = skipped
     ? errors.length

@@ -1,5 +1,6 @@
 // Wallpapers, comics and the Storybook photo journal.
 import { useMemo, useState } from 'react'
+import { sortPhotos } from '../storyalbums.js'
 import { useApp } from '../store.js'
 import { ViewableImage, messageText, stripHiddenTags, clip } from '../main.js'
 import { Floating, Confirm, PromptDialog } from './Floating.jsx'
@@ -304,11 +305,14 @@ export function journalEntries(app, convId) {
 const captionOf = (e) => e.caption || (e.kind === 'comic' ? e.title : '') || e.line || e.prompt
 const dayKey = (t) => new Date(t).toDateString()
 
-export function Journal({ convId }) {
+export function Journal({ convId, sort = 'newest', zoom = 1 }) {
   const app = useApp()
   const [writing, setWriting] = useState(false)
   const [editing, setEditing] = useState(null)
-  const entries = useMemo(() => journalEntries(app, convId), [app.images, app.messages, app.conversations, app.characters, convId])
+  const entries = useMemo(() => {
+    const list = journalEntries(app, convId).map((e) => ({ ...e, who: e.who, from: e.who }))
+    return sortPhotos(list, sort, app.storyAlbums)
+  }, [app.images, app.messages, app.conversations, app.characters, app.storyAlbums, convId, sort])
   const days = useMemo(() => {
     const map = new Map()
     for (const e of entries) {
@@ -355,7 +359,7 @@ export function Journal({ convId }) {
   )
   const figure = (e, cls) =>
     e.chapter ? (
-      <figure key={e.id} className="jr-chapter" data-testid="journal-entry">
+      <figure key={e.id} className="jr-chapter" data-testid="journal-entry" data-photo-id={e.id}>
         <ViewableImage src={e.src} name={e.chapter.title} alt={e.chapter.title} />
         <figcaption>
           <span>Chapter {e.chapter.n}</span>
@@ -364,7 +368,7 @@ export function Journal({ convId }) {
         </figcaption>
       </figure>
     ) : (
-      <figure key={e.id} className={cls} data-testid="journal-entry">
+      <figure key={e.id} className={cls} data-testid="journal-entry" data-photo-id={e.id}>
         <ViewableImage src={e.src} name={captionOf(e).slice(0, 48) || 'journal'} alt={captionOf(e)} />
         <figcaption>
           <button type="button" className="jr-caption" onClick={() => setEditing(e)} title="Edit caption" data-testid="journal-caption">
@@ -375,7 +379,7 @@ export function Journal({ convId }) {
       </figure>
     )
   return (
-    <div className="journal" data-testid="journal">
+    <div className="journal" data-testid="journal" style={{ zoom }}>
       <div className="jr-tools">
         <span className="hint">
           {entries.length} picture{entries.length === 1 ? '' : 's'} · {days.length} day{days.length === 1 ? '' : 's'}

@@ -48,6 +48,23 @@ export function movePhotos(albums, ids, toId) {
   return copyPhotos(cleared, [...moving], toId)
 }
 
+export function albumNameOf(photoId, albums) {
+  return albumList(albums).find((a) => (a.ids ?? []).includes(photoId))?.name || ''
+}
+
+export function sortPhotos(photos, mode = 'newest', albums = []) {
+  const list = [...(photos ?? [])]
+  const byTime = (a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0)
+  if (mode === 'oldest') list.sort((a, b) => (a.createdAt ?? 0) - (b.createdAt ?? 0))
+  else if (mode === 'character') list.sort((a, b) => String(a.who ?? a.from ?? '').localeCompare(String(b.who ?? b.from ?? '')) || byTime(a, b))
+  else if (mode === 'album') {
+    const name = (p) => albumNameOf(p.id, albums) || '\uffff'
+    list.sort((a, b) => name(a).localeCompare(name(b)) || byTime(a, b))
+  }
+  else list.sort(byTime)
+  return list
+}
+
 export function filenameFor(pattern, ctx) {
   const safe = (s) =>
     String(s ?? '')

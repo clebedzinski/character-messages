@@ -188,6 +188,9 @@ export function SensoryNote({ message, note: raw, index }) {
             <button type="button" onClick={act(() => app.imagineSense(message.id, note.id))}>
               <span>🎨</span> Imagine
             </button>
+            <button type="button" onClick={act(() => app.smartImagineText(version?.text || '', message.id))} data-testid="sense-smart-imagine">
+              <span>✨</span> Smart Imagine
+            </button>
           </div>
         </PointMenu>
       )}

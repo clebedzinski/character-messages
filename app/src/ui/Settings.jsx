@@ -1026,6 +1026,36 @@ export function SettingsScreen() {
 
         <Section title="Images" id="set-images">
           <p className="hint">Storybook and Imagine pictures are saved on this device and stay after you close the app.</p>
+          <label className="field" data-keywords="smart imagine context window turns">
+            Smart Imagine context
+            <input
+              type="number"
+              min={1}
+              max={20}
+              value={s.smartImagineWindow ?? 6}
+              onChange={(e) => set({ smartImagineWindow: Math.max(1, Math.min(20, Number(e.target.value) || 6)) })}
+              data-testid="smart-imagine-window"
+            />
+            <small className="hint">How many earlier turns Smart Imagine reads besides the current message.</small>
+          </label>
+          <Toggle
+            label="Smart Imagine is the first choice"
+            hint="On Imagine menus, Smart Imagine is listed before the plain one. Both stay available."
+            checked={!!s.smartImagineDefault}
+            onChange={(v) => set({ smartImagineDefault: v })}
+            testId="smart-imagine-default"
+          />
+          <label className="field" data-keywords="image style watercolor anime default">
+            Default image style
+            <input
+              value={s.imageStyle ?? ''}
+              maxLength={100}
+              placeholder="watercolor illustration"
+              onChange={(e) => set({ imageStyle: e.target.value.slice(0, 100) })}
+              data-testid="default-image-style"
+            />
+            <small className="hint">Appended when a character has no style of their own. About 100 characters.</small>
+          </label>
           <Toggle
             label="Smart order"
             hint="Providers you have a key for go first (they are far more reliable), then the free ones. Free ones retry on failure."

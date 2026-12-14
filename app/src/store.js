@@ -44,6 +44,8 @@ import { recall, recallPrompt } from './recall.js'
 import { speak, stopVoice, unlockAudio, playBlob } from './voice.js'
 import { makeImage, makePhoto, imageRecordSrc, genWith, noteGen, editWithReference, shrinkImage, adultImagesReady } from './images.js'
 import { stripEmotionCues } from './emotions.js'
+import { applyLookTraining, mergeLook, mergeScene, blankLook, blankScene } from './looktrain.js'
+import { EXTRACT_SYSTEM, extractionUser, parseExtraction, templatePrompt, matchCharacters } from './smartimagine.js'
 import { tooSimilar, strongerRegen } from './regenvar.js'
 import { blankVoice, parseVoiceBundle } from './hdvoice.js'
 import { addAlbum, renameAlbum as renameAlbumList, deleteAlbum as deleteAlbumList, copyPhotos, movePhotos } from './storyalbums.js'
@@ -203,6 +205,8 @@ export function AppProvider({ children }) {
   const conversationsRef = useRef(conversations)
   const messagesRef = useRef(messages)
   const imagesRef = useRef(images)
+  const sceneTrainRef = useRef(blankScene())
+  const [sceneTrain, setSceneTrain] = useState(blankScene())
   const routeRef = useRef(route)
   const tokenRef = useRef(0)
   const typingTimerRef = useRef(0)
@@ -913,7 +917,8 @@ export function AppProvider({ children }) {
       maxAttempts: 5,
     })
     const j = JSON.parse(out.slice(out.indexOf('{'), out.lastIndexOf('}') + 1))
-    const prompt = `${String(j.prompt ?? '').trim()} ${PHOTO_STYLE}`
+    const dressed = applyLookTraining(`${String(j.prompt ?? '').trim()} ${PHOTO_STYLE}`, [c], sceneTrainRef.current, settingsRef.current.imageStyle)
+    const prompt = [dressed.prompt, ...(c.forcedTexts ?? []).map((t) => `Always include: ${String(t).trim()}`)].filter(Boolean).join('\n')
     const shapeName = ['portrait', 'square', 'landscape'].includes(j.shape) ? j.shape : 'portrait'
     const result = await makePhoto(settingsRef.current, prompt, {
       reference,
@@ -921,6 +926,7 @@ export function AppProvider({ children }) {
         ? `Create a new photo of the person in the reference ${Array.isArray(reference) && reference.length > 1 ? 'pictures (all the same person)' : 'picture'}: keep the same face, features, hair colour and skin tone, but render them as a real person in a real photograph, not a drawing.${kind === 'together' ? ` They are with ${userName}, a second person described in the prompt.` : ''} ${prompt}`
         : undefined,
       shape: shapeName,
+      extraNegative: dressed.negative,
     })
     if (result.demo) throw new Error(`No image service answered. ${(result.errors ?? []).slice(-2).join(' · ')}`)
     return saveImage({
@@ -1097,8 +1103,11 @@ export function AppProvider({ children }) {
     if (!rec) throw new Error('That picture is gone.')
     const gen = rec.gen ?? null
     if (gen?.composite) throw new Error('A comic is put together from its panels. Hold a panel in the comic window to remake it.')
-    const sent = recipe?.prompt || edited || gen?.prompt || rec.prompt
-    if (!sent) throw new Error('This picture has no prompt saved.')
+    const rawSent = recipe?.prompt || edited || gen?.prompt || rec.prompt
+    if (!rawSent) throw new Error('This picture has no prompt saved.')
+    const owner = rec.from ? findCharacter(rec.from) : null
+    const dressed = applyLookTraining(rawSent, owner ? [owner] : memberIds(rec.conversationId).map((id) => findCharacter(id)).filter(Boolean), sceneTrainRef.current, settingsRef.current.imageStyle)
+    const sent = dressed.prompt
     const shape = gen?.shape ?? rec.shape ?? 'square'
     const reference = recipe?.refs ? recipe.refs.filter((r) => r.on !== false).map((r) => r.src) : await pictureRefs(rec, gen)
     const result = reference?.length
@@ -1108,6 +1117,7 @@ export function AppProvider({ children }) {
           shape,
           raw: true,
           providerId: recipe?.providerId,
+          extraNegative: dressed.negative,
           source: recipe?.source || gen?.source,
           pieces: recipe?.pieces || gen?.pieces,
           forced: recipe?.forced || gen?.forced,
@@ -1117,6 +1127,7 @@ export function AppProvider({ children }) {
           raw: true,
           shape,
           providerId: recipe?.providerId,
+          extraNegative: dressed.negative,
           source: recipe?.source || gen?.source,
           pieces: recipe?.pieces || gen?.pieces,
           forced: recipe?.forced || gen?.forced,
@@ -3184,6 +3195,67 @@ ${
     return stripHiddenTags(text).replace(new RegExp(`^${speaker.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*:\\s*`, 'i'), '')
   }
 
+  function visualLines(convId, before, count) {
+    return recentHistory(convId, before)
+      .slice(-count)
+      .map((m) => {
+        const who = m.sender === 'user' ? userNameFor(convId) : findCharacter(m.characterId)?.name ?? 'Someone'
+        return `${who}: ${clip(stripEmotionCues(stripHiddenTags(messageText(m))), 280)}`
+      })
+      .filter((line) => line.trim().length > 2)
+  }
+  async function runSmart(convId, messageId, text, prior) {
+    const current = String(text ?? '').trim()
+    if (!current) throw new Error('There is no text to picture.')
+    const blocked = adultProblem(current)
+    if (blocked) throw new Error(`Refused: ${blocked}. Adult pictures only show clearly adult fictional characters.`)
+    const raw = await completeOnce(settingsRef.current, EXTRACT_SYSTEM, extractionUser(current, prior), 700, { temperature: 0.3, maxAttempts: 3 })
+    const fields = parseExtraction(raw)
+    const members = memberIds(convId).map((id) => findCharacter(id)).filter(Boolean)
+    const named = matchCharacters(fields.subjects, members)
+    const cast = named.length ? named : members
+    const built = templatePrompt({
+      fields,
+      characters: cast,
+      userName: userNameFor(convId),
+      userLooks: userLooksFor(convId),
+      globalStyle: settingsRef.current.imageStyle,
+      sceneTrain: sceneTrainRef.current,
+    })
+    const problem = adultProblem(built.prompt)
+    if (problem) throw new Error(`Refused: ${problem}. Adult pictures only show clearly adult fictional characters.`)
+    await addImage(convId, built.prompt, 0, messageId, {
+      brief: 'Smart Imagine: a picture of the current text.',
+      from: extractionUser(current, prior),
+      source: { type: 'smart', text: current },
+      pieces: built.pieces,
+      smart: fields,
+      training: built.negative ? { negative: built.negative, text: built.pieces.find((p) => p.id === 'trained')?.text || '' } : undefined,
+      skipDress: true,
+      skipForce: true,
+      raw: true,
+      extraNegative: built.negative,
+      character: cast[0]
+        ? { id: cast[0].id, name: cast.map((c) => c.name).join(', '), detail: cast.map((c) => c.appearance || c.description || '').filter(Boolean).join('\n') }
+        : undefined,
+    })
+  }
+  async function smartImagine(messageId) {
+    const m = findMessage(messageId)
+    if (!m) return
+    const text = stripEmotionCues(stripHiddenTags(messageText(m)))
+    const windowN = Math.max(1, Math.min(20, Number(settingsRef.current.smartImagineWindow) || 6))
+    setBusy(`imagine:${messageId}`, 'Reading the scene…')
+    showToast('Smart Imagine is reading the scene…')
+    try {
+      await runSmart(m.conversationId, messageId, text, visualLines(m.conversationId, m.createdAt, windowN))
+      showToast('Added to the Storybook.')
+    } catch (err) {
+      fail(err)
+    } finally {
+      setBusy(`imagine:${messageId}`, null)
+    }
+  }
   async function imagine(messageId) {
     const m = findMessage(messageId)
     if (!m) return
@@ -3208,6 +3280,32 @@ ${
       setBusy(`imagine:${messageId}`, null)
     }
   }
+  function latestPictured(convId) {
+    return conversationMessages(convId).filter((m) => m.sender !== 'system' && stripEmotionCues(stripHiddenTags(messageText(m))).trim()).at(-1) ?? null
+  }
+  async function imagineChat(convId) {
+    const m = latestPictured(convId)
+    if (!m) return showToast('Nothing to picture in this chat yet.')
+    await imagine(m.id)
+  }
+  async function smartImagineChat(convId) {
+    const m = latestPictured(convId)
+    if (!m) return showToast('Nothing to picture in this chat yet.')
+    await smartImagine(m.id)
+  }
+  async function smartImagineText(text, messageId) {
+    const msg = messageId ? findMessage(messageId) : null
+    const convId = msg?.conversationId || currentChatId()
+    if (!convId) return showToast('Open a chat first, then Imagine.')
+    const windowN = Math.max(1, Math.min(20, Number(settingsRef.current.smartImagineWindow) || 6))
+    showToast('Smart Imagine is reading the scene…')
+    try {
+      await runSmart(convId, msg?.id, stripEmotionCues(stripHiddenTags(text)), visualLines(convId, msg?.createdAt ?? Date.now(), windowN))
+      showToast('Added to the Storybook.')
+    } catch (err) {
+      fail(err)
+    }
+  }
 
   // ---------- "Generate image" (adult-content services only) ----------
   // Builds a prompt from how the character looks plus what you ask for, checks
@@ -3219,7 +3317,8 @@ ${
     if (!c) throw new Error('No character in this chat.')
     if (!adultImagesReady(settings)) throw new Error('Adult pictures are not set up yet: Settings → Images → Adult pictures.')
     const force = await forcedBundle([c.id])
-    const prompt = [characterImagePrompt(look, ask), ...force.texts.map((t) => `Always include: ${t}`)].filter(Boolean).join('\n')
+    const dressed = applyLookTraining([characterImagePrompt(look, ask), ...force.texts.map((t) => `Always include: ${t}`)].filter(Boolean).join('\n'), [c], sceneTrainRef.current, settings.imageStyle)
+    const prompt = dressed.prompt
     const why = adultProblem(prompt)
     if (why) throw new Error(`Refused: ${why}. Adult pictures only show clearly adult fictional characters. Say their adult age in how they look.`)
     if (look.trim() && look.trim() !== (c.appearance ?? '').trim()) await patchCharacter(c.id, { appearance: look.trim() })
@@ -3242,6 +3341,7 @@ ${
         source: { type: 'picture', text: ask || look },
         forced: force.texts.length ? { texts: force.texts } : undefined,
         character: { id: c.id, name: c.name, detail: look || c.description },
+        extraNegative: dressed.negative,
       })
       const record = await saveImage({
         id: makeId('img'),
@@ -3272,21 +3372,28 @@ ${
     // Forced lines and reference pictures from each character's profile go too.
     const look = mediaRef.current?.lookRefsFor(convId)
     const who = messageId ? findMessage(messageId)?.characterId : null
-    const force = await forcedBundle(who ? [who] : memberIds(convId))
-    const full = [prompt, ...force.texts.map((t) => `Always include: ${t}`)].filter(Boolean).join('\n')
+    const ids = who ? [who] : memberIds(convId)
+    const cast = ids.map((id) => findCharacter(id)).filter(Boolean)
+    const dressed = shaped?.skipDress
+      ? { prompt, negative: shaped.extraNegative || '' }
+      : applyLookTraining(prompt, cast, sceneTrainRef.current, settingsRef.current.imageStyle)
+    const force = await forcedBundle(ids)
+    const full = shaped?.skipForce ? dressed.prompt : [dressed.prompt, ...force.texts.map((t) => `Always include: ${t}`)].filter(Boolean).join('\n')
     const refs = [...(look?.refs ?? []), ...force.refs]
     const common = {
       source: shaped?.source,
       pieces: shaped?.pieces,
-      forced: force.texts.length || force.refs.length ? { texts: force.texts, refs: force.refs, refCount: force.refs.length } : undefined,
-      character: force.character,
+      forced: force.texts.length || force.refs.length ? { texts: force.texts, refs: force.refs, refCount: force.refs.length } : shaped?.forced,
+      character: shaped?.character || force.character,
+      extraNegative: dressed.negative,
+      raw: !!shaped?.raw,
     }
     const result = refs.length
       ? await makePhoto(settingsRef.current, full, {
           reference: refs,
           referencePrompt: `Make a photorealistic photo of this scene, like a real camera shot. The people in the reference pictures are in it: keep their faces, hair and features exactly as in the references${look?.who ? ` (${look.who})` : ''}. ${full}`,
           shape: 'square',
-          raw: false,
+          raw: !!shaped?.raw,
           ...common,
         })
       : await makeImage(settingsRef.current, full, index, common)
@@ -4173,7 +4280,7 @@ ${
   })
 
   // Drive sync: a new token whenever saved data changes.
-  const dataVersion = useMemo(() => ({}), [characters, conversations, messages, images, settings.hdVoicesAt, settings.storyAlbumsAt])
+  const dataVersion = useMemo(() => ({}), [characters, conversations, messages, images, settings.hdVoicesAt, settings.storyAlbumsAt, settings.sceneTrainAt])
   // Generated profile pictures and blink frames can be held for their prompt too.
   useEffect(() => {
     for (const c of characters) {
@@ -4357,11 +4464,16 @@ ${
   const storyAlbumsRef = useRef(storyAlbums)
   useEffect(() => {
     getDb()
-      .then((db) => db.get('meta', 'storybook'))
-      .then((rec) => {
+      .then(async (db) => {
+        const rec = await db.get('meta', 'storybook')
         const albums = rec?.albums ?? []
         storyAlbumsRef.current = albums
         setStoryAlbums(albums)
+        const scene = await db.get('meta', 'scene-train')
+        if (scene?.scene) {
+          sceneTrainRef.current = scene
+          setSceneTrain(scene)
+        }
       })
       .catch(() => null)
   }, [ready])
@@ -4381,6 +4493,30 @@ ${
   const deleteStoryAlbum = (id) => writeStoryAlbums(deleteAlbumList(storyAlbumsRef.current, id))
   const copyStoryPhotos = (ids, toId) => writeStoryAlbums(copyPhotos(storyAlbumsRef.current, ids, toId))
   const moveStoryPhotos = (ids, toId) => writeStoryAlbums(movePhotos(storyAlbumsRef.current, ids, toId))
+  async function setImageStyle(id, text) {
+    await patchCharacter(id, { imageStyle: String(text ?? '').slice(0, 100) })
+  }
+  async function saveLookTraining({ likenessById = {}, sceneVotes = {} } = {}) {
+    for (const [id, votes] of Object.entries(likenessById)) {
+      const c = findCharacter(id)
+      if (!c) continue
+      await patchCharacter(id, { trainedLook: mergeLook(c.trainedLook, votes) })
+    }
+    const next = mergeScene(sceneTrainRef.current, sceneVotes)
+    sceneTrainRef.current = next
+    setSceneTrain(next)
+    await (await getDb()).put('meta', { id: 'scene-train', ...next, syncAt: Date.now() })
+    commitSettings({ ...settingsRef.current, sceneTrainAt: Date.now() })
+  }
+  async function resetTrainedLook(id) {
+    await patchCharacter(id, { trainedLook: blankLook() })
+  }
+  async function resetSceneTraining() {
+    const next = blankScene()
+    sceneTrainRef.current = next
+    setSceneTrain(next)
+    await (await getDb()).put('meta', { id: 'scene-train', ...next, syncAt: Date.now() })
+  }
 
   function quoteText(text) {
     const convId = currentChatId()
@@ -4550,6 +4686,15 @@ ${
     removeSensory,
     wandWrite,
     imagine,
+    smartImagine,
+    imagineChat,
+    smartImagineChat,
+    smartImagineText,
+    sceneTrain,
+    saveLookTraining,
+    resetTrainedLook,
+    resetSceneTraining,
+    setImageStyle,
     imagineText,
     quoteText,
     loadProfilePhotos,

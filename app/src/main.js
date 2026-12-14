@@ -318,6 +318,7 @@ function ImageMenu({ x: e, y: t, src: n, name: r, onClose: i, actions: extra = [
           ...(info ? PICTURE_ITEMS.filter((x) => x[3](caps)).map(([k, label, id]) => item(k, label, id, () => pictureAction(n, k, info))) : []),
           // AI pictures: what went into them (also: keep holding the picture).
           info && item(`info`, `🔍 Where'd this come from?`, `pic-provenance`, () => openGen(n)),
+          info && item(`train`, `👍 Train`, `pic-train`, () => pictureAction(n, `train`, info)),
           item(`download`, `Download`, `download-image`, () => downloadImage(n, a)),
           o && item(`share`, `Share`, `share-image`, () => shareImage(n, a)),
           ...extra.map((x) => item(x.label, x.label, x.testId, x.run)),

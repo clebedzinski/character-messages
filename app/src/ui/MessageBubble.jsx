@@ -518,9 +518,17 @@ export function MessageBubble({ message, mine, speaker, showSpeaker, highlight, 
               <span>🔊</span> Play voice
             </button>
             <div className="mm-label">Story from here</div>
-            <button type="button" onClick={act(() => app.imagine(message.id))} data-testid="menu-imagine">
-              <span>🎨</span> Imagine
-            </button>
+            {(app.settings.smartImagineDefault ? ['smart', 'plain'] : ['plain', 'smart']).map((kind) =>
+              kind === 'smart' ? (
+                <button key="smart" type="button" onClick={act(() => app.smartImagine(message.id))} data-testid="menu-smart-imagine">
+                  <span>✨</span> Smart Imagine
+                </button>
+              ) : (
+                <button key="plain" type="button" onClick={act(() => app.imagine(message.id))} data-testid="menu-imagine">
+                  <span>🎨</span> Imagine
+                </button>
+              ),
+            )}
             <button type="button" onClick={act(() => setDialog({ kind: 'comic' }))} data-testid="menu-comic">
               <span>💬</span> Comic from here
             </button>

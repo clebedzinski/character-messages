@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { useApp } from '../store.js'
 import { PhotoPicker } from './PhotoPicker.jsx'
 import { ViewableImage } from '../main.js'
+import { LIKENESS, SCENE } from '../looktrain.js'
 
 export function ProfileGallery({ characterId }) {
   const app = useApp()
@@ -55,6 +56,18 @@ export function ProfileGallery({ characterId }) {
       <button type="button" className="btn" onClick={() => setPicker(true)} data-testid="pg-add">
         Add a picture
       </button>
+      <label className="field">
+        Image style
+        <input
+          value={c.imageStyle ?? ''}
+          maxLength={100}
+          placeholder="90s anime screencap"
+          onChange={(e) => app.setImageStyle(characterId, e.target.value)}
+          data-testid="image-style"
+        />
+        <small className="hint">About 100 characters. Appended to every picture of {c.name.split(' ')[0]}.</small>
+      </label>
+      <TrainedLook character={c} scene={app.sceneTrain} />
       <h3>Always include in their pictures</h3>
       <p className="hint">These lines are added to every picture prompt for {c.name.split(' ')[0]}, and the pictures marked “Always send” go along as references. They show up in Where’d this come from.</p>
       <ul className="forced-list" data-testid="forced-texts">
@@ -105,6 +118,48 @@ export function ProfileGallery({ characterId }) {
         />
       )}
     </section>
+  )
+}
+
+function TrainedLook({ character, scene }) {
+  const app = useApp()
+  const like = character.trainedLook?.likeness ?? {}
+  const rows = (table, fields) =>
+    fields
+      .map(([key, label]) => {
+        const row = table?.[key]
+        if (!row || (!row.correction && !row.up?.length && !row.down?.length)) return null
+        return (
+          <li key={key}>
+            <b>{label}.</b> {row.correction ? `Use ${row.correction}.` : ''}
+            {row.up?.length ? ` Keep ${row.up.slice(-2).join('; ')}.` : ''}
+            {row.down?.length ? ` Avoid ${row.down.slice(-2).join('; ')}.` : ''}
+          </li>
+        )
+      })
+      .filter(Boolean)
+  const mine = rows(like, LIKENESS)
+  const shared = rows(scene?.scene, SCENE)
+  return (
+    <div data-testid="trained-look">
+      <h3>Trained look</h3>
+      <p className="hint">From thumbs on pictures. Corrections replace the old detail. Likes are repeated. Dislikes are avoided.</p>
+      {mine.length ? <ul className="forced-list">{mine}</ul> : <p className="hint">Nothing trained for {character.name.split(' ')[0]} yet. Hold a picture and choose Train.</p>}
+      {shared.length > 0 && (
+        <>
+          <p className="hint">Shared scene notes</p>
+          <ul className="forced-list">{shared}</ul>
+        </>
+      )}
+      <div className="pg-order">
+        <button type="button" onClick={() => app.resetTrainedLook(character.id)} data-testid="reset-trained-look">
+          Reset their look
+        </button>
+        <button type="button" onClick={() => app.resetSceneTraining()} data-testid="reset-scene-training">
+          Reset scene notes
+        </button>
+      </div>
+    </div>
   )
 }
 

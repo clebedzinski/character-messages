@@ -109,6 +109,9 @@ export function TextMenuLayer() {
         <button type="button" data-testid="text-imagine" onClick={() => run(() => app.imagineText(menu.text, menu.mid))}>
           <span>🎨</span> Imagine
         </button>
+        <button type="button" data-testid="text-smart-imagine" onClick={() => run(() => app.smartImagineText(menu.text, menu.mid))}>
+          <span>✨</span> Smart Imagine
+        </button>
         <button
           type="button"
           data-testid="text-read"

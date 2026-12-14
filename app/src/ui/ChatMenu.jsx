@@ -172,6 +172,8 @@ export function ChatMenu({ conversation, members, messages }) {
           items: [
             item('🎨', 'Chat theme', () => setWin('theme'), { testId: 'menu-theme' }),
             item('🖼️', 'Wallpaper', () => setWin('wallpaper'), { testId: 'menu-wallpaper' }),
+            item('🎨', 'Imagine chat', () => app.imagineChat(convId), { testId: 'menu-imagine-chat' }),
+            item('✨', 'Smart Imagine', () => app.smartImagineChat(convId), { testId: 'menu-smart-imagine-chat' }),
             single && !isRealPerson(single) && item('🔞', 'Generate image (18+)', () => setWin('gen-image'), { testId: 'menu-gen-image' }),
             item('🔊', 'Read replies aloud', () => app.updateSettings({ ttsEnabled: !app.settings.ttsEnabled }), { state: app.settings.ttsEnabled, testId: 'menu-read-aloud' }),
             members.length === 1 && item('🎧', 'Hands-free', app.toggleVoiceSession, { state: !!app.voiceSession, testId: 'menu-handsfree' }),

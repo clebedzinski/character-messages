@@ -11,6 +11,7 @@ import { IMAGE_PROVIDERS } from '../main.js'
 import { backDepth, closeTopmost } from '../backstack.js'
 import { buzz } from '../haptics.js'
 import { Floating, PointMenu } from './Floating.jsx'
+import { TrainWindow } from './TrainWindow.jsx'
 
 // How much longer than the normal long-press to hold.
 const EXTRA_MS = 650
@@ -69,6 +70,7 @@ export function PictureItems({ info, onPick }) {
       {item('describe', '🔎', 'Image to prompt', 'pic-describe')}
       {prompt && !can.replace && item('copy', '📋', 'Copy prompt', 'pic-copy')}
       {item('info', '🔍', "Where'd this come from?", 'pic-provenance')}
+      {item('train', '👍', 'Train', 'pic-train')}
     </>
   )
 }
@@ -90,6 +92,7 @@ export function ImageInfoLayer() {
   const [menu, setMenu] = useState(null)
   const [edit, setEdit] = useState(null)
   const [choose, setChoose] = useState(null)
+  const [train, setTrain] = useState(null)
   const holdMs = useRef(infoHoldMs(app.settings))
   holdMs.current = infoHoldMs(app.settings)
   const pressMs = useRef(450)
@@ -114,6 +117,7 @@ export function ImageInfoLayer() {
   const run = (src, info, action) => {
     const a = appRef.current
     if (action === 'info') return setOpen({ src, info })
+    if (action === 'train') return setTrain({ src, info })
     if (action === 'copy') return copyText(a, a.picturePrompt(info))
     if (action === 'edit-replace' || action === 'edit-another' || action === 'recipe')
       return setEdit({ src, info, mode: action === 'edit-another' ? 'another' : 'replace', prompt: a.picturePrompt(info) })
@@ -262,6 +266,7 @@ export function ImageInfoLayer() {
         />
       )}
       {choose && <ChooseWindow {...choose} onClose={() => setChoose(null)} />}
+      {train && <TrainWindow src={train.src} info={train.info} onClose={() => setTrain(null)} />}
     </>
   )
 }
@@ -555,6 +560,31 @@ export function ImageInfoWindow({ src, info, onClose, onEdit }) {
       <p className="gi-story" data-testid="provenance-story">
         {friendlyProvenance(gen ?? {}, record ?? {})}
       </p>
+      {gen?.smart && (
+        <section className="gi-block" data-testid="provenance-smart">
+          <div className="gi-label">
+            <span>Smart Imagine extracted</span>
+          </div>
+          <ul className="attempt-log">
+            <li>People: {(gen.smart.subjects ?? []).join(', ') || 'not named'}</li>
+            {['action', 'expression', 'clothing', 'setting', 'lighting', 'framing', 'mood'].map((key) =>
+              gen.smart[key] ? (
+                <li key={key}>
+                  {key}: {gen.smart[key]}
+                </li>
+              ) : null,
+            )}
+          </ul>
+        </section>
+      )}
+      {gen?.training?.text && (
+        <section className="gi-block" data-testid="provenance-training">
+          <div className="gi-label">
+            <span>Trained look applied</span>
+          </div>
+          <pre className="gi-text">{gen.training.text}</pre>
+        </section>
+      )}
       {legacy && <p className="hint">This picture was made before the app kept the full details. Here is whatever it still has:</p>}
       <section className="gi-block" data-testid="provenance-attempts">
         <div className="gi-label">

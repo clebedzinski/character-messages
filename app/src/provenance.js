@@ -7,6 +7,7 @@ const CLIP = (t, n = 220) => {
 }
 
 export function sourceKind(gen = {}, record = {}) {
+  if (gen.smart) return 'smart'
   const named = gen.source?.type
   if (named) return named
   const blob = `${gen.brief ?? ''} ${gen.from ?? ''} ${record.kind ?? ''} ${record.shotKind ?? ''}`
@@ -20,6 +21,7 @@ export function sourceKind(gen = {}, record = {}) {
 }
 
 const LEADS = {
+  smart: (q) => `You chose Smart Imagine on the current text: “${q}”`,
   message: (q) => `You chose Imagine on the message: “${q}”`,
   sensory: (q) => `You chose Imagine on the touch / sensory note: “${q}”`,
   narration: (q) => `You chose Imagine on the narration: “${q}”`,

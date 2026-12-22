@@ -5,6 +5,7 @@ import { IMAGE_PROVIDERS, imagePrompt, demoImage, randomSeed, withProxy, GEMINI_
 import { noteGen } from './gen.js'
 import { guardedPrompt, ADULT_NEGATIVE, AdultGuardError } from './adultimages.js'
 import { prepareImagePrompt } from './promptdedupe.js'
+import { skipAdultImageServices } from './minors.js'
 export { noteGen, genAt } from './gen.js'
 
 // Honour the optional proxy prefix from Settings → Advanced for every image
@@ -564,9 +565,18 @@ export async function makeImage(settings, rawPrompt, index = 0, opts = {}) {
   // opts.providerId: the recipe editor's chosen service, and nothing else.
   let order = imageOrder(settings).filter((p) => !opts.only || opts.only.includes(p.id))
   if (opts.providerId) order = order.filter((p) => p.id === opts.providerId)
+  // Adult-content services stay adults-only. A minor, or a prompt that names
+  // one, uses the ordinary picture services instead.
+  if (!opts.only && skipAdultImageServices(prompt, opts.characters || (opts.character ? [opts.character] : []))) {
+    order = order.filter((p) => p.id !== 'venice' && p.id !== 'local')
+    if (!order.length) order = IMAGE_PROVIDERS.filter((p) => p.id === 'pollinations')
+  }
   const errors = []
   const attempts = []
   if (opts.only && !order.length) throw new Error('No adult-content picture service is set up yet. Settings → Images.')
+  if (opts.providerId && (opts.providerId === 'venice' || opts.providerId === 'local') && skipAdultImageServices(prompt, opts.characters || (opts.character ? [opts.character] : []))) {
+    throw new Error('Adult picture services are not used for this prompt.')
+  }
   if (opts.providerId && !order.length) throw new Error('That picture service is switched off or needs a key. Settings → Images.')
   const detail = () => ({
     source: opts.source,
@@ -695,7 +705,7 @@ const REFERENCE_NAMES = { gemini: 'Gemini 2.5 Flash Image', openai: 'OpenAI gpt-
 
 // A photo a character texts: portrait-shaped, photorealistic, and when a
 // reference is given, the same person as in it.
-export async function makePhoto(settings, prompt, { reference, referencePrompt, shape: s = 'portrait', fallbackPrompt, raw = true, providerId, source, pieces, forced, character, extraNegative: neg } = {}) {
+export async function makePhoto(settings, prompt, { reference, referencePrompt, shape: s = 'portrait', fallbackPrompt, raw = true, providerId, source, pieces, forced, character, characters, extraNegative: neg } = {}) {
   proxyBase = settings.proxyBase?.trim() ?? ''
   extraNegative = String(neg || '')
   shape = SHAPES[s] ?? SHAPES.portrait
@@ -704,7 +714,7 @@ export async function makePhoto(settings, prompt, { reference, referencePrompt, 
   if (fallbackPrompt) fallbackPrompt = prepareImagePrompt(fallbackPrompt)
   const errors = []
   const attempts = []
-  const detail = { source, pieces, forced, character }
+  const detail = { source, pieces, forced, character, characters }
   const ids = Object.keys(REFERENCE).filter((id) => !providerId || providerId === id)
   if (refList(reference ?? []).length) {
     for (const id of ids) {

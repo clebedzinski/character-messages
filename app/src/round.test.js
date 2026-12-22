@@ -14,6 +14,9 @@ import { blankArc, arcPrompt, advanceArc, defaultBeats } from './storyarcs.js'
 import { mergeCharacterDraft, parseCharacterDraft, characterDraftPrompt } from './chargen.js'
 import { isEditField } from './nativeblock.js'
 import { claimPress, releasePress, armReleaseGuard, releaseGuardActive, pressOwner } from './pressgate.js'
+import { adultProblem, guardedPrompt } from './adultimages.js'
+import { EXTRACT_SYSTEM } from './smartimagine.js'
+import { adultGenerationProblem, isMinorCharacter, pictureSafetyProblem, skipAdultImageServices } from './minors.js'
 
 const SAMPLE = '[surprised] omg that happened!! [angry] and NOW I am furious [sad] actually I am a little sad now'
 
@@ -217,4 +220,24 @@ test('only one long-press owner can claim a press, and the release guard arms', 
   assert.equal(releaseGuardActive(), true)
   assert.equal(isEditField({ tagName: 'TEXTAREA' }), true)
   assert.equal(isEditField({ tagName: 'DIV' }), false)
+})
+
+test('teen and schoolgirl prompts are allowed for ordinary pictures and skip adult services', () => {
+  const prompt = 'a teen schoolgirl in a classroom, school uniform, reading a book'
+  assert.equal(pictureSafetyProblem(prompt, []), '')
+  assert.equal(skipAdultImageServices(prompt, []), true)
+  assert.match(adultProblem(prompt), /schoolgirl|teen/)
+  assert.throws(() => guardedPrompt(prompt), /Refused/)
+  assert.equal(characterDraftPrompt('a younger student who likes science', {}).includes('21 or older'), false)
+  assert.equal(EXTRACT_SYSTEM.includes('Anyone shown is an adult'), false)
+})
+
+test('adult generation is still refused for a minor character', () => {
+  const student = { name: 'Riley', description: 'a 16 year old younger student', appearance: 'short hair, school uniform' }
+  assert.equal(isMinorCharacter(student), true)
+  assert.match(adultGenerationProblem({ prompt: 'a portrait in a cafe', character: student, look: student.appearance }), /minor|not clearly an adult|16/)
+  assert.equal(skipAdultImageServices('a portrait in a cafe', [student]), true)
+  assert.match(pictureSafetyProblem('a sexy photo', [student]), /minor|not clearly an adult/)
+  const adult = { name: 'June', description: 'a 28 year old producer', appearance: 'adult, 28 years old' }
+  assert.equal(adultGenerationProblem({ prompt: 'a portrait in a cafe', character: adult, look: adult.appearance }), '')
 })

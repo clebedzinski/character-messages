@@ -54,7 +54,8 @@ import { sceneOf } from './storybookshare.js'
 import { blankArc, arcPrompt, advanceArc, patchBeat } from './storyarcs.js'
 import { characterDraftPrompt, parseCharacterDraft, profileForRefine, mergeCharacterDraft } from './chargen.js'
 import { addAlbum, renameAlbum as renameAlbumList, deleteAlbum as deleteAlbumList, copyPhotos, movePhotos } from './storyalbums.js'
-import { characterImagePrompt, adultProblem } from './adultimages.js'
+import { characterImagePrompt } from './adultimages.js'
+import { adultGenerationProblem, chatSafetyProblem, isMinorCharacter, minorPictureLine, pictureSafetyProblem, skipAdultImageServices } from './minors.js'
 import { guessMood } from './mood.js'
 import { closeTopmost } from './backstack.js'
 import { applyAppearance, applyDiscreet, watchSystemTheme } from './appearance.js'
@@ -928,6 +929,7 @@ export function AppProvider({ children }) {
       'You turn a moment from a texting roleplay into a prompt for a photorealistic image generator. The picture must look exactly like a real photo the sender just took on their phone and texted. Return only JSON: {"prompt":"...","shape":"portrait|square|landscape"}.'
     const dirInput = [
       `Sender: ${c.name}. ${c.description}`,
+      isMinorCharacter(c) ? minorPictureLine() : '',
       withThem && appearance ? `How ${c.name} looks: ${appearance}` : '',
       withThem && livesRef.current?.outfitLine(c.id) ? `What ${c.name} is wearing today (keep it, unless the conversation says otherwise): ${livesRef.current.outfitLine(c.id)}` : '',
       withThem && mem.selfLooks.length ? `Lasting features of ${c.name}, keep every one:\n${mem.selfLooks.map((n) => `- ${n}`).join('\n')}` : '',
@@ -944,7 +946,7 @@ export function AppProvider({ children }) {
             ? `It is a photo of ${c.name} and ${userName} together: a selfie one of them holds at arm's length with both of them in frame, or a candid shot a friend took. Describe both of them precisely and how they are with each other (close, laughing, posing).`
             : `Taken from ${c.name}'s own eye level, phone pointed at what they are showing, casual framing. ${c.name} is not in the picture${real ? ' at all (no face, no body)' : ', apart from maybe a hand'}.`
       }
-- Any person shown is an adult. No text, captions or watermarks. Never illustration or render.`,
+- ${isMinorCharacter(c) ? minorPictureLine() : 'Any person shown is an adult.'} No text, captions or watermarks. Never illustration or render.`,
     ]
       .filter(Boolean)
       .join('\n\n')
@@ -956,6 +958,8 @@ export function AppProvider({ children }) {
     const j = JSON.parse(out.slice(out.indexOf('{'), out.lastIndexOf('}') + 1))
     const dressed = applyLookTraining(`${String(j.prompt ?? '').trim()} ${PHOTO_STYLE}`, [c], sceneTrainRef.current, settingsRef.current.imageStyle)
     const prompt = [dressed.prompt, ...(c.forcedTexts ?? []).map((t) => `Always include: ${String(t).trim()}`)].filter(Boolean).join('\n')
+    const shotBlock = pictureSafetyProblem(`${brief} ${prompt}`, [c])
+    if (shotBlock) throw new Error(`Refused: ${shotBlock}.`)
     const shapeName = ['portrait', 'square', 'landscape'].includes(j.shape) ? j.shape : 'portrait'
     const result = await makePhoto(settingsRef.current, prompt, {
       reference,
@@ -964,6 +968,7 @@ export function AppProvider({ children }) {
         : undefined,
       shape: shapeName,
       extraNegative: dressed.negative,
+      characters: [c],
     })
     if (result.demo) throw new Error(`No image service answered. ${(result.errors ?? []).slice(-2).join(' · ')}`)
     return saveImage({
@@ -2003,7 +2008,8 @@ ${
         result = { ...result, text: checked.fixed }
       }
       if (!live()) return null
-      const final = mediaRef.current?.claimEdit(convId, characterId, await finalizeReply(convId, result.text)) ?? (await finalizeReply(convId, result.text))
+      let final = mediaRef.current?.claimEdit(convId, characterId, await finalizeReply(convId, result.text)) ?? (await finalizeReply(convId, result.text))
+      if (chatSafetyProblem(final.text, [character])) final = { ...final, text: "Let's keep this friendly.", photo: null }
       const texting = situationOf(convId, characterId) === 'texting'
       // Upset enough to leave you on read: no text now, an answer later.
       if (final.seen && !final.text && texting && opts.mode !== 'regen') {
@@ -2192,6 +2198,11 @@ ${
   async function send(convId, text, image, quote, extra = {}) {
     const body = (text ?? '').trim()
     if (!body && !image && !extra.gift && !extra.gif && !extra.sticker && !extra.voiceNote) return
+    const chatBlock = chatSafetyProblem(body, memberIds(convId).map((id) => findCharacter(id)).filter(Boolean))
+    if (chatBlock) {
+      showToast(`Can't send that: ${chatBlock}.`)
+      return
+    }
     const doodle = !!(extra.doodle && image)
     // Scheduled texts go out in the background without cutting off a reply
     // that is being written somewhere else.
@@ -3078,6 +3089,11 @@ ${
     const m = findMessage(messageId)
     const info = SENSES[kind]
     if (!m || !info) return
+    const senseCast = memberIds(m.conversationId).map((id) => findCharacter(id)).filter(Boolean)
+    if (senseCast.some((c) => isMinorCharacter(c))) {
+      showToast('Sensory notes stay off for minor characters.')
+      return
+    }
     const key = `sense:${messageId}`
     setBusy(key, `${info.icon} ${info.label}…`)
     try {
@@ -3246,8 +3262,9 @@ ${
   async function runSmart(convId, messageId, text, prior) {
     const current = String(text ?? '').trim()
     if (!current) throw new Error('There is no text to picture.')
-    const blocked = adultProblem(current)
-    if (blocked) throw new Error(`Refused: ${blocked}. Adult pictures only show clearly adult fictional characters.`)
+    const membersNow = memberIds(convId).map((id) => findCharacter(id)).filter(Boolean)
+    const blocked = pictureSafetyProblem(current, membersNow)
+    if (blocked) throw new Error(`Refused: ${blocked}.`)
     const raw = await completeOnce(settingsRef.current, EXTRACT_SYSTEM, extractionUser(current, prior), 700, { temperature: 0.3, maxAttempts: 3 })
     const fields = parseExtraction(raw)
     const members = memberIds(convId).map((id) => findCharacter(id)).filter(Boolean)
@@ -3261,8 +3278,8 @@ ${
       globalStyle: settingsRef.current.imageStyle,
       sceneTrain: sceneTrainRef.current,
     })
-    const problem = adultProblem(built.prompt)
-    if (problem) throw new Error(`Refused: ${problem}. Adult pictures only show clearly adult fictional characters.`)
+    const problem = pictureSafetyProblem(built.prompt, cast)
+    if (problem) throw new Error(`Refused: ${problem}.`)
     await addImage(convId, built.prompt, 0, messageId, {
       brief: 'Smart Imagine: a picture of the current text.',
       from: extractionUser(current, prior),
@@ -3304,6 +3321,12 @@ ${
       .map((c) => `${c.name} (${c.description})`)
       .join(', ')
     const prompt = imagePrompt(`${names}. Scene: ${clip(stripHiddenTags(messageText(m)), 400)}`).slice(0, 600)
+    const imagineCast = memberIds(m.conversationId).map((id) => findCharacter(id)).filter(Boolean)
+    const imagineBlock = pictureSafetyProblem(`${prompt} ${stripHiddenTags(messageText(m))}`, imagineCast)
+    if (imagineBlock) {
+      showToast(`Refused: ${imagineBlock}.`)
+      return
+    }
     setBusy(`imagine:${messageId}`, 'Imagining…')
     showToast('Imagining… it will appear in the Storybook.')
     try {
@@ -3358,7 +3381,7 @@ ${
     const force = await forcedBundle([c.id])
     const dressed = applyLookTraining([characterImagePrompt(look, ask), ...force.texts.map((t) => `Always include: ${t}`)].filter(Boolean).join('\n'), [c], sceneTrainRef.current, settings.imageStyle)
     const prompt = dressed.prompt
-    const why = adultProblem(prompt)
+    const why = adultGenerationProblem({ prompt, character: c, look })
     if (why) throw new Error(`Refused: ${why}. Adult pictures only show clearly adult fictional characters. Say their adult age in how they look.`)
     if (look.trim() && look.trim() !== (c.appearance ?? '').trim()) await patchCharacter(c.id, { appearance: look.trim() })
     const now = Date.now()
@@ -3413,6 +3436,8 @@ ${
     const who = messageId ? findMessage(messageId)?.characterId : null
     const ids = who ? [who] : memberIds(convId)
     const cast = ids.map((id) => findCharacter(id)).filter(Boolean)
+    const unsafe = pictureSafetyProblem(`${prompt} ${cast.map((c) => `${c.description ?? ''} ${c.appearance ?? ''}`).join(' ')}`, cast)
+    if (unsafe) throw new Error(`Refused: ${unsafe}.`)
     const dressed = shaped?.skipDress
       ? { prompt, negative: shaped.extraNegative || '' }
       : applyLookTraining(prompt, cast, sceneTrainRef.current, settingsRef.current.imageStyle)
@@ -3424,6 +3449,7 @@ ${
       pieces: shaped?.pieces,
       forced: force.texts.length || force.refs.length ? { texts: force.texts, refs: force.refs, refCount: force.refs.length } : shaped?.forced,
       character: shaped?.character || force.character,
+      characters: cast,
       extraNegative: dressed.negative,
       raw: !!shaped?.raw,
     }
@@ -3882,7 +3908,7 @@ ${
       const base = draftFromText(idea)
       return mergeCharacterDraft(current, { ...base, description: idea })
     }
-    const out = await completeOnce(settingsRef.current, 'You write detailed fictional adult characters. Reply with JSON only.', characterDraftPrompt(idea, current), 1400, {
+    const out = await completeOnce(settingsRef.current, 'You write detailed fictional characters, including younger students as ordinary non-sexual characters. Reply with JSON only.', characterDraftPrompt(idea, current), 1400, {
       validate: (v) => v.includes('{'),
       maxAttempts: 3,
     })
@@ -3903,13 +3929,17 @@ ${
   async function generateProfileImages(characterId, prompt, count = 1) {
     const c = findCharacter(characterId)
     if (!c) throw new Error('That character is gone.')
+    const picBlock = pictureSafetyProblem(prompt, [c])
+    if (picBlock) throw new Error(`Refused: ${picBlock}.`)
     const n = Math.min(12, Math.max(1, Number(count) || 1))
     const made = []
     for (let i = 0; i < n; i += 1) {
-      const result = await makeImage(settingsRef.current, prepareImagePrompt(`${c.name}. ${c.appearance || c.description || ''}. ${prompt}`), i, {
+      const line = isMinorCharacter(c) ? ` ${minorPictureLine()}` : ''
+      const result = await makeImage(settingsRef.current, prepareImagePrompt(`${c.name}. ${c.appearance || c.description || ''}. ${prompt}${line}`), i, {
         raw: true,
         shape: 'square',
-        character: { id: c.id, name: c.name, detail: c.description },
+        character: c,
+        characters: [c],
       })
       if (result.demo) throw new Error('No image service answered.')
       const dataUrl = result.blob ? await fileToDataUrl(result.blob) : result.url
@@ -3953,12 +3983,16 @@ ${
     const rec = info?.recordId ? imagesRef.current.find((i) => i.id === info.recordId) : null
     const convId = rec?.conversationId || currentChatId()
     const from = rec?.from || rec?.characterId || info?.owner?.id
+    const editCast = [from ? findCharacter(from) : null].filter(Boolean)
+    const editBlock = pictureSafetyProblem(ask, editCast)
+    if (editBlock) throw new Error(`Refused: ${editBlock}.`)
     showToast('Making a new picture from this one…', 180000)
     const result = await makePhoto(settingsRef.current, ask, {
       reference: src,
-      referencePrompt: `Use the reference picture. ${ask}. Keep the same people and place unless the request changes them. Any person shown is an adult.`,
+      referencePrompt: `Use the reference picture. ${ask}. Keep the same people and place unless the request changes them. ${editCast.some((c) => isMinorCharacter(c)) ? minorPictureLine() : 'Any person shown is an adult.'}`,
       shape: rec?.shape || 'square',
       raw: true,
+      characters: editCast,
     })
     if (result.demo) throw new Error('No image service answered.')
     return saveImage({
@@ -3979,11 +4013,13 @@ ${
   async function directLab({ providerId, prompt, image, characterId }) {
     const text = String(prompt || '').trim() || 'the same scene, refined'
     const c = characterId ? findCharacter(characterId) : null
+    const labBlock = pictureSafetyProblem(text, c ? [c] : [])
+    if (labBlock) throw new Error(`Refused: ${labBlock}.`)
     const conv = c ? conversationsRef.current.find((x) => x.characterIds?.includes(c.id)) : null
     showToast('Making the picture…', 180000)
     const result = image
-      ? await makePhoto(settingsRef.current, text, { reference: image, shape: 'square', raw: true, providerId })
-      : await makeImage(settingsRef.current, text, 0, { raw: true, shape: 'square', providerId })
+      ? await makePhoto(settingsRef.current, text, { reference: image, shape: 'square', raw: true, providerId, characters: c ? [c] : [] })
+      : await makeImage(settingsRef.current, text, 0, { raw: true, shape: 'square', providerId, characters: c ? [c] : [] })
     if (result.demo) throw new Error(`No image service answered. ${(result.errors ?? []).slice(-2).join(' · ')}`)
     return saveImage({
       id: makeId('img'),

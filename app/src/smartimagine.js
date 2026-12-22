@@ -18,7 +18,7 @@ export const VISUAL_FIELDS = [
 export const EXTRACT_SYSTEM = `You read a roleplay text and keep only what a camera could see. Drop inner thoughts, dialogue wording, and anything that is not physical.
 Reply with JSON only, no markdown:
 {"subjects":["names of people visibly present"],"action":"","expression":"","clothing":"","setting":"","lighting":"","framing":"","mood":""}
-Use the current message as the truth if it disagrees with earlier lines. Leave a field as an empty string when the text does not show it. subjects is an array of names, including "you" when the human is visibly in the scene. Anyone shown is an adult.`
+Use the current message as the truth if it disagrees with earlier lines. Leave a field as an empty string when the text does not show it. subjects is an array of names, including "you" when the human is visibly in the scene. Show each person at their real age. If anyone is a minor, the picture must stay non-sexual, fully clothed, and age-appropriate.`
 
 export function extractionUser(targetText, priorLines = []) {
   const earlier = (priorLines ?? []).filter(Boolean).slice(-12)

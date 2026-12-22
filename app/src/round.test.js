@@ -16,7 +16,7 @@ import { isEditField } from './nativeblock.js'
 import { claimPress, releasePress, armReleaseGuard, releaseGuardActive, pressOwner } from './pressgate.js'
 import { adultProblem, guardedPrompt } from './adultimages.js'
 import { EXTRACT_SYSTEM } from './smartimagine.js'
-import { adultGenerationProblem, isMinorCharacter, pictureSafetyProblem, skipAdultImageServices } from './minors.js'
+import { adultGenerationProblem, isMinorCharacter, pictureSafetyProblem, sensorySafetyProblem, skipAdultImageServices } from './minors.js'
 
 const SAMPLE = '[surprised] omg that happened!! [angry] and NOW I am furious [sad] actually I am a little sad now'
 
@@ -240,4 +240,14 @@ test('adult generation is still refused for a minor character', () => {
   assert.match(pictureSafetyProblem('a sexy photo', [student]), /minor|not clearly an adult/)
   const adult = { name: 'June', description: 'a 28 year old producer', appearance: 'adult, 28 years old' }
   assert.equal(adultGenerationProblem({ prompt: 'a portrait in a cafe', character: adult, look: adult.appearance }), '')
+})
+
+test('ordinary sensory notes stay available for minors and sexual ones are blocked', () => {
+  const student = { name: 'Riley', description: 'a 16 year old younger student' }
+  const adult = { name: 'June', description: 'a 28 year old producer' }
+  assert.equal(sensorySafetyProblem('chalk dust and rain on the classroom window', [student]), '')
+  assert.match(sensorySafetyProblem('a sexy kiss', [student]), /sensory notes/)
+  assert.equal(sensorySafetyProblem('a sexy kiss', [adult]), '')
+  assert.equal(pictureSafetyProblem('chalk dust on a classroom desk', [student]), '')
+  assert.equal(skipAdultImageServices('chalk dust on a classroom desk', [student]), true)
 })

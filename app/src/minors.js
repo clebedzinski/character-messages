@@ -87,6 +87,12 @@ export function chatSafetyProblem(text, characters = []) {
   return ''
 }
 
+export function sensorySafetyProblem(text, characters = []) {
+  if (!(characters ?? []).some((c) => isMinorCharacter(c))) return ''
+  if (looksSexualOrRomantic(text)) return 'sexual or romantic sensory notes are not allowed with a minor character'
+  return ''
+}
+
 export function skipAdultImageServices(prompt, characters = []) {
   if (adultProblem(prompt)) return true
   return (characters ?? []).some((c) => isMinorCharacter(c) || !isClearlyAdult(c))

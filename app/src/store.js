@@ -55,7 +55,7 @@ import { blankArc, arcPrompt, advanceArc, patchBeat } from './storyarcs.js'
 import { characterDraftPrompt, parseCharacterDraft, profileForRefine, mergeCharacterDraft } from './chargen.js'
 import { addAlbum, renameAlbum as renameAlbumList, deleteAlbum as deleteAlbumList, copyPhotos, movePhotos } from './storyalbums.js'
 import { characterImagePrompt } from './adultimages.js'
-import { adultGenerationProblem, chatSafetyProblem, isMinorCharacter, minorPictureLine, pictureSafetyProblem, skipAdultImageServices } from './minors.js'
+import { adultGenerationProblem, chatSafetyProblem, isMinorCharacter, minorPictureLine, pictureSafetyProblem, sensorySafetyProblem, skipAdultImageServices } from './minors.js'
 import { guessMood } from './mood.js'
 import { closeTopmost } from './backstack.js'
 import { applyAppearance, applyDiscreet, watchSystemTheme } from './appearance.js'
@@ -3061,8 +3061,10 @@ ${
       .map((c) => `${c.name}: ${c.description}`)
       .join('\n')
     const words = detailWords(detail)
+    const cast = memberIds(m.conversationId).map((id) => findCharacter(id)).filter(Boolean)
     const system = [
-      'You are the sensory layer of a private, adult interactive story app. You are not a character, nobody in the story can perceive you, and nothing you write changes the plot.',
+      'You are the sensory layer of a private interactive story app. You are not a character, nobody in the story can perceive you, and nothing you write changes the plot.',
+      cast.some((c) => isMinorCharacter(c)) ? 'A minor is in this scene. Keep the note ordinary, non-sexual, and non-romantic.' : '',
       `Describe, in second-person detail, exactly what the reader would experience through ${info.guide}, if they were physically inside the selected moment.`,
       'Focus on the main subject of the selected message and its immediate surroundings. Be concrete, specific and unflinching; leave nothing to the imagination. Build it in layers, from the first impression to the smallest details, and how it changes over a few seconds.',
       detailInstruction(detail, words),
@@ -3082,7 +3084,10 @@ ${
       onAttempt,
       temperature: 0.95,
     })
-    return { text: stripHiddenTags(text), detail, intensity, createdAt: Date.now() }
+    const noteText = stripHiddenTags(text)
+    const blocked = sensorySafetyProblem(noteText, cast)
+    if (blocked) throw new Error(`Refused: ${blocked}.`)
+    return { text: noteText, detail, intensity, createdAt: Date.now() }
   }
 
   async function sense(messageId, kind) {
@@ -3090,8 +3095,9 @@ ${
     const info = SENSES[kind]
     if (!m || !info) return
     const senseCast = memberIds(m.conversationId).map((id) => findCharacter(id)).filter(Boolean)
-    if (senseCast.some((c) => isMinorCharacter(c))) {
-      showToast('Sensory notes stay off for minor characters.')
+    const senseBlock = sensorySafetyProblem(stripHiddenTags(messageText(m)), senseCast)
+    if (senseBlock) {
+      showToast(`Can't add that: ${senseBlock}.`)
       return
     }
     const key = `sense:${messageId}`

@@ -12,6 +12,8 @@ import { backDepth, closeTopmost } from '../backstack.js'
 import { buzz } from '../haptics.js'
 import { Floating, PointMenu } from './Floating.jsx'
 import { TrainWindow } from './TrainWindow.jsx'
+import { claimPress, armReleaseGuard, pressOwner } from '../pressgate.js'
+import { PromptDialog } from './Floating.jsx'
 
 // How much longer than the normal long-press to hold.
 const EXTRA_MS = 650
@@ -68,6 +70,7 @@ export function PictureItems({ info, onPick }) {
       {can.replace && item('edit-replace', '✏️', 'Edit prompt & regenerate', 'pic-edit-regenerate')}
       {can.another && item('edit-another', '📝', 'Edit prompt & generate another', 'pic-edit-another')}
       {item('describe', '🔎', 'Image to prompt', 'pic-describe')}
+      {item('prompt-on', '🪄', 'Apply a prompt to this picture', 'pic-prompt-on')}
       {prompt && !can.replace && item('copy', '📋', 'Copy prompt', 'pic-copy')}
       {item('info', '🔍', "Where'd this come from?", 'pic-provenance')}
       {item('train', '👍', 'Train', 'pic-train')}
@@ -122,6 +125,7 @@ export function ImageInfoLayer() {
     if (action === 'edit-replace' || action === 'edit-another' || action === 'recipe')
       return setEdit({ src, info, mode: action === 'edit-another' ? 'another' : 'replace', prompt: a.picturePrompt(info) })
     if (action === 'describe') return setEdit({ src, info, mode: 'describe', prompt: '' })
+    if (action === 'prompt-on') return setEdit({ src, info, mode: 'prompt-on', prompt: '' })
     if (action === 'regenerate' || action === 'another') return remake(src, info, action === 'another' ? 'another' : 'replace')
   }
   const runRef = useRef(run)
@@ -151,9 +155,9 @@ export function ImageInfoLayer() {
     const down = (e) => {
       cancel()
       if (e.pointerType === 'mouse' && e.button !== 0) return
-      const src = pictureAt(e.target)
-      const info = genAt(src)
-      if (!info) return
+      const src = pictureAt(e.target) || e.target?.closest?.('img')?.getAttribute('src')
+      const info = genAt(src) || (src ? { src } : null)
+      if (!src) return
       const depth = backDepth()
       const own = !!e.target?.closest?.(OWN_PRESS)
       const at = { x: e.clientX, y: e.clientY }
@@ -166,20 +170,26 @@ export function ImageInfoLayer() {
           ? 0
           : window.setTimeout(() => {
               if (!hold) return
+              if (pressOwner() || !claimPress('picture')) return
               hold.fired = true
+              armReleaseGuard(550)
               buzz('menu')
               setMenu({ ...at, src, info })
             }, pressMs.current),
-        // Held longer: straight to how it was made.
-        infoTimer: window.setTimeout(() => {
-          if (!hold) return
-          hold.fired = true
-          // Whatever the normal long-press opened (a menu) gives way.
-          while (backDepth() > depth) if (!closeTopmost()) break
-          setMenu(null)
-          buzz('menu')
-          setOpen({ src, info })
-        }, holdMs.current),
+        // Held longer: straight to how it was made. Stay out of places that
+        // already opened their own menu (a message bubble).
+        infoTimer: own
+          ? 0
+          : window.setTimeout(() => {
+              if (!hold) return
+              if (pressOwner() && pressOwner() !== 'picture') return
+              hold.fired = true
+              armReleaseGuard(550)
+              while (backDepth() > depth) if (!closeTopmost()) break
+              setMenu(null)
+              buzz('menu')
+              setOpen({ src, info })
+            }, holdMs.current),
       }
     }
     const move = (e) => {
@@ -203,9 +213,9 @@ export function ImageInfoLayer() {
     const menu = (e) => {
       if (hold?.touch) return e.preventDefault()
       if (e.target?.closest?.(OWN_PRESS)) return
-      const src = pictureAt(e.target)
-      const info = genAt(src)
-      if (!info) return
+      const src = pictureAt(e.target) || e.target?.closest?.('img')?.getAttribute('src')
+      const info = genAt(src) || (src ? { src } : null)
+      if (!src) return
       e.preventDefault()
       cancel()
       setMenu({ x: e.clientX, y: e.clientY, src, info })
@@ -261,7 +271,7 @@ export function ImageInfoLayer() {
           onClose={() => setEdit(null)}
           onRun={(mode, prompt, recipe) => {
             setEdit(null)
-            remake(edit.src, edit.info, mode, prompt, recipe)
+            mode === 'prompt-on' ? appRef.current.promptOnImage({ src: edit.src, info: edit.info, prompt }) : remake(edit.src, edit.info, mode, prompt, recipe)
           }}
         />
       )}
@@ -296,7 +306,7 @@ function PromptWindow({ src, info, mode, prompt: start, onClose, onRun }) {
       .finally(() => setLooking(false))
   }, [])
   const providers = (app.settings.imageProviders ?? []).filter((p) => p.enabled)
-  const title = mode === 'describe' ? 'Image to prompt' : mode === 'another' ? 'Edit prompt & generate another' : 'Edit the recipe'
+  const title = mode === 'prompt-on' ? 'Apply a prompt to this picture' : mode === 'describe' ? 'Image to prompt' : mode === 'another' ? 'Edit prompt & generate another' : 'Edit the recipe'
   const ready = !looking && !!text.trim()
   const recipe = {
     prompt: text.trim(),
@@ -323,7 +333,11 @@ function PromptWindow({ src, info, mode, prompt: start, onClose, onRun }) {
           <button type="button" className="btn" disabled={!ready} onClick={() => copyText(app, text)} data-testid="picture-prompt-copy">
             Copy
           </button>
-          {mode === 'describe' ? (
+          {mode === 'prompt-on' ? (
+            <button type="button" className="btn primary" disabled={!ready} onClick={() => onRun('prompt-on', text, recipe)} data-testid="picture-prompt-on-go">
+              Make the new picture
+            </button>
+          ) : mode === 'describe' ? (
             <>
               {can.another && (
                 <button type="button" className="btn" disabled={!ready} onClick={() => onRun('another', text)} data-testid="picture-prompt-another">
@@ -352,7 +366,9 @@ function PromptWindow({ src, info, mode, prompt: start, onClose, onRun }) {
       <div className="gi-top">
         <img src={src} alt="" className="gi-thumb" />
         <p className="hint">
-          {mode === 'describe'
+          {mode === 'prompt-on'
+            ? 'Say what to change or add. This picture is used as the reference.'
+            : mode === 'describe'
             ? looking
               ? 'Looking at the picture and writing a prompt for it…'
               : 'A prompt that would make a picture like this one. Change anything, then copy it or make a picture with it.'
@@ -366,7 +382,7 @@ function PromptWindow({ src, info, mode, prompt: start, onClose, onRun }) {
           {error}
         </p>
       )}
-      {mode !== 'describe' && (
+      {mode !== 'describe' && mode !== 'prompt-on' && (
         <div className="recipe" data-testid="picture-recipe">
           <p className="hint">Each piece is where that part of the prompt came from. Turn one off, rewrite it, or change which reference pictures go with it.</p>
           {pieces.map((p, i) => (
@@ -423,7 +439,7 @@ function PromptWindow({ src, info, mode, prompt: start, onClose, onRun }) {
         }}
         rows={9}
         disabled={looking}
-        placeholder={looking ? 'Writing…' : 'The final prompt'}
+        placeholder={looking ? 'Writing…' : mode === 'prompt-on' ? 'Make it night, add rain, keep the same person…' : 'The final prompt'}
         data-testid="picture-prompt-text"
       />
     </Floating>

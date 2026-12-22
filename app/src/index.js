@@ -5,8 +5,12 @@ import { App } from './ui/App.jsx'
 import { applySavedAppearance } from './appearance.js'
 import { buzz } from './haptics.js'
 import { installDiagnostics } from './diagnostics.js'
+import { installNativeBlock } from './nativeblock.js'
+import { installPressGate } from './pressgate.js'
 
 installDiagnostics()
+installNativeBlock()
+installPressGate()
 
 applySavedAppearance()
 
@@ -20,7 +24,7 @@ createRoot(document.getElementById('root')).render(jsx(StrictMode, { children: j
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     const base = '/character-messages/'
-    navigator.serviceWorker.register(`${base}sw.js?v=17`, { scope: base }).catch(() => {})
+    navigator.serviceWorker.register(`${base}sw.js?v=22`, { scope: base }).catch(() => {})
   })
 }
 

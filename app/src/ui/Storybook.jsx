@@ -5,6 +5,7 @@ import { Confirm, PromptDialog } from './Floating.jsx'
 import { ChapterList } from './StoryLines.jsx'
 import { Journal, ComicShelf } from './ArtWindows.jsx'
 import { photosIn, sortPhotos } from '../storyalbums.js'
+import { storybookPhotos } from '../storybookshare.js'
 import { AlbumExport } from './AlbumExport.jsx'
 
 const readPref = (key, fallback) => {
@@ -25,7 +26,7 @@ const clampZoom = (n) => Math.max(0.7, Math.min(1.8, Math.round(n * 20) / 20))
 
 export function Storybook({ id, conv, names, messages }) {
   const app = useApp()
-  const photos = app.images.filter((i) => i.conversationId === id && !['wallpaper', 'comic-panel', 'comic'].includes(i.kind)).sort((a, b) => b.createdAt - a.createdAt)
+  const photos = storybookPhotos(app.images, conv ?? { id, characterIds: [] }, app.conversations)
   const [view, setView] = useState(() => {
     try {
       return localStorage.getItem('storybook-view') || 'grid'
@@ -215,6 +216,16 @@ export function Storybook({ id, conv, names, messages }) {
         </button>
         <button type="button" className="text-action" onClick={() => setPrompt(suggested)}>
           Use latest scene
+        </button>
+        <button
+          type="button"
+          className="text-action"
+          data-testid="generate-another"
+          onClick={() => {
+            app.generateAnother(id).catch((err) => app.showToast(err instanceof Error ? err.message : String(err), 5000))
+          }}
+        >
+          Generate another
         </button>
       </div>
       {view === 'journal' && <Journal convId={id} sort={sort} zoom={zoomJournal} />}

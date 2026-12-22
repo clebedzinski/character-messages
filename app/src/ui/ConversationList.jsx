@@ -12,6 +12,7 @@ import { readDraft } from './drafts.js'
 import { StoriesRow, IconFeed } from './Social.jsx'
 import { WrappedWindow } from './Wrapped.jsx'
 import { SeasonalLayer, HolidayChip } from './WorldWindows.jsx'
+import { claimPress, armReleaseGuard } from '../pressgate.js'
 
 const COLORS = ['#4285f4', '#ea4335', '#fbbc05', '#4285f4', '#34a853', '#ea4335', '#fbbc05', '#4285f4']
 
@@ -95,6 +96,7 @@ export function ConversationList() {
             {[
               ['👥', 'Contacts', () => app.go({ name: 'contacts' }), 'menu-contacts'],
               ['🖼️', 'Photos', () => app.go({ name: 'gallery' }), 'menu-gallery'],
+              ['🗂️', 'Collection', () => app.go({ name: 'collection' }), 'menu-collection'],
               ['📞', 'Calls', () => app.go({ name: 'calls' }), 'menu-calls'],
               settings.feed !== false && ['📰', 'Feed', () => app.go({ name: 'feed' }), 'menu-feed'],
               '-',
@@ -352,7 +354,9 @@ function ConversationRow({ conv, characters, onMenu }) {
     window.clearTimeout(pressTimer.current)
     pressTimer.current = window.setTimeout(() => {
       if (drag.current && !drag.current.active) {
+        if (!claimPress(`row:${conv.id}`)) return
         longPressed.current = true
+        armReleaseGuard(550)
         if (app.settings.vibrate !== false) buzz('menu')
         onMenu(drag.current.x, drag.current.y + 10)
         drag.current = null

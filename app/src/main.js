@@ -21,6 +21,7 @@ import "@fontsource/roboto/700.css";
 import "./styles.css";
 import { useApp, AppProvider } from "./store.js";
 import { useBackHandler } from "./backstack.js";
+import { prepareImagePrompt } from "./promptdedupe.js";
 function SvgIcon({ size: e = 24, children: t }) {
   return jsx(`svg`, {
     width: e,
@@ -1524,7 +1525,7 @@ function getDb() {
   );
 }
 async function openAppDb() {
-  let e = await openDB(`messages-db`, 5, {
+  let e = await openDB(`messages-db`, 6, {
     upgrade(e) {
       for (let t of [
         `characters`,
@@ -1537,6 +1538,7 @@ async function openAppDb() {
         `replyInfo`,
         `profilePics`,
         `voices`,
+        `collection`,
       ])
         e.objectStoreNames.contains(t) ||
           e.createObjectStore(t, {
@@ -1772,16 +1774,14 @@ var _t =
 // Every picture the app makes is a photograph, whatever it shows.
 var PHOTO_LOOK = `Photorealistic: a real camera photograph with natural light and true-to-life detail. Not an illustration, drawing, cartoon, anime, painting or 3D render.`;
 function imagePrompt(e) {
-  return `a photo of ${e
+  return prepareImagePrompt(`${e
     .replace(_t, ` `)
     .split(PHOTO_LOOK)
     .join(` `)
     .replace(/\s+/g, ` `)
     .trim()
     .replace(/^(an image|a photo) of\s+/i, ``)
-    .trim()} ${PHOTO_LOOK}`
-    .replace(/\s+/g, ` `)
-    .trim();
+    .trim()} ${PHOTO_LOOK}`);
 }
 function hashSeed(e) {
   let t = 0;
@@ -3950,12 +3950,16 @@ function parseRoute(hash) {
       name: `gallery`,
       id: id ? decodeURIComponent(id) : void 0,
     };
+  if (head === `collection`)
+    return {
+      name: `collection`,
+    };
   if (head === `edit`)
     return {
       name: `edit`,
       id: id ? decodeURIComponent(id) : void 0,
     };
-  if ([`new`, `contacts`, `settings`, `import`, `search`, `achievements`, `feed`, `diagnostics`, `calls`].includes(head))
+  if ([`new`, `contacts`, `settings`, `import`, `search`, `achievements`, `feed`, `diagnostics`, `calls`, `collection`].includes(head))
     return {
       name: head,
     };
@@ -3973,6 +3977,8 @@ function routeHash(r) {
       return `#/contact/${encodeURIComponent(r.id)}`;
     case `gallery`:
       return r.id ? `#/gallery/${encodeURIComponent(r.id)}` : `#/gallery`;
+    case `collection`:
+      return `#/collection`;
     case `new`:
     case `contacts`:
     case `settings`:

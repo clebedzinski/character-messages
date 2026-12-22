@@ -7,6 +7,13 @@ import { fileSystemAccessWorks, persistIsOptional } from './phonebackup.js'
 import { unsortedIds, photosIn, movePhotos, copyPhotos, filenameFor, addAlbum } from './storyalbums.js'
 import { markdownStory, jsonArchive, exportBaseName } from './storyexport.js'
 import { blankVoice, voiceZip, parseVoiceBundle, lineSsml, VOICE_FORMAT } from './hdvoice.js'
+import { dedupePrompt, prepareImagePrompt } from './promptdedupe.js'
+import { storybookPhotos, sceneOf } from './storybookshare.js'
+import { sortCollection, filterCollection, missingFromCollection, collectionEntry } from './collection.js'
+import { blankArc, arcPrompt, advanceArc, defaultBeats } from './storyarcs.js'
+import { mergeCharacterDraft, parseCharacterDraft, characterDraftPrompt } from './chargen.js'
+import { isEditField } from './nativeblock.js'
+import { claimPress, releasePress, armReleaseGuard, releaseGuardActive, pressOwner } from './pressgate.js'
 
 const SAMPLE = '[surprised] omg that happened!! [angry] and NOW I am furious [sad] actually I am a little sad now'
 
@@ -144,4 +151,70 @@ test('voice bundles round-trip through a zip', () => {
   assert.match(ssml, /omg that happened/)
   const json = parseVoiceBundle(new TextEncoder().encode(JSON.stringify(voice)), 'june.voice.json')
   assert.equal(json.profile.voiceId, 'abc')
+})
+
+test('image prompts drop repeats and always start with an image of', () => {
+  const messy = 'a red door. a red door. a photo of a red door in rain. Stylized illustration, not a photograph'
+  const cleaned = dedupePrompt(messy)
+  assert.equal(cleaned.toLowerCase().includes('stylized illustration'), false)
+  const prompt = prepareImagePrompt(messy)
+  assert.match(prompt, /^an image of /)
+  assert.equal((prompt.match(/a red door/gi) || []).length <= 2, true)
+})
+
+test('storybook photos are shared across a character histories', () => {
+  const conv = { id: 'c1', characterIds: ['ann'] }
+  const conversations = [conv, { id: 'c2', characterIds: ['ann'] }, { id: 'c3', characterIds: ['bob'] }]
+  const images = [
+    { id: '1', conversationId: 'c1', src: 'a', createdAt: 2, kind: 'story' },
+    { id: '2', conversationId: 'c2', src: 'b', createdAt: 3, kind: 'photo', from: 'ann' },
+    { id: '3', conversationId: 'c3', src: 'c', createdAt: 4, kind: 'photo', from: 'bob' },
+    { id: '4', conversationId: 'c1', src: 'd', createdAt: 1, kind: 'wallpaper' },
+  ]
+  const photos = storybookPhotos(images, conv, conversations)
+  assert.deepEqual(photos.map((p) => p.id), ['2', '1'])
+  assert.equal(sceneOf({ prompt: 'an image of rain on the glass' }), 'rain on the glass')
+})
+
+test('collection sort, filter, and grab missing pictures', () => {
+  const rows = [
+    collectionEntry({ id: 'a', from: 'ann', prompt: 'rain', createdAt: 1, blob: {} }),
+    collectionEntry({ id: 'b', from: 'bob', prompt: 'sun', createdAt: 3, blob: {} }),
+  ]
+  assert.equal(sortCollection(rows, 'newest')[0].id, 'b')
+  assert.equal(sortCollection(rows, 'oldest')[0].id, 'a')
+  assert.equal(filterCollection(rows, { characterId: 'ann' }).length, 1)
+  assert.equal(missingFromCollection([{ id: 'a' }, { id: 'c', blob: {} }], rows).map((r) => r.id).join(), 'c')
+})
+
+test('story arcs unfold in beats and only describe the current one', () => {
+  const arc = blankArc({ id: 'arc1', goal: 'he becomes the manager of a bank' })
+  assert.equal(arc.beats.length, defaultBeats('x').length)
+  const lines = arcPrompt({ storyArcs: [arc] }).join(' ')
+  assert.match(lines, /Do not skip ahead/)
+  assert.match(lines, /Small signs of strain/)
+  assert.equal(lines.includes(arc.beats[5].text), false)
+  let next = arc
+  for (let i = 0; i < 4; i += 1) next = advanceArc(next)
+  assert.equal(next.beatIndex, 1)
+})
+
+test('character drafts merge refinements without wiping earlier fields', () => {
+  const first = parseCharacterDraft('{"name":"Mara","persona":"quiet baker"}')
+  const next = mergeCharacterDraft(first, { quirks: 'talks to ovens', persona: '' })
+  assert.equal(next.name, 'Mara')
+  assert.equal(next.quirks, 'talks to ovens')
+  assert.match(characterDraftPrompt('more nervous', next), /Refine this existing/)
+})
+
+test('only one long-press owner can claim a press, and the release guard arms', () => {
+  releasePress()
+  assert.equal(claimPress('bubble'), true)
+  assert.equal(claimPress('text'), false)
+  assert.equal(pressOwner(), 'bubble')
+  releasePress('bubble')
+  armReleaseGuard(50)
+  assert.equal(releaseGuardActive(), true)
+  assert.equal(isEditField({ tagName: 'TEXTAREA' }), true)
+  assert.equal(isEditField({ tagName: 'DIV' }), false)
 })

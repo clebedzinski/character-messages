@@ -6,6 +6,7 @@ import { buzz } from '../haptics.js'
 import { useApp, SENSES, normalizeNote, signed } from '../store.js'
 import { PointMenu } from './Floating.jsx'
 import { playSoundOf, stopSound } from '../ambience.js'
+import { claimPress, armReleaseGuard } from '../pressgate.js'
 
 async function copy(text) {
   try {
@@ -108,7 +109,9 @@ export function SensoryNote({ message, note: raw, index }) {
           Object.assign(s, { id: e.pointerId, type: e.pointerType, x: e.clientX, y: e.clientY, dx: 0, dy: 0, long: false, swiping: false })
           window.clearTimeout(s.timer)
           s.timer = window.setTimeout(() => {
+            if (!claimPress(`sense:${note.id}`)) return
             s.long = true
+            armReleaseGuard(550)
             openMenu(s.x, s.y)
           }, Math.max(150, app.settings.longPressMs ?? 450))
         }}

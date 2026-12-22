@@ -48,6 +48,11 @@ import { applyLookTraining, mergeLook, mergeScene, blankLook, blankScene } from 
 import { EXTRACT_SYSTEM, extractionUser, parseExtraction, templatePrompt, matchCharacters } from './smartimagine.js'
 import { tooSimilar, strongerRegen } from './regenvar.js'
 import { blankVoice, parseVoiceBundle } from './hdvoice.js'
+import { prepareImagePrompt } from './promptdedupe.js'
+import { collectionEntry } from './collection.js'
+import { sceneOf } from './storybookshare.js'
+import { blankArc, arcPrompt, advanceArc, patchBeat } from './storyarcs.js'
+import { characterDraftPrompt, parseCharacterDraft, profileForRefine, mergeCharacterDraft } from './chargen.js'
 import { addAlbum, renameAlbum as renameAlbumList, deleteAlbum as deleteAlbumList, copyPhotos, movePhotos } from './storyalbums.js'
 import { characterImagePrompt, adultProblem } from './adultimages.js'
 import { guessMood } from './mood.js'
@@ -176,6 +181,7 @@ export function AppProvider({ children }) {
   const [conversations, setConversationsState] = useState([])
   const [messages, setMessagesState] = useState([])
   const [images, setImagesState] = useState([])
+  const [collection, setCollectionState] = useState([])
   const [settings, setSettingsState] = useState(() => loadSettings())
   const [ready, setReady] = useState(false)
   const [banner, setBanner] = useState(null)
@@ -205,6 +211,8 @@ export function AppProvider({ children }) {
   const conversationsRef = useRef(conversations)
   const messagesRef = useRef(messages)
   const imagesRef = useRef(images)
+  const collectionRef = useRef(collection)
+  const lastPromptRef = useRef('')
   const sceneTrainRef = useRef(blankScene())
   const [sceneTrain, setSceneTrain] = useState(blankScene())
   const routeRef = useRef(route)
@@ -224,6 +232,7 @@ export function AppProvider({ children }) {
   conversationsRef.current = conversations
   messagesRef.current = messages
   imagesRef.current = images
+  collectionRef.current = collection
   routeRef.current = route
 
   // ---------- small helpers ----------
@@ -247,6 +256,32 @@ export function AppProvider({ children }) {
   function setImages(list) {
     imagesRef.current = list
     setImagesState(list)
+  }
+  function setCollection(list) {
+    collectionRef.current = list
+    setCollectionState(list)
+  }
+  function collectionSrc(row) {
+    if (row.src) return row.src
+    if (row.blob instanceof Blob && row.blob.size) return URL.createObjectURL(row.blob)
+    return row.dataUrl || ''
+  }
+  async function rememberGenerated(record) {
+    if (!record?.id) return
+    const prompt = record.gen?.prompt || record.prompt
+    if (prompt) {
+      lastPromptRef.current = prompt
+      try {
+        await (await getDb()).put('meta', { id: 'lastImagePrompt', prompt, characterId: record.from || record.characterId || '', conversationId: record.conversationId || '', at: Date.now() })
+      } catch {
+        /* last prompt is only a convenience */
+      }
+    }
+    const entry = collectionEntry(record, { scene: sceneOf(record) })
+    if (!entry.blob && !entry.dataUrl) return
+    await (await getDb()).put('collection', entry)
+    const withSrc = { ...entry, src: collectionSrc(entry) }
+    setCollection(collectionRef.current.some((r) => r.id === entry.id) ? collectionRef.current.map((r) => (r.id === entry.id ? withSrc : r)) : [...collectionRef.current, withSrc])
   }
   function setBusy(key, value) {
     const next = { ...busyRef.current }
@@ -576,6 +611,7 @@ export function AppProvider({ children }) {
     extras.push(...(lifeRef.current?.promptExtras(convId, characterId) ?? []))
     extras.push(...(worldRef.current?.promptExtras(convId, characterId, { call: !!opts.call }) ?? []))
     extras.push(...(storyRef.current?.storyExtras(convId, characterId) ?? []))
+    if (c) extras.push(...arcPrompt(c))
     extras.push(...(livesRef.current?.livesExtras(convId, characterId) ?? []))
     extras.push(...(castRef.current?.castExtras(convId, characterId) ?? []))
     extras.push(...(studioRef.current?.studioExtras(convId, characterId) ?? []))
@@ -872,6 +908,7 @@ export function AppProvider({ children }) {
   async function saveImage(record) {
     await (await getDb()).put('images', record)
     setImages([...imagesRef.current, { ...record, src: imageRecordSrc(record) }])
+    await rememberGenerated(record).catch(() => null)
     return record
   }
   // A photo a character takes: the moment is written into an image prompt
@@ -1034,6 +1071,7 @@ export function AppProvider({ children }) {
     const src = imageRecordSrc(clean)
     const list = imagesRef.current
     setImages(list.some((i) => i.id === clean.id) ? list.map((i) => (i.id === clean.id ? { ...clean, src } : i)) : [...list, { ...clean, src }])
+    await rememberGenerated(clean).catch(() => null)
     return { ...clean, src }
   }
   // Swaps one picture id for another inside plain data (versions, wallpapers…).
@@ -2064,6 +2102,7 @@ ${
       maybeAutoTitle(convId)
       lifeRef.current?.afterReply(convId, characterId)
       storyRef.current?.storyAfterReply(convId, characterId)
+      bumpStoryArcs(characterId).catch(() => null)
       castRef.current?.castAfterReply(convId, characterId)
       if (final.call && texting && opts.mode !== 'regen') window.setTimeout(() => mediaRef.current?.ringUser(convId, characterId, final.text), 2500 + Math.random() * 4000)
       if (!live()) return created
@@ -3416,6 +3455,7 @@ ${
     await (await getDb()).put('images', record)
     const withSrc = { ...record, src: imageRecordSrc(record) }
     setImages([...imagesRef.current, withSrc])
+    await rememberGenerated(record).catch(() => null)
     return withSrc
   }
   async function snapPhotos(convId, prompt) {
@@ -3448,6 +3488,18 @@ ${
     if (characterIds.length !== 1) return null
     const c = findCharacter(characterIds[0])
     const lines = introLines(c)
+    if (c?.openingScene?.trim()) {
+      const now = at - 1000
+      await putMessage({
+        id: makeId('m'),
+        conversationId: convId,
+        sender: 'system',
+        versions: [{ text: c.openingScene.trim(), createdAt: now }],
+        versionIndex: 0,
+        createdAt: now,
+        intro: true,
+      })
+    }
     if (!lines.length) return null
     const userName = personaFor(convId)?.name || settingsRef.current.displayName || 'you'
     for (let i = 0; i < lines.length; i++) {
@@ -3797,6 +3849,196 @@ ${
     }
   }
 
+  async function bumpStoryArcs(characterId) {
+    const c = findCharacter(characterId)
+    if (!c?.storyArcs?.length) return
+    await patchCharacter(characterId, { storyArcs: c.storyArcs.map((arc) => advanceArc(arc)) })
+  }
+  async function addStoryArc(characterId, goal) {
+    const c = findCharacter(characterId)
+    if (!c) return
+    const arc = blankArc({ id: makeId('arc'), title: goal, goal })
+    await patchCharacter(characterId, { storyArcs: [...(c.storyArcs ?? []), arc] })
+  }
+  async function editStoryBeat(characterId, arcId, beatId, text) {
+    const c = findCharacter(characterId)
+    if (!c) return
+    await patchCharacter(characterId, { storyArcs: (c.storyArcs ?? []).map((a) => (a.id === arcId ? patchBeat(a, beatId, text) : a)) })
+  }
+  async function advanceStoryArc(characterId, arcId) {
+    const c = findCharacter(characterId)
+    if (!c) return
+    await patchCharacter(characterId, { storyArcs: (c.storyArcs ?? []).map((a) => (a.id === arcId ? advanceArc(a, { force: true }) : a)) })
+  }
+  async function deleteStoryArc(characterId, arcId) {
+    const c = findCharacter(characterId)
+    if (!c) return
+    await patchCharacter(characterId, { storyArcs: (c.storyArcs ?? []).filter((a) => a.id !== arcId) })
+  }
+
+  async function generateCharacterProfile(idea, existing) {
+    const current = profileForRefine(existing)
+    if (!hasUsableModel(settingsRef.current)) {
+      const base = draftFromText(idea)
+      return mergeCharacterDraft(current, { ...base, description: idea })
+    }
+    const out = await completeOnce(settingsRef.current, 'You write detailed fictional adult characters. Reply with JSON only.', characterDraftPrompt(idea, current), 1400, {
+      validate: (v) => v.includes('{'),
+      maxAttempts: 3,
+    })
+    return parseCharacterDraft(out, mergeCharacterDraft(current, draftFromText(idea)))
+  }
+  async function generateOpeningScene(idea, existing) {
+    if (!hasUsableModel(settingsRef.current)) return idea
+    const who = existing?.name || 'the character'
+    const out = await completeOnce(
+      settingsRef.current,
+      'Write a short opening scene for a texting story. 2 to 5 sentences. Present tense. No quotation marks around the whole thing.',
+      `Character: ${who}. ${existing?.description ?? ''}\nRequest: ${idea}`,
+      400,
+      { maxAttempts: 2 },
+    )
+    return String(out || idea).trim()
+  }
+  async function generateProfileImages(characterId, prompt, count = 1) {
+    const c = findCharacter(characterId)
+    if (!c) throw new Error('That character is gone.')
+    const n = Math.min(12, Math.max(1, Number(count) || 1))
+    const made = []
+    for (let i = 0; i < n; i += 1) {
+      const result = await makeImage(settingsRef.current, prepareImagePrompt(`${c.name}. ${c.appearance || c.description || ''}. ${prompt}`), i, {
+        raw: true,
+        shape: 'square',
+        character: { id: c.id, name: c.name, detail: c.description },
+      })
+      if (result.demo) throw new Error('No image service answered.')
+      const dataUrl = result.blob ? await fileToDataUrl(result.blob) : result.url
+      await addProfilePhoto(characterId, { dataUrl, blob: result.blob, source: 'generated', gen: result.gen, primary: i === 0 && !c.avatarOverride })
+      made.push(dataUrl)
+    }
+    showToast(n > 1 ? `${n} profile pictures made` : 'Profile picture made')
+    return made
+  }
+
+  async function duplicateCharacter(id) {
+    const c = findCharacter(id)
+    if (!c) throw new Error('That contact is gone.')
+    const copy = {
+      ...c,
+      id: uniqueCharacterId(`${c.name} copy`),
+      name: `${c.name} (copy)`,
+      premade: false,
+      favorite: false,
+      createdAt: Date.now(),
+      copiedFrom: c.id,
+    }
+    await putCharacter(copy)
+    const db = await getDb()
+    const pics = (await db.getAll('profilePics')).filter((p) => p.characterId === c.id)
+    const photoIds = []
+    for (const p of pics) {
+      const nid = makeId('pic')
+      await db.put('profilePics', { ...p, id: nid, characterId: copy.id, syncAt: Date.now() })
+      photoIds.push(nid)
+    }
+    if (photoIds.length) await patchCharacter(copy.id, { photoIds, primaryPhotoId: photoIds[0] })
+    showToast(`Copied ${c.name}`)
+    go({ name: 'contact', id: copy.id })
+    return copy.id
+  }
+
+  async function promptOnImage({ src, info, prompt }) {
+    const ask = String(prompt || '').trim()
+    if (!ask) throw new Error('Write what to change.')
+    const rec = info?.recordId ? imagesRef.current.find((i) => i.id === info.recordId) : null
+    const convId = rec?.conversationId || currentChatId()
+    const from = rec?.from || rec?.characterId || info?.owner?.id
+    showToast('Making a new picture from this one…', 180000)
+    const result = await makePhoto(settingsRef.current, ask, {
+      reference: src,
+      referencePrompt: `Use the reference picture. ${ask}. Keep the same people and place unless the request changes them. Any person shown is an adult.`,
+      shape: rec?.shape || 'square',
+      raw: true,
+    })
+    if (result.demo) throw new Error('No image service answered.')
+    return saveImage({
+      id: makeId('img'),
+      conversationId: convId,
+      characterId: from,
+      from,
+      kind: rec?.kind || 'story',
+      prompt: ask,
+      blob: result.blob,
+      dataUrl: result.blob ? undefined : result.url,
+      createdAt: Date.now(),
+      provider: result.provider,
+      gen: genWith(result, { brief: `Applied a prompt to an earlier picture: ${ask}`, from: 'The earlier picture was sent as the reference.' }),
+    })
+  }
+
+  async function directLab({ providerId, prompt, image, characterId }) {
+    const text = String(prompt || '').trim() || 'the same scene, refined'
+    const c = characterId ? findCharacter(characterId) : null
+    const conv = c ? conversationsRef.current.find((x) => x.characterIds?.includes(c.id)) : null
+    showToast('Making the picture…', 180000)
+    const result = image
+      ? await makePhoto(settingsRef.current, text, { reference: image, shape: 'square', raw: true, providerId })
+      : await makeImage(settingsRef.current, text, 0, { raw: true, shape: 'square', providerId })
+    if (result.demo) throw new Error(`No image service answered. ${(result.errors ?? []).slice(-2).join(' · ')}`)
+    return saveImage({
+      id: makeId('img'),
+      conversationId: conv?.id,
+      characterId: c?.id,
+      from: c?.id,
+      kind: 'lab',
+      prompt: text,
+      blob: result.blob,
+      dataUrl: result.blob ? undefined : result.url,
+      createdAt: Date.now(),
+      provider: result.provider,
+      gen: genWith(result, { brief: `Direct ${providerId}: ${text}` }),
+    })
+  }
+
+  async function generateAnother(convId) {
+    let prompt = lastPromptRef.current
+    if (!prompt) {
+      const row = await (await getDb()).get('meta', 'lastImagePrompt').catch(() => null)
+      prompt = row?.prompt || ''
+    }
+    if (!prompt) throw new Error('No successful picture prompt yet.')
+    return addImage(convId, prompt, 0, undefined, { brief: 'Generate another from the last successful prompt.', source: { type: 'storybook', text: prompt }, skipDress: true, skipForce: true, raw: true })
+  }
+
+  async function grabCollection() {
+    const db = await getDb()
+    const imgs = await db.getAll('images')
+    let n = 0
+    for (const rec of imgs) {
+      if (collectionRef.current.some((r) => r.id === rec.id || r.imageId === rec.id)) continue
+      if (!rec.blob && !rec.dataUrl) continue
+      await rememberGenerated(rec)
+      n += 1
+    }
+    const pics = await db.getAll('profilePics')
+    for (const p of pics) {
+      const id = `profile-${p.id}`
+      if (collectionRef.current.some((r) => r.id === id)) continue
+      if (!p.blob) continue
+      await rememberGenerated({ id, characterId: p.characterId, from: p.characterId, kind: 'profile', prompt: p.gen?.prompt || 'Profile picture', blob: p.blob, createdAt: p.createdAt, provider: p.gen?.provider || 'Profile', gen: p.gen })
+      n += 1
+    }
+    showToast(n ? `Grabbed ${n} picture${n === 1 ? '' : 's'}` : collectionRef.current.length ? 'Collection is already up to date' : 'No pictures to grab yet')
+    return n
+  }
+  async function deleteCollectionItem(id) {
+    const row = collectionRef.current.find((r) => r.id === id)
+    await (await getDb()).delete('collection', id)
+    noteDeleted('collection', [id])
+    if (row?.src?.startsWith('blob:')) URL.revokeObjectURL(row.src)
+    setCollection(collectionRef.current.filter((r) => r.id !== id))
+  }
+
   // ---------- keys, speech ----------
   async function validateKey(provider) {
     const status = await checkKey(provider, settingsRef.current.keys[provider] ?? '', settingsRef.current.proxyBase)
@@ -3948,12 +4190,13 @@ ${
   // brought in changes from another device).
   async function reloadData() {
     const db = await getDb()
-    const [chars, convs, msgs, imgs] = await Promise.all([db.getAll('characters'), db.getAll('conversations'), db.getAll('messages'), db.getAll('images')])
+    const [chars, convs, msgs, imgs, cols] = await Promise.all([db.getAll('characters'), db.getAll('conversations'), db.getAll('messages'), db.getAll('images'), db.getAll('collection').catch(() => [])])
     for (const r of imagesRef.current) if (r.src?.startsWith('blob:')) URL.revokeObjectURL(r.src)
     setCharacters(chars)
     setConversations(convs.sort((a, b) => b.updatedAt - a.updatedAt))
     setMessages(msgs)
     setImages(imgs.map((r) => ({ ...r, src: imageRecordSrc(r) })))
+    setCollection((cols ?? []).map((r) => ({ ...r, src: collectionSrc(r) })))
   }
   useEffect(() => {
     let cancelled = false
@@ -3966,17 +4209,21 @@ ${
           return
         }
       }
-      const [chars, convs, msgs, imgs] = await Promise.all([
+      const [chars, convs, msgs, imgs, cols] = await Promise.all([
         db.getAll('characters'),
         db.getAll('conversations'),
         db.getAll('messages'),
         db.getAll('images'),
+        db.getAll('collection').catch(() => []),
       ])
       if (cancelled) return
       setCharacters(chars)
       setConversations(convs.sort((a, b) => b.updatedAt - a.updatedAt))
       setMessages(msgs)
       setImages(imgs.map((r) => ({ ...r, src: imageRecordSrc(r) })))
+      setCollection((cols ?? []).map((r) => ({ ...r, src: collectionSrc(r) })))
+      const last = await db.get('meta', 'lastImagePrompt').catch(() => null)
+      if (last?.prompt) lastPromptRef.current = last.prompt
       if (!settingsRef.current.firstRunAt) commitSettings({ ...settingsRef.current, firstRunAt: Date.now() })
       setReady(true)
       const note = takeRestoreNote()
@@ -4094,6 +4341,7 @@ ${
     charactersRef,
     imagesRef,
     setImages,
+    rememberGenerated,
     commitSettings,
     findCharacter,
     findConversation,
@@ -4280,7 +4528,7 @@ ${
   })
 
   // Drive sync: a new token whenever saved data changes.
-  const dataVersion = useMemo(() => ({}), [characters, conversations, messages, images, settings.hdVoicesAt, settings.storyAlbumsAt, settings.sceneTrainAt])
+  const dataVersion = useMemo(() => ({}), [characters, conversations, messages, images, collection, settings.hdVoicesAt, settings.storyAlbumsAt, settings.sceneTrainAt])
   // Generated profile pictures and blink frames can be held for their prompt too.
   useEffect(() => {
     for (const c of characters) {
@@ -4363,6 +4611,21 @@ ${
       if (gen) patch.avatarGen = gen
     }
     await patchCharacter(characterId, patch)
+    if (source === 'generated' || gen) {
+      const conv = conversationsRef.current.find((x) => x.characterIds?.includes(characterId))
+      await saveImage({
+        id: makeId('img'),
+        conversationId: conv?.id,
+        characterId,
+        from: characterId,
+        kind: 'profile',
+        prompt: gen?.prompt || `${c.name} profile picture`,
+        blob: file,
+        createdAt: Date.now(),
+        provider: gen?.provider || 'Profile picture',
+        gen: gen || undefined,
+      }).catch(() => null)
+    }
     return { id }
   }
   async function deleteProfilePhoto(characterId, photoId) {
@@ -4593,6 +4856,7 @@ ${
     conversations,
     messages,
     images,
+    collection,
     settings,
     banner,
     typing,
@@ -4743,6 +5007,19 @@ ${
     draftFromPrompt,
     snapPhotos,
     deleteImage,
+    generateAnother,
+    promptOnImage,
+    directLab,
+    grabCollection,
+    deleteCollectionItem,
+    duplicateCharacter,
+    generateCharacterProfile,
+    generateOpeningScene,
+    generateProfileImages,
+    addStoryArc,
+    editStoryBeat,
+    advanceStoryArc,
+    deleteStoryArc,
     unlockSpeech: () => {
       unlockSpeech()
       unlockAudio()

@@ -8,6 +8,7 @@ import { findPhotos } from '../research.js'
 import { PlacePicker } from './WorldWindows.jsx'
 import { PersonaFields, RepliesFields, VoiceFields, ScheduleEditor, TextingFields, ZoneField } from './ProfileFields.jsx'
 import { ContactCard } from './ContactCard.jsx'
+import { CharacterStudio } from './CharacterStudio.jsx'
 
 export function EditCharacter({ id }) {
   const app = useApp()
@@ -37,6 +38,7 @@ function NewCharacter() {
           if (c.name.trim()) app.saveCharacter(c, true)
         }}
       >
+        <CharacterStudio draft={c} onDraft={(next) => setC((x) => ({ ...x, ...next }))} />
         <div className="prompt-box">
           <textarea value={prompt} placeholder="make me a grumpy pirate cat" onChange={(e) => setPrompt(e.target.value)} />
           <button

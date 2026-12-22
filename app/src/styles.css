@@ -953,6 +953,25 @@ button {
   -webkit-user-select: none;
   user-select: none;
 }
+html, body, #root {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  overscroll-behavior: none;
+  -webkit-user-drag: none;
+}
+img, svg, image {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-user-drag: none;
+  user-drag: none;
+}
+input, textarea, select, [contenteditable=""], [contenteditable="true"], [contenteditable="plaintext-only"] {
+  -webkit-touch-callout: default;
+  -webkit-user-select: text;
+  user-select: text;
+}
 .story-grid img {
   object-fit: cover;
   background: var(--line);

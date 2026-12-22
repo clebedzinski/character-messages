@@ -11,7 +11,7 @@ import { getDb } from './main.js'
 import { lockBlob, isLockedBytes, unlockBytes } from './vault.js'
 
 const SETTINGS_KEY = 'messages-settings-v1'
-export const STORES = ['characters', 'conversations', 'messages', 'images', 'meta', 'avatarBlobs', 'audio', 'profilePics', 'voices']
+export const STORES = ['characters', 'conversations', 'messages', 'images', 'meta', 'avatarBlobs', 'audio', 'profilePics', 'voices', 'collection']
 const KEY_FIELDS = ['keys', 'imageKeys', 'voiceKeys']
 // Settings that belong to this device only: never copied to another one.
 const DEVICE_FIELDS = ['drive', 'localModel', 'localOnly']

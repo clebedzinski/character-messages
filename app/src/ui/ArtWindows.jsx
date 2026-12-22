@@ -284,7 +284,12 @@ export function journalEntries(app, convId) {
   const conv = app.conversations.find((c) => c.id === convId)
   const chapterOf = new Map((conv?.chapters ?? []).filter((ch) => ch.imageId).map((ch) => [ch.imageId, ch]))
   return app.images
-    .filter((i) => i.conversationId === convId && i.src && !HIDDEN_KINDS.has(i.kind))
+    .filter((i) => {
+      const conv = app.conversations.find((c) => c.id === convId)
+      const members = new Set(conv?.characterIds ?? [])
+      const related = app.conversations.filter((c) => (c.characterIds ?? []).some((id) => members.has(id))).map((c) => c.id)
+      return i.src && !HIDDEN_KINDS.has(i.kind) && (i.conversationId === convId || related.includes(i.conversationId) || (i.from && members.has(i.from)) || (i.characterId && members.has(i.characterId)))
+    })
     .sort((a, b) => a.createdAt - b.createdAt)
     .map((i) => {
       const m = i.messageId ? app.messages.find((x) => x.id === i.messageId) : null

@@ -4,6 +4,7 @@
 import { IMAGE_PROVIDERS, imagePrompt, demoImage, randomSeed, withProxy, GEMINI_SAFETY } from './main.js'
 import { noteGen } from './gen.js'
 import { guardedPrompt, ADULT_NEGATIVE, AdultGuardError } from './adultimages.js'
+import { prepareImagePrompt } from './promptdedupe.js'
 export { noteGen, genAt } from './gen.js'
 
 // Honour the optional proxy prefix from Settings → Advanced for every image
@@ -558,7 +559,7 @@ export async function makeImage(settings, rawPrompt, index = 0, opts = {}) {
   extraNegative = String(opts.extraNegative || '')
   const shapeName = SHAPES[opts.shape] ? opts.shape : 'square'
   shape = SHAPES[shapeName]
-  const prompt = opts.raw ? rawPrompt : imagePrompt(rawPrompt)
+  const prompt = prepareImagePrompt(opts.raw ? rawPrompt : imagePrompt(rawPrompt))
   // opts.only: use just these services (the "Generate image" button uses only the adult-content ones).
   // opts.providerId: the recipe editor's chosen service, and nothing else.
   let order = imageOrder(settings).filter((p) => !opts.only || opts.only.includes(p.id))
@@ -698,6 +699,9 @@ export async function makePhoto(settings, prompt, { reference, referencePrompt, 
   proxyBase = settings.proxyBase?.trim() ?? ''
   extraNegative = String(neg || '')
   shape = SHAPES[s] ?? SHAPES.portrait
+  prompt = prepareImagePrompt(prompt)
+  if (referencePrompt) referencePrompt = prepareImagePrompt(referencePrompt)
+  if (fallbackPrompt) fallbackPrompt = prepareImagePrompt(fallbackPrompt)
   const errors = []
   const attempts = []
   const detail = { source, pieces, forced, character }
@@ -745,6 +749,7 @@ export function canUseReference(settings) {
 // info.gen is filled in with what was sent.
 export async function editWithReference(settings, prompt, reference, s = 'square', info = {}) {
   proxyBase = settings.proxyBase?.trim() ?? ''
+  prompt = prepareImagePrompt(prompt)
   shape = SHAPES[s] ?? SHAPES.square
   const errors = []
   const attempts = []

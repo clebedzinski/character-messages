@@ -208,6 +208,7 @@ export function useLife(core) {
   async function saveImage(record) {
     await (await getDb()).put('images', record)
     core.setImages([...core.imagesRef.current, { ...record, src: imageRecordSrc(record) }])
+    core.rememberGenerated?.(record)?.catch?.(() => null)
     return record
   }
 

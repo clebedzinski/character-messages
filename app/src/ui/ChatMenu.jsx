@@ -18,7 +18,8 @@ import { DiaryWindow, MoodWindow } from './Lives.jsx'
 import { BringInWindow, PollWindow, JokesSection, WorldBookWindow } from './Cast.jsx'
 import { WakeCallsWindow } from './Calls.jsx'
 import { RecapWindow } from './Recap.jsx'
-import { lookText, adultProblem } from '../adultimages.js'
+import { lookText } from '../adultimages.js'
+import { adultGenerationProblem, isClearlyAdult, isMinorCharacter } from '../minors.js'
 import { adultImagesReady } from '../images.js'
 
 function snippet(text, term, size = 120) {
@@ -144,7 +145,7 @@ export function ChatMenu({ conversation, members, messages }) {
           hint: 'Games, dates, polls, lists…',
           items: [
             item('🎲', 'Play a game', () => setWin('games'), { testId: 'menu-games' }),
-            item('💘', conversation.activeDate ? 'On a date…' : 'Plan a date', () => setWin('date'), { testId: 'menu-date' }),
+            !(single && isMinorCharacter(single)) && item('💘', conversation.activeDate ? 'On a date…' : 'Plan a date', () => setWin('date'), { testId: 'menu-date' }),
             single && !isRealPerson(single) && app.settings.photos !== false && item('📸', 'Photo of us', () => app.askTogether(convId), { testId: 'menu-together' }),
             item('📊', 'Poll', () => setWin('poll'), { testId: 'menu-poll' }),
             item('📝', 'Shared lists', () => setWin('lists'), { testId: 'menu-lists' }),
@@ -174,7 +175,7 @@ export function ChatMenu({ conversation, members, messages }) {
             item('🖼️', 'Wallpaper', () => setWin('wallpaper'), { testId: 'menu-wallpaper' }),
             item('🎨', 'Imagine chat', () => app.imagineChat(convId), { testId: 'menu-imagine-chat' }),
             item('✨', 'Smart Imagine', () => app.smartImagineChat(convId), { testId: 'menu-smart-imagine-chat' }),
-            single && !isRealPerson(single) && item('🔞', 'Generate image (18+)', () => setWin('gen-image'), { testId: 'menu-gen-image' }),
+            single && !isRealPerson(single) && isClearlyAdult(single) && item('🔞', 'Generate image (18+)', () => setWin('gen-image'), { testId: 'menu-gen-image' }),
             item('🔊', 'Read replies aloud', () => app.updateSettings({ ttsEnabled: !app.settings.ttsEnabled }), { state: app.settings.ttsEnabled, testId: 'menu-read-aloud' }),
             members.length === 1 && item('🎧', 'Hands-free', app.toggleVoiceSession, { state: !!app.voiceSession, testId: 'menu-handsfree' }),
             (app.settings.ambience ?? 'menu') !== 'off' &&
@@ -694,7 +695,7 @@ function GenerateImageWindow({ character, convId, onClose }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const ready = adultImagesReady(app.settings)
-  const problem = adultProblem(`${look} ${ask}`)
+  const problem = adultGenerationProblem({ prompt: `${look} ${ask}`, character, look })
   async function go() {
     setBusy(true)
     setError('')

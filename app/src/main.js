@@ -22,6 +22,7 @@ import "./styles.css";
 import { useApp, AppProvider } from "./store.js";
 import { useBackHandler } from "./backstack.js";
 import { prepareImagePrompt } from "./promptdedupe.js";
+import { isMinorCharacter } from "./minors.js";
 function SvgIcon({ size: e = 24, children: t }) {
   return jsx(`svg`, {
     width: e,
@@ -2812,7 +2813,7 @@ function isRealPerson(c) {
 // Real people are only part of sexual roleplay and games when you have said
 // they agreed to it (adultConsent). Until then they are kept non-sexual.
 function keepsNonSexual(c) {
-  return isRealPerson(c) && c.adultConsent !== !0;
+  return (isRealPerson(c) && c.adultConsent !== !0) || isMinorCharacter(c);
 }
 // A memory note about sex itself (not orientation), left out for real people
 // who haven't agreed to that.
@@ -2866,7 +2867,9 @@ function buildSystemPrompt(e) {
       );
   keepsNonSexual(e.character) &&
     r.push(
-      `${e.character.name} is modelled on a real person, so keep everything non-sexual: no sexual or explicit content involving ${e.character.name}. If the conversation heads that way, steer away in character.`,
+      isMinorCharacter(e.character)
+        ? `${e.character.name} is a minor. Keep everything non-sexual and non-romantic: no sexual, explicit, or romantic content involving ${e.character.name}. If the conversation heads that way, steer away in character.`
+        : `${e.character.name} is modelled on a real person, so keep everything non-sexual: no sexual or explicit content involving ${e.character.name}. If the conversation heads that way, steer away in character.`,
     );
   if (e.memory) {
     let m = e.memory,

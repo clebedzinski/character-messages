@@ -18,7 +18,7 @@ const DRIVE = 'https://www.googleapis.com/drive/v3'
 const UPLOAD = 'https://www.googleapis.com/upload/drive/v3'
 const TOKEN_KEY = 'drive-token-v1'
 const DELETED_KEY = 'sync-deleted-v1'
-const SYNCED = ['characters', 'conversations', 'messages', 'images', 'avatarBlobs', 'audio', 'profilePics', 'voices', 'meta']
+const SYNCED = ['characters', 'conversations', 'messages', 'images', 'avatarBlobs', 'audio', 'profilePics', 'voices', 'meta', 'collection']
 
 export class SyncError extends Error {
   constructor(kind, message) {

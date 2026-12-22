@@ -6,6 +6,7 @@ import { PointMenu } from './Floating.jsx'
 import { buzz } from '../haptics.js'
 import { stripEmotionCues } from '../emotions.js'
 import { speak } from '../voice.js'
+import { claimPress, armReleaseGuard, pressOwner } from '../pressgate.js'
 
 const SKIP = 'button, a, input, textarea, select, [role="button"], .bubble, .sensory-body, .composer, .point-menu, .image-menu, .pic-menu, .viewer, img, .float-layer, .backdrop'
 const ALLOW = '.cc-desc, .narration, [data-text-menu]'
@@ -52,7 +53,9 @@ export function TextMenuLayer() {
         hit,
         timer: window.setTimeout(() => {
           if (!hold) return
+          if (pressOwner() || !claimPress('text')) return
           hold.fired = true
+          armReleaseGuard(550)
           buzz('menu')
           setMenu({ x: hold.x, y: hold.y, ...hold.hit })
         }, pressMs.current),

@@ -21,6 +21,7 @@ import { PlacePicker } from './WorldWindows.jsx'
 import { ConsentChoice } from './ConsentChoice.jsx'
 import { ShareCardWindow } from './ShareCard.jsx'
 import { useLiveDraft, PersonaFields, RepliesFields, VoiceFields, ScheduleEditor, TextingFields, ZoneField, ImportedFrom } from './ProfileFields.jsx'
+import { CharacterStudio } from './CharacterStudio.jsx'
 
 // Three thin arcs around a photo: closeness, trust and tension.
 export function BondRing({ bond, size = 48, children, onClick, testId, hidden }) {
@@ -208,6 +209,9 @@ export function ContactCard({ id, editing = false }) {
           <button type="button" onClick={() => setWrapped(true)} data-testid="cc-wrapped">
             <span>🎁</span>Wrapped
           </button>
+          <button type="button" onClick={() => app.duplicateCharacter(c.id)} data-testid="cc-copy">
+            <span>📄</span>Copy
+          </button>
         </div>
         {wrapped && <WrappedWindow characterId={c.id} onClose={() => setWrapped(false)} />}
         <LivesButtons c={c} onOpen={setLifeWin} />
@@ -276,6 +280,7 @@ export function ContactCard({ id, editing = false }) {
           <RepliesFields c={c} patch={patch} />
         </section>
 
+        <CharacterStudio character={c} />
         <LookSection c={c} first={first} sharedPhotos={shared.photos} />
 
         <section className="cc-section" data-testid="cc-voice">

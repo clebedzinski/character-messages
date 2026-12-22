@@ -2072,3 +2072,17 @@ button.pcard:disabled { opacity: 0.45; cursor: default; }
 .checkline { display: flex; gap: 8px; align-items: center; margin: 6px 0; font-size: 14px; }
 .field.inline { display: flex; align-items: center; gap: 6px; font-size: 13px; }
 .field.inline select { max-width: 140px; }
+.char-studio, .story-arcs, .direct-labs { display: flex; flex-direction: column; gap: 10px; }
+.arc-card { background: var(--surface-2); border-radius: 16px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+.arc-card header { display: flex; justify-content: space-between; gap: 8px; }
+.arc-card ol { margin: 0; padding-left: 18px; display: grid; gap: 6px; }
+.arc-card li.done { opacity: 0.55; }
+.arc-card li.active textarea { outline: 2px solid var(--blue); }
+.arc-card textarea { width: 100%; box-sizing: border-box; border: 0; border-radius: 10px; background: var(--surface); color: inherit; padding: 8px; font: inherit; }
+.lab-result { width: 100%; border-radius: 16px; margin-top: 8px; }
+.direct-labs .fold { background: var(--surface-2); border-radius: 16px; padding: 8px 12px; }
+.char-studio button, .story-arcs button, .direct-labs button {
+  border: 0; border-radius: 20px; padding: 10px 16px; background: var(--surface-2); color: var(--ink); font: inherit; font-weight: 500;
+}
+.char-studio button.primary, .direct-labs button.primary { background: var(--blue); color: #fff; }
+.char-studio button:disabled, .direct-labs button:disabled { opacity: 0.45; }

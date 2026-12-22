@@ -19,6 +19,7 @@ import { PollCard } from './Cast.jsx'
 import { MemeCard, DumpGrid, ClipView, DoodleView } from './Studio.jsx'
 import { CompareModels } from './CompareModels.jsx'
 import { PictureItems, pictureIn } from './ImageInfo.jsx'
+import { claimPress, armReleaseGuard } from '../pressgate.js'
 import { pictureAction } from '../gen.js'
 
 // "Replied to their story": a small thumbnail of the story above your text.
@@ -181,7 +182,9 @@ export function MessageBubble({ message, mine, speaker, showSpeaker, highlight, 
     window.clearTimeout(s.timer)
     s.target = e.target
     s.timer = window.setTimeout(() => {
+      if (!claimPress(`bubble:${message.id}`)) return
       s.long = true
+      armReleaseGuard(550)
       openMenu(s.x, s.y, s.target)
     }, Math.max(150, settings.longPressMs ?? 450))
   }

@@ -23,6 +23,7 @@ import { SHORTCUTS } from './Keys.jsx'
 import { regionOf } from '../seasons.js'
 import { usesFahrenheit } from '../weather.js'
 import { WorldBookWindow } from './Cast.jsx'
+import { DirectLabs } from './DirectLabs.jsx'
 
 const REGIONS = [
   ['US', 'United States'],
@@ -1149,6 +1150,8 @@ export function SettingsScreen() {
             <input value={s.localImageUrl ?? ''} placeholder="http://127.0.0.1:7860" onChange={(e) => set({ localImageUrl: e.target.value })} data-testid="local-sd-url" />
           </label>
           <p className="hint">Only works in a browser on the same computer, with AUTOMATIC1111 or Forge started with --api and --cors-allow-origins (see the README).</p>
+          <h3 className="sub-head">Direct picture labs</h3>
+          <DirectLabs />
           <h3 className="sub-head">GIFs</h3>
           <p className="hint">Free keys from developers.giphy.com or Tenor (Google Cloud). Used for the GIFs tab and for GIFs characters send.</p>
           <label className="field">
